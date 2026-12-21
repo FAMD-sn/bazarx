@@ -1,0 +1,120 @@
+{
+  "rules": {
+    // ========== ГЛОБАЛЬНАЯ ЗАЩИТА ==========
+    ".read": false,
+    ".write": false,
+
+    // ========== ТОВАРЫ ==========
+    "products": {
+      ".read": true,
+      ".write": false,
+      ".indexOn": ["userId", "timestamp", "category", "price"],
+
+      "$productId": {
+        ".read": true,
+        
+        // ТРОЙНАЯ ПРОВЕРКА ПРАВ ДОСТУПА (исправлено: убрана лишняя exists())
+        ".write": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true || (auth.token.verifiedSeller === true && root.child('users').child(auth.uid).exists() && root.child('users').child(auth.uid).child('frozen').val() !== true && ((!data.exists() && newData.exists() && auth.uid === newData.child('userId').val()) || (data.exists() && newData.exists() && auth.uid === data.child('userId').val()) || (data.exists() && !newData.exists() && auth.uid === data.child('userId').val()))))",
+
+        // УСИЛЕННАЯ ВАЛИДАЦИЯ
+        ".validate": "auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true || !newData.exists() || (newData.hasChildren(['name','price','category','userId','timestamp']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 100 && newData.child('name').val().matches(/^[a-zA-Zа-яА-Я0-9\\s\\-_\\.]+$/) && newData.child('price').isNumber() && newData.child('price').val() >= 0 && newData.child('price').val() <= 10000000 && newData.child('category').isString() && newData.child('category').val().length > 0 && newData.child('userId').val() === auth.uid && newData.child('timestamp').isNumber() && newData.child('timestamp').val() <= now && root.child('users').child(auth.uid).child('frozen').val() !== true && (data.exists() || root.child('users').child(auth.uid).child('productCount').val() < 50))",
+
+        // 🔥 ИСПРАВЛЕНО: Удалены блоки .write: false, которые блокировали редактирование
+        // Защита userId теперь только через validate (без блокировки записи)
+        "userId": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        
+        // timestamp защищен только validate
+        "timestamp": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        }
+      }
+    },
+
+    // ========== ПОЛЬЗОВАТЕЛИ ==========
+    "users": {
+      ".read": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true)",
+
+      "$uid": {
+        ".read": true,
+        ".write": false, // Защита от перезаписи профиля целиком
+
+        "username": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child(auth.uid).child('frozen').val() !== true",
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 100 && newData.val().matches(/^[a-zA-Zа-яА-Я0-9\\s\\-_\\.]+$/)"
+        },
+
+        "phone": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child(auth.uid).child('frozen').val() !== true",
+          ".validate": "newData.isString() && newData.val().matches(/^\\+?[0-9\\s\\-()]{7,20}$/)"
+        },
+
+        "city": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child(auth.uid).child('frozen').val() !== true",
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 100"
+        },
+
+        "email": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child(auth.uid).child('frozen').val() !== true",
+          ".validate": "newData.isString() && newData.val().matches(/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/)"
+        },
+
+        "timestamp": {
+          ".write": "false", // Только системное поле, не должно меняться пользователем
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+
+        // ========== СУПЕР-ЗАЩИЩЕННЫЙ СЧЕТЧИК ==========
+        "productCount": {
+          ".write": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true || (auth.uid === $uid && root.child('users').child(auth.uid).child('frozen').val() !== true))",
+          ".validate": "auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000 && ((!data.exists() && newData.val() === 0) || (data.exists() && newData.val() === data.val() + 1) || (data.exists() && newData.val() === data.val() - 1)))"
+        },
+
+        // ========== АДМИН-ПОЛЯ ==========
+        "verified": {
+          ".write": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true)",
+          ".validate": "newData.isBoolean()"
+        },
+
+        "frozen": {
+          ".write": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true)",
+          ".validate": "newData.isBoolean()"
+        },
+
+        "isAdmin": {
+          ".write": "auth != null && auth.token.email === 'doro@shop.com'",
+          ".validate": "newData.isBoolean() && (newData.val() === false || auth.token.email === 'doro@shop.com')"
+        },
+
+        // ЗАЩИТА ОТ ДОБАВЛЕНИЯ ЛЕВЫХ ПОЛЕЙ
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+
+    // ========== РЕЙТИНГИ ==========
+    "userRatings": {
+      ".read": true,
+      ".write": false,
+
+      "$uid": {
+        ".read": true,
+
+        "$raterUid": {
+          // 🔥 ИСПРАВЛЕНО: Объединен дублирующийся .write в одну строку
+          // Можно выставить оценку только 1 раз (!data.exists()) и нельзя оценить себя
+          ".write": "auth != null && (auth.token.email === 'doro@shop.com' || root.child('users').child(auth.uid).child('isAdmin').val() === true || (!data.exists() && auth.uid === $raterUid && auth.uid !== $uid && root.child('users').child(auth.uid).child('frozen').val() !== true))",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+        }
+      }
+    },
+
+    // ========== СИСТЕМНЫЕ ПОЛЯ ==========
+    "system": {
+      ".read": "auth != null && auth.token.email === 'doro@shop.com'",
+      ".write": "auth != null && auth.token.email === 'doro@shop.com'"
+    }
+  }
+}

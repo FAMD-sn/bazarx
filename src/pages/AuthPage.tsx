@@ -1,0 +1,223 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
+import { useApp } from '../lib/appContext';
+import { t } from '../lib/i18n';
+import type { CountryCode, PublicUser } from '../lib/types';
+
+export function AuthPage() {
+  const { locale, setSession, toast, meta, refreshMeta } = useApp();
+  const navigate = useNavigate();
+
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [role, setRole] = useState<'BUYER' | 'SELLER'>('BUYER');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [country, setCountry] = useState<CountryCode>('TJ');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const needsAdminSetup = Boolean(meta?.needsAdminSetup);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const endpoint = needsAdminSetup
+        ? '/api/auth/admin-setup'
+        : mode === 'login'
+          ? '/api/auth/login'
+          : '/api/auth/register';
+      const body = needsAdminSetup
+        ? { email, password, name }
+        : mode === 'login'
+          ? { email, password }
+          : {
+              email,
+              password,
+              name,
+              role,
+              preferredLocale: locale,
+              preferredCountry: country,
+              preferredCity: country === 'TJ' ? 'dushanbe' : 'tashkent',
+            };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t(locale, 'authErrorDefault'));
+      setSession(data.token as string, data.user as PublicUser);
+      if (needsAdminSetup) await refreshMeta();
+      toast(
+        mode === 'login' && !needsAdminSetup ? t(locale, 'signIn') : t(locale, 'saved'),
+        'success'
+      );
+      if (data.user.role === 'SUPER_ADMIN' || data.user.role === 'ADMIN') navigate('/admin');
+      else if (data.user.role === 'SELLER') navigate('/seller');
+      else navigate('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, 'authErrorDefault'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-[420px] px-4 py-10 sm:py-16">
+      <div className="mk-card rounded-[18px] p-6 sm:p-7 space-y-5">
+        <div className="flex flex-col items-center text-center space-y-2">
+          <BrandMark className="w-10 h-10" />
+          <h1 className="text-[22px] font-bold text-[#111111] tracking-tight">
+            {needsAdminSetup
+              ? t(locale, 'authAdminSetupTitle')
+              : mode === 'login'
+                ? t(locale, 'authTitleLogin')
+                : t(locale, 'authTitleRegister')}
+          </h1>
+          <p className="text-[13px] text-[#6E737D] leading-snug">
+            {needsAdminSetup ? t(locale, 'authAdminSetupDesc') : t(locale, 'authSubtitle')}
+          </p>
+        </div>
+
+        {!needsAdminSetup && (
+          <div className="grid grid-cols-2 rounded-[10px] bg-[#F0F1F4] p-1 text-[13px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setMode('login')}
+              className={`rounded-[8px] h-[36px] transition-colors cursor-pointer ${
+                mode === 'login' ? 'bg-white text-[#111111]' : 'text-[#6E737D] hover:text-[#111111]'
+              }`}
+            >
+              {t(locale, 'signIn')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('register')}
+              className={`rounded-[8px] h-[36px] transition-colors cursor-pointer ${
+                mode === 'register'
+                  ? 'bg-white text-[#111111]'
+                  : 'text-[#6E737D] hover:text-[#111111]'
+              }`}
+            >
+              {t(locale, 'authTitleRegister')}
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          {(mode === 'register' || needsAdminSetup) && (
+            <>
+              {!needsAdminSetup && (
+                <div className="grid grid-cols-2 gap-2 text-[13px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setRole('BUYER')}
+                    className={`rounded-[10px] border h-[42px] transition-colors cursor-pointer ${
+                      role === 'BUYER'
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-black/[0.08] bg-white text-[#6E737D] hover:border-black/25'
+                    }`}
+                  >
+                    {t(locale, 'authRoleBuyer')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRole('SELLER')}
+                    className={`rounded-[10px] border h-[42px] transition-colors cursor-pointer ${
+                      role === 'SELLER'
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-black/[0.08] bg-white text-[#6E737D] hover:border-black/25'
+                    }`}
+                  >
+                    {t(locale, 'authRoleSeller')}
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+                  {t(locale, 'authName')}
+                </label>
+                <input
+                  required
+                  type="text"
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+                />
+              </div>
+
+              {!needsAdminSetup && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+                    {t(locale, 'authCountry')}
+                  </label>
+                  <select
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value as CountryCode)}
+                    className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+                  >
+                    <option value="TJ">TJ · TJS</option>
+                    <option value="UZ">UZ · UZS</option>
+                  </select>
+                </div>
+              )}
+            </>
+          )}
+
+          <div>
+            <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+              {t(locale, 'authEmail')}
+            </label>
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+              {t(locale, 'authPassword')}
+            </label>
+            <input
+              required
+              type="password"
+              minLength={mode === 'register' || needsAdminSetup ? 8 : 1}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+            />
+          </div>
+
+          {error && (
+            <p className="rounded-[10px] bg-[#FF2E4C]/[0.08] px-3.5 py-2.5 text-[12px] font-medium text-[#FF2E4C]">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-[10px] bg-[#111111] hover:bg-[#2a2a2e] h-[46px] text-[14px] font-semibold text-white disabled:opacity-50 cursor-pointer transition-colors"
+          >
+            {busy
+              ? t(locale, 'loading')
+              : needsAdminSetup
+                ? t(locale, 'authAdminSetupBtn')
+                : mode === 'login'
+                  ? t(locale, 'signIn')
+                  : t(locale, 'authTitleRegister')}
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}

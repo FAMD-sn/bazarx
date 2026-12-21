@@ -1,0 +1,243 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { AppMeta, CountryCode, CurrencyCode, Locale, PublicUser } from './types';
+
+interface AppStateContextValue {
+  meta: AppMeta | null;
+  user: PublicUser | null;
+  token: string | null;
+  locale: Locale;
+  countryFilter: CountryCode | 'ALL';
+  cityFilter: string;
+  setLocale: (loc: Locale) => void;
+  setCountryFilter: (c: CountryCode | 'ALL') => void;
+  setCityFilter: (city: string) => void;
+  setSession: (token: string | null, user: PublicUser | null) => void;
+  refreshUser: () => Promise<void>;
+  refreshMeta: () => Promise<void>;
+  apiFetch: <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
+  currencyPreview: CurrencyCode;
+  setCurrencyPreview: (c: CurrencyCode) => void;
+  toast: (message: string, kind?: 'info' | 'error' | 'success') => void;
+  cart: Record<string, number>;
+  cartCount: number;
+  setCartQty: (productId: string, qty: number) => void;
+  incrementCart: (productId: string) => void;
+  decrementCart: (productId: string) => void;
+}
+
+const AppStateContext = createContext<AppStateContextValue | null>(null);
+
+const CART_STORAGE_KEY = 'bazarx_cart_v1';
+
+export function AppStateProvider({ children }: { children: React.ReactNode }) {
+  const [meta, setMeta] = useState<AppMeta | null>(null);
+  // Bearer token held strictly in memory (never localStorage) per security policy
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<PublicUser | null>(null);
+
+  const [locale, setLocaleState] = useState<Locale>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('bazarx_locale') : null;
+    if (saved === 'ru' || saved === 'tg' || saved === 'uz-Latn' || saved === 'uz-Cyrl' || saved === 'en') {
+      return saved;
+    }
+    return 'ru';
+  });
+
+  const [cart, setCart] = useState<Record<string, number>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cart]);
+
+  const setCartQty = useCallback((productId: string, qty: number) => {
+    setCart((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) {
+        delete next[productId];
+      } else {
+        next[productId] = Math.min(99, Math.floor(qty));
+      }
+      return next;
+    });
+  }, []);
+
+  const incrementCart = useCallback((productId: string) => {
+    setCart((prev) => ({
+      ...prev,
+      [productId]: Math.min(99, (prev[productId] || 0) + 1),
+    }));
+  }, []);
+
+  const decrementCart = useCallback((productId: string) => {
+    setCart((prev) => {
+      const nextQty = (prev[productId] || 0) - 1;
+      const next = { ...prev };
+      if (nextQty <= 0) {
+        delete next[productId];
+      } else {
+        next[productId] = nextQty;
+      }
+      return next;
+    });
+  }, []);
+
+  const cartCount = useMemo(
+    () => Object.values(cart).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0),
+    [cart]
+  );
+
+  const [countryFilter, setCountryFilterState] = useState<CountryCode | 'ALL'>('ALL');
+  const [cityFilter, setCityFilter] = useState<string>('');
+  const [currencyPreview, setCurrencyPreview] = useState<CurrencyCode>('TJS');
+  const [toastMsg, setToastMsg] = useState<{ text: string; kind: 'info' | 'error' | 'success' } | null>(null);
+
+  const toast = useCallback((text: string, kind: 'info' | 'error' | 'success' = 'info') => {
+    setToastMsg({ text, kind });
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev?.text === text ? null : prev));
+    }, 3200);
+  }, []);
+
+  const apiFetch = useCallback(
+    async <T = unknown,>(path: string, init: RequestInit = {}): Promise<T> => {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has('Content-Type') && init.body && typeof init.body === 'string') {
+        headers.set('Content-Type', 'application/json');
+      }
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      const res = await fetch(path, { ...init, headers });
+      const contentType = res.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json') ? await res.json() : await res.text();
+      if (!res.ok) {
+        const message =
+          typeof payload === 'object' && payload && 'error' in payload
+            ? String((payload as { error: unknown }).error)
+            : `Request failed (${res.status})`;
+        throw new Error(message);
+      }
+      return payload as T;
+    },
+    [token]
+  );
+
+  const refreshMeta = useCallback(async () => {
+    try {
+      const data = await fetch('/api/meta').then((r) => r.json());
+      setMeta(data as AppMeta);
+    } catch {
+      // Ignore transient initial fetch errors
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await apiFetch<{ user: PublicUser }>('/api/auth/me');
+      setUser(data.user);
+    } catch {
+      setToken(null);
+      setUser(null);
+    }
+  }, [apiFetch, token]);
+
+  useEffect(() => {
+    refreshMeta();
+  }, [refreshMeta]);
+
+  const setLocale = useCallback(
+    (loc: Locale) => {
+      setLocaleState(loc);
+      window.localStorage.setItem('bazarx_locale', loc);
+      document.documentElement.lang = loc;
+      if (token) {
+        apiFetch('/api/auth/preferences', {
+          method: 'PATCH',
+          body: JSON.stringify({ preferredLocale: loc }),
+        }).catch(() => {});
+      }
+    },
+    [apiFetch, token]
+  );
+
+  const setCountryFilter = useCallback((c: CountryCode | 'ALL') => {
+    setCountryFilterState(c);
+    setCityFilter('');
+    if (c === 'UZ') setCurrencyPreview('UZS');
+    if (c === 'TJ') setCurrencyPreview('TJS');
+  }, []);
+
+  const setSession = useCallback((nextToken: string | null, nextUser: PublicUser | null) => {
+    setToken(nextToken);
+    setUser(nextUser);
+    if (nextUser) {
+      setLocaleState(nextUser.preferredLocale);
+      setCurrencyPreview(nextUser.preferredCurrency);
+    }
+  }, []);
+
+  return (
+    <AppStateContext.Provider
+      value={{
+        meta,
+        user,
+        token,
+        locale,
+        countryFilter,
+        cityFilter,
+        setLocale,
+        setCountryFilter,
+        setCityFilter,
+        setSession,
+        refreshUser,
+        refreshMeta,
+        apiFetch,
+        currencyPreview,
+        setCurrencyPreview,
+        toast,
+        cart,
+        cartCount,
+        setCartQty,
+        incrementCart,
+        decrementCart,
+      }}
+    >
+      {children}
+      {toastMsg && (
+        <div
+          role="status"
+          className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 rounded-xl border px-4 py-3 text-sm font-medium transition-opacity ${
+            toastMsg.kind === 'error'
+              ? 'border-red-200 bg-red-50 text-red-900'
+              : toastMsg.kind === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : 'border-neutral-200 bg-[#111111] text-white'
+          }`}
+        >
+          {toastMsg.text}
+        </div>
+      )}
+    </AppStateContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppStateContext);
+  if (!ctx) throw new Error('useApp must be used inside AppStateProvider');
+  return ctx;
+}

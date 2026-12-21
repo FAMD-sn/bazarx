@@ -1,0 +1,1649 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  ImagePlus,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
+import { useApp } from '../lib/appContext';
+import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
+import { compressImageToDataUrl } from '../lib/media';
+import type { CountryCode, Locale, ManualPaymentOrder, ProductItem, StoreSummary } from '../lib/types';
+
+interface CardInfo {
+  configured: boolean;
+  cardNumberFormatted: string | null;
+  cardMask: string;
+  holderName: string;
+}
+
+interface TelegramVerifyStatus {
+  telegramVerified: boolean;
+  telegramPhone: string | null;
+  telegramUsername: string | null;
+  telegramCountry: CountryCode | null;
+  botConfigured: boolean;
+  botUsername: string | null;
+  botMode?: 'webhook' | 'polling' | 'unconfigured' | 'idle';
+  pollingActive?: boolean;
+  webhookActive?: boolean;
+  latestSession: {
+    id: string;
+    phone: string;
+    country: CountryCode;
+    username?: string;
+    status: string;
+    contactConfirmed: boolean;
+    expiresAt: string;
+    deepLink: string | null;
+  } | null;
+}
+
+interface SellerOverview {
+  business: {
+    id: string;
+    legalName: string;
+    registrationNumber: string;
+    verificationStatus: string;
+    verificationNote?: string;
+    country: CountryCode;
+    city: string;
+    trialUsed: boolean;
+  } | null;
+  store: StoreSummary | null;
+  quota: {
+    plan?: { code: string; priceUsdMonthly: number; maxActiveProducts: number };
+    subscription?: { status: string; expiresAt: string };
+    activeCount: number;
+    maxActive: number;
+    canPublishMore: boolean;
+  } | null;
+  products: ProductItem[];
+  adBookings: Array<{
+    id: string;
+    formatId: string;
+    startDate: string;
+    endDate: string;
+    totalPriceUsd: number;
+    status: string;
+    country: string;
+  }>;
+  ledger: Array<{
+    id: string;
+    type: string;
+    amountUsd: number;
+    status: string;
+    description: string;
+    createdAt: string;
+  }>;
+}
+
+type SellerTab = 'products' | 'create' | 'plans' | 'ads' | 'payments' | 'telegram' | 'backup';
+
+export function SellerPortal() {
+  const { user, meta, locale, apiFetch, refreshUser, toast } = useApp();
+  const [overview, setOverview] = useState<SellerOverview | null>(null);
+  const [tab, setTab] = useState<SellerTab>('products');
+  const [loading, setLoading] = useState(false);
+
+  // Telegram verification (+992 / +998 strictly)
+  const [tgStatus, setTgStatus] = useState<TelegramVerifyStatus | null>(null);
+  const [tgPhone, setTgPhone] = useState('');
+  const [tgUsername, setTgUsername] = useState('');
+  const [tgCode, setTgCode] = useState('');
+  const [tgBusy, setTgBusy] = useState(false);
+
+  // Alif Visa semi-automated payments & receipts
+  const [paymentOrders, setPaymentOrders] = useState<ManualPaymentOrder[]>([]);
+  const [cardInfo, setCardInfo] = useState<CardInfo | null>(null);
+  const [payBotUsername, setPayBotUsername] = useState<string | null>(null);
+  const [txIdDrafts, setTxIdDrafts] = useState<Record<string, string>>({});
+  const [uploadingOrderId, setUploadingOrderId] = useState<string | null>(null);
+
+  // Onboarding form
+  const [obLegalName, setObLegalName] = useState('');
+  const [obRegNum, setObRegNum] = useState('');
+  const [obCountry, setObCountry] = useState<CountryCode>('UZ');
+  const [obCity, setObCity] = useState('tashkent');
+  const [obPhone, setObPhone] = useState('');
+  const [obStoreName, setObStoreName] = useState('');
+  const [obDesc, setObDesc] = useState('');
+  const [obAddress, setObAddress] = useState('');
+  const [obDocName, setObDocName] = useState('');
+
+  // Create Product form
+  const [pTitle, setPTitle] = useState('');
+  const [pDesc, setPDesc] = useState('');
+  const [pBrand, setPBrand] = useState('');
+  const [pModel, setPModel] = useState('');
+  const [pPrice, setPPrice] = useState('');
+  const [pCategoryId, setPCategoryId] = useState('cat_electronics');
+  const [pSubcategoryId, setPSubcategoryId] = useState('');
+  const [pAvailability, setPAvailability] = useState<'IN_STOCK' | 'LIMITED' | 'PREORDER'>('IN_STOCK');
+  const [pImages, setPImages] = useState<string[]>([]);
+  const [pSourceLocale, setPSourceLocale] = useState<Locale>(locale);
+  const [pTranslations, setPTranslations] = useState<
+    Record<string, { title: string; description: string; specs: Array<{ key: string; value: string }>; manualOverride?: boolean }>
+  >({});
+  const [translating, setTranslating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Ad Booking form
+  const [adFormatId, setAdFormatId] = useState('VIP_PRODUCT');
+  const [adCountry, setAdCountry] = useState<'ALL' | 'UZ' | 'TJ'>('ALL');
+  const [adProductId, setAdProductId] = useState('');
+  const [adStart, setAdStart] = useState(new Date().toISOString().slice(0, 10));
+  const [adEnd, setAdEnd] = useState(new Date(Date.now() + 6 * 86_400_000).toISOString().slice(0, 10));
+  const [paymentNote, setPaymentNote] = useState<string | null>(null);
+
+  const rootCats = useMemo(
+    () => (meta?.categories || []).filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
+    [meta?.categories]
+  );
+  const subCats = useMemo(
+    () =>
+      (meta?.categories || [])
+        .filter((c) => c.parentId === pCategoryId)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [meta?.categories, pCategoryId]
+  );
+
+  useEffect(() => {
+    if (rootCats.length > 0 && !rootCats.some((c) => c.id === pCategoryId)) {
+      setPCategoryId(rootCats[0].id);
+      setPSubcategoryId('');
+    }
+  }, [rootCats, pCategoryId]);
+
+  useEffect(() => {
+    setPSourceLocale(locale);
+  }, [locale]);
+
+  const loadOverview = async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const [data, payData, tgData] = await Promise.all([
+        apiFetch<SellerOverview>('/api/seller/overview'),
+        apiFetch<{ orders: ManualPaymentOrder[]; cardInfo: CardInfo | null; botUsername: string | null }>(
+          '/api/seller/payments'
+        ).catch(() => ({ orders: [], cardInfo: null, botUsername: null })),
+        apiFetch<TelegramVerifyStatus>('/api/telegram/verify/status').catch(() => null),
+      ]);
+      setOverview(data);
+      setPaymentOrders(payData.orders || []);
+      setCardInfo(payData.cardInfo || null);
+      setPayBotUsername(payData.botUsername || null);
+      if (tgData) {
+        setTgStatus(tgData);
+        if (!tgPhone && tgData.latestSession?.phone) setTgPhone(tgData.latestSession.phone);
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to load', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  // Auto-poll Telegram verification status every 3s while waiting for user to share contact in bot
+  const isWaitingForBot = Boolean(
+    user &&
+      !tgStatus?.telegramVerified &&
+      !user.telegramVerified &&
+      tgStatus?.latestSession?.status === 'PENDING_BOT'
+  );
+
+  useEffect(() => {
+    if (!isWaitingForBot) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const next = await apiFetch<TelegramVerifyStatus>('/api/telegram/verify/status');
+        if (!active) return;
+        setTgStatus(next);
+        if (next.telegramVerified) {
+          await refreshUser();
+          toast(t(locale, 'sellerTgVerified'), 'success');
+        } else if (next.latestSession?.status === 'OTP_SENT') {
+          toast('OTP code sent in Telegram!', 'success');
+        }
+      } catch {
+        // Silent retry on next tick
+      }
+    };
+    const timer = window.setInterval(poll, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWaitingForBot]);
+
+  const copyText = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast(t(locale, 'copied'), 'success');
+    } catch {
+      toast('Clipboard unavailable', 'error');
+    }
+  };
+
+  const handleRefreshTgStatus = async () => {
+    try {
+      const next = await apiFetch<TelegramVerifyStatus>('/api/telegram/verify/status');
+      setTgStatus(next);
+      if (next.telegramVerified) await refreshUser();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Status check failed', 'error');
+    }
+  };
+
+  const handleStartTgVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTgBusy(true);
+    try {
+      const res = await apiFetch<{
+        deepLink: string | null;
+        note: string;
+        botConfigured: boolean;
+      }>('/api/telegram/verify/start', {
+        method: 'POST',
+        body: JSON.stringify({ phone: tgPhone, username: tgUsername || undefined }),
+      });
+      toast(res.botConfigured ? t(locale, 'sellerTgWaiting') : res.note, res.botConfigured ? 'success' : 'info');
+      await handleRefreshTgStatus();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to start Telegram verification', 'error');
+    } finally {
+      setTgBusy(false);
+    }
+  };
+
+  const handleConfirmTgCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTgBusy(true);
+    try {
+      await apiFetch('/api/telegram/verify/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ code: tgCode.trim() }),
+      });
+      setTgCode('');
+      await refreshUser();
+      await loadOverview();
+      toast(t(locale, 'sellerTgVerified'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Invalid verification code', 'error');
+    } finally {
+      setTgBusy(false);
+    }
+  };
+
+  const handleReceiptPick = async (orderId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingOrderId(orderId);
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 1080, 0.78);
+      if (dataUrl.length > 880_000) {
+        throw new Error('Image is still too large after compression.');
+      }
+      await apiFetch(`/api/seller/payments/${orderId}/receipt`, {
+        method: 'POST',
+        body: JSON.stringify({
+          imageDataUrl: dataUrl,
+          claimedTxId: txIdDrafts[orderId]?.trim() || undefined,
+        }),
+      });
+      toast(t(locale, 'saved'), 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Receipt upload failed', 'error');
+    } finally {
+      setUploadingOrderId(null);
+      e.target.value = '';
+    }
+  };
+
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 sm:px-6 py-16">
+        <div className="mk-card p-8 sm:p-12 text-center space-y-5">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#111111] text-white ">
+            <Store className="h-8 w-8" />
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
+            {t(locale, 'sellerPortalTitle')}
+          </h1>
+          <p className="text-sm text-slate-600 max-w-md mx-auto">
+            {t(locale, 'sellerBannerDesc')}
+          </p>
+          <Link
+            to="/auth"
+            className="inline-flex items-center justify-center rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-7 py-3 text-sm font-bold text-white transition"
+          >
+            {t(locale, 'signIn')}
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const handleOnboarding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/seller/onboarding', {
+        method: 'POST',
+        body: JSON.stringify({
+          legalName: obLegalName,
+          registrationNumber: obRegNum,
+          country: obCountry,
+          city: obCity,
+          contactPhone: obPhone,
+          storeName: obStoreName,
+          storeDescription: obDesc,
+          address: obAddress,
+          documentName: obDocName || undefined,
+        }),
+      });
+      toast(t(locale, 'saved'), 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Onboarding failed', 'error');
+    }
+  };
+
+  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    try {
+      const next: string[] = [];
+      for (const f of files) {
+        next.push(await compressImageToDataUrl(f, 1000, 0.78));
+      }
+      setPImages((prev) => [...prev, ...next].slice(0, 6));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Compression failed', 'error');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleAutoTranslate = async () => {
+    if (!pTitle.trim() || !pDesc.trim()) {
+      toast('Enter product title and description first.', 'info');
+      return;
+    }
+    setTranslating(true);
+    try {
+      const res = await apiFetch<{
+        translations: Record<
+          Locale,
+          { title: string; description: string; specs: Array<{ key: string; value: string }> }
+        >;
+      }>('/api/ai/translate', {
+        method: 'POST',
+        body: JSON.stringify({
+          sourceLocale: pSourceLocale,
+          title: pTitle,
+          description: pDesc,
+          brand: pBrand,
+          model: pModel,
+          specs: [],
+        }),
+      });
+      setPTranslations((prev) => {
+        const merged = { ...prev };
+        for (const loc of ['ru', 'tg', 'uz-Latn', 'uz-Cyrl', 'en'] as Locale[]) {
+          if (!prev[loc]?.manualOverride && res.translations[loc]) {
+            merged[loc] = { ...res.translations[loc], manualOverride: false };
+          }
+        }
+        return merged;
+      });
+      toast('5-language translations ready.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Auto-translation unavailable', 'error');
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overview?.store) return;
+    if (pImages.length === 0) {
+      toast('Upload at least one photo.', 'error');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/seller/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          categoryId: pCategoryId,
+          subcategoryId: pSubcategoryId || undefined,
+          brand: pBrand,
+          model: pModel,
+          price: Number(pPrice),
+          currency: overview.store.country === 'TJ' ? 'TJS' : 'UZS',
+          availability: pAvailability,
+          originalLocale: pSourceLocale,
+          title: pTitle,
+          description: pDesc,
+          specs: [],
+          images: pImages,
+          submitForReview: true,
+          manualTranslations: Object.keys(pTranslations).length > 0 ? pTranslations : undefined,
+        }),
+      });
+      toast(t(locale, 'saved'), 'success');
+      setPTitle('');
+      setPDesc('');
+      setPBrand('');
+      setPModel('');
+      setPPrice('');
+      setPImages([]);
+      setPTranslations({});
+      setTab('products');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Product creation failed', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteProduct = async (id: string) => {
+    try {
+      await apiFetch(`/api/seller/products/${id}`, { method: 'DELETE' });
+      toast(t(locale, 'delete'), 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to delete', 'error');
+    }
+  };
+
+  const handleSubscribe = async (planId: string) => {
+    setPaymentNote(null);
+    try {
+      const res = await apiFetch<{
+        mode: string;
+        paymentOrder?: ManualPaymentOrder | null;
+      }>('/api/seller/subscriptions/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ planId }),
+      });
+      if (res.mode === 'TRIAL_ACTIVATED') {
+        toast('STARTER 7-day trial activated!', 'success');
+      } else if (res.paymentOrder) {
+        setPaymentNote(
+          `${res.paymentOrder.orderCode}: ${res.paymentOrder.exactAmountTjs.toFixed(2)} TJS → Alif Visa`
+        );
+        toast(res.paymentOrder.orderCode, 'success');
+        setTab('payments');
+      }
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Subscription error', 'error');
+    }
+  };
+
+  const handleBookAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentNote(null);
+    try {
+      const res = await apiFetch<{ paymentOrder?: ManualPaymentOrder }>('/api/seller/ads/book', {
+        method: 'POST',
+        body: JSON.stringify({
+          formatId: adFormatId,
+          country: adCountry,
+          productId: adProductId || undefined,
+          startDate: adStart,
+          endDate: adEnd,
+        }),
+      });
+      if (res.paymentOrder) {
+        setPaymentNote(
+          `${res.paymentOrder.orderCode}: ${res.paymentOrder.exactAmountTjs.toFixed(2)} TJS → Alif Visa`
+        );
+        setTab('payments');
+      }
+      toast(t(locale, 'saved'), 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Booking conflict or error', 'error');
+    }
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      const payload = await apiFetch<Record<string, unknown>>('/api/seller/backup');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bazarx-catalog-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast(t(locale, 'saved'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed', 'error');
+    }
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await apiFetch<{ restored: number; note: string }>('/api/seller/restore', {
+        method: 'POST',
+        body: JSON.stringify({ products: parsed.products || [] }),
+      });
+      toast(`${res.restored} (${res.note})`, 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Restore failed', 'error');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  // Onboarding View if no business submitted yet
+  if (!loading && !overview?.business) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+        <div className="rounded-[16px] bg-[#111111] p-6 sm:p-8 text-white space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-sm">
+            <Store className="h-3.5 w-3.5" />
+            {t(locale, 'heroStatCommission')}
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
+            {t(locale, 'sellerOnboardTitle')}
+          </h1>
+          <p className="text-sm text-white/85">{t(locale, 'sellerOnboardDesc')}</p>
+        </div>
+
+        <form onSubmit={handleOnboarding} className="mk-card p-5 sm:p-7 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerLegalName')}
+              </label>
+              <input
+                required
+                value={obLegalName}
+                onChange={(e) => setObLegalName(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerRegNumber')}
+              </label>
+              <input
+                required
+                value={obRegNum}
+                onChange={(e) => setObRegNum(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white transition"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'countryLabel')}
+              </label>
+              <select
+                value={obCountry}
+                onChange={(e) => {
+                  const c = e.target.value as CountryCode;
+                  setObCountry(c);
+                  setObCity(c === 'TJ' ? 'dushanbe' : 'tashkent');
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              >
+                <option value="UZ">UZ (UZS)</option>
+                <option value="TJ">TJ (TJS)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'cityLabel')}
+              </label>
+              <input
+                required
+                value={obCity}
+                onChange={(e) => setObCity(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerPhone')}
+              </label>
+              <input
+                required
+                value={obPhone}
+                onChange={(e) => setObPhone(e.target.value)}
+                placeholder="+992 / +998"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerStoreName')}
+              </label>
+              <input
+                required
+                value={obStoreName}
+                onChange={(e) => setObStoreName(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerAddress')}
+              </label>
+              <input
+                required
+                value={obAddress}
+                onChange={(e) => setObAddress(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              {t(locale, 'sellerStoreDesc')}
+            </label>
+            <textarea
+              required
+              minLength={10}
+              rows={3}
+              value={obDesc}
+              onChange={(e) => setObDesc(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              PDF / Doc ref
+            </label>
+            <input
+              value={obDocName}
+              onChange={(e) => setObDocName(e.target.value)}
+              placeholder="certificate-2026.pdf"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="w-full sm:w-auto rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-7 py-3 text-sm font-bold text-white cursor-pointer transition"
+          >
+            {t(locale, 'sellerSubmitOnboard')}
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  const bizStatus = overview?.business?.verificationStatus || 'PENDING_VERIFICATION';
+  const isVerified = bizStatus === 'VERIFIED';
+  const openPaymentCount = paymentOrders.filter(
+    (o) => o.status === 'AWAITING_TRANSFER' || o.status === 'AWAITING_REVIEW'
+  ).length;
+  const tgVerified = Boolean(tgStatus?.telegramVerified || user.telegramVerified);
+
+  const tabs: Array<{ id: SellerTab; label: string }> = [
+    { id: 'products', label: `${t(locale, 'sellerTabProducts')} (${overview?.products.length ?? 0})` },
+    { id: 'create', label: t(locale, 'sellerAddProduct') },
+    { id: 'telegram', label: tgVerified ? `✓ ${t(locale, 'sellerTabTelegram')}` : t(locale, 'sellerTabTelegram') },
+    { id: 'payments', label: `${t(locale, 'sellerTabPayments')} (${openPaymentCount})` },
+    { id: 'plans', label: t(locale, 'sellerTabSubscription') },
+    { id: 'ads', label: t(locale, 'sellerTabAds') },
+    { id: 'backup', label: t(locale, 'sellerTabBackup') },
+  ];
+
+  const statusBadgeText =
+    bizStatus === 'VERIFIED'
+      ? t(locale, 'sellerStatusVerified')
+      : bizStatus === 'REJECTED'
+        ? t(locale, 'sellerStatusRejected')
+        : t(locale, 'sellerStatusPending');
+
+  return (
+    <main className="mx-auto max-w-7xl px-3 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+      {/* Vibrant Marketplace Seller Banner */}
+      <section className="rounded-[16px] bg-[#111111] p-5 sm:p-7 text-white ">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 ${
+                  isVerified ? 'bg-emerald-400/25 text-emerald-100' : 'bg-amber-400/25 text-amber-100'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {statusBadgeText}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 ${
+                  tgVerified ? 'bg-[#0F8A43] text-white' : 'bg-white/15 text-white/90'
+                }`}
+              >
+                <TelegramPlaneIcon className="h-3.5 w-3.5" />
+                {tgVerified
+                  ? `${t(locale, 'sellerTgVerified')} (${tgStatus?.telegramCountry || user.telegramCountry || ''})`
+                  : 'TG'}
+              </span>
+              {overview?.store?.skuPrefix && (
+                <span className="rounded-xl bg-white/15 px-2.5 py-1 font-mono">
+                  {overview.store.skuPrefix}
+                </span>
+              )}
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
+              {overview?.store?.name || t(locale, 'sellerPortalTitle')}
+            </h1>
+          </div>
+
+          {overview?.quota && (
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 shrink-0">
+              <div className="rounded-2xl bg-white/15 px-3.5 py-2.5 text-center backdrop-blur-sm">
+                <p className="text-[10px] uppercase tracking-wider text-white/75">
+                  {t(locale, 'sellerActiveQuota')}
+                </p>
+                <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums">
+                  {overview.quota.activeCount}/{overview.quota.maxActive}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white/15 px-3.5 py-2.5 text-center backdrop-blur-sm">
+                <p className="text-[10px] uppercase tracking-wider text-white/75">
+                  {t(locale, 'sellerViews')}
+                </p>
+                <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums">
+                  {overview.store?.viewsCount ?? 0}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white/15 px-3.5 py-2.5 text-center backdrop-blur-sm">
+                <p className="text-[10px] uppercase tracking-wider text-white/75">
+                  {t(locale, 'sellerClicks')}
+                </p>
+                <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums">
+                  {overview.store?.contactsClickedCount ?? 0}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {!isVerified && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+          <span>{t(locale, 'sellerStatusPending')} ({bizStatus})</span>
+        </div>
+      )}
+
+      {paymentNote && (
+        <div className="rounded-2xl border border-black/[0.1] bg-[#F0F1F4] p-4 text-xs sm:text-sm font-semibold text-[#111111]">
+          {paymentNote}
+        </div>
+      )}
+
+      {!tgVerified && tab !== 'telegram' && (
+        <div className="mk-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-[#229ED9]">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#229ED9]/[0.08] text-[#229ED9]">
+              <TelegramPlaneIcon className="h-5 w-5" />
+            </div>
+            <div className="text-xs sm:text-sm text-slate-700">
+              <p className="font-bold text-slate-900">{t(locale, 'sellerTgTitle')}</p>
+              <p className="text-slate-600 mt-0.5">{t(locale, 'sellerTgDesc')}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('telegram')}
+            className="shrink-0 rounded-xl bg-[#229ED9] px-4 py-2 text-xs font-bold text-white hover:bg-[#1b8ec4] cursor-pointer transition"
+          >
+            {t(locale, 'sellerTabTelegram')}
+          </button>
+        </div>
+      )}
+
+      {/* Horizontal Scrollable Pill Tabs (Mobile-First) */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`whitespace-nowrap rounded-2xl px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
+              tab === item.id
+                ? 'bg-[#111111] hover:bg-[#2a2a2e] text-white '
+                : 'bg-white text-slate-700 border border-slate-200/80 hover:border-black/30 hover:text-[#111111]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB: PRODUCTS */}
+      {tab === 'products' && (
+        <div className="mk-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">{t(locale, 'skuLabel')}</th>
+                  <th className="px-4 py-3">{t(locale, 'sellerProductTitle')}</th>
+                  <th className="px-4 py-3 text-right">{t(locale, 'priceLabel')}</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">{t(locale, 'sellerViews')}</th>
+                  <th className="px-4 py-3 text-right">{t(locale, 'delete')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(overview?.products || []).map((p) => (
+                  <tr key={p.id} className="hover:bg-[#F5F5F7] transition">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.sku}</td>
+                    <td className="px-4 py-3">
+                      <Link
+                        to={`/product/${p.slug}`}
+                        className="font-semibold text-slate-900 hover:text-[#6E737D] transition"
+                      >
+                        {p.translations[locale]?.title || p.translations.ru.title}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-[#111111]">
+                      {formatMoney(p.price, p.currency, locale)}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-mono">
+                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
+                        {p.moderationStatus}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
+                      {p.viewsCount}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(p.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer transition"
+                        aria-label={t(locale, 'delete')}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {(overview?.products.length ?? 0) === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center space-y-3">
+                      <p className="text-sm text-slate-600">{t(locale, 'sellerProductsEmpty')}</p>
+                      <button
+                        type="button"
+                        onClick={() => setTab('create')}
+                        className="inline-flex items-center gap-1.5 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Plus className="h-4 w-4" />
+                        {t(locale, 'sellerAddProduct')}
+                      </button>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: CREATE PRODUCT */}
+      {tab === 'create' && (
+        <form onSubmit={handleCreateProduct} className="mk-card max-w-3xl p-5 sm:p-7 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'categoryLabel')}
+              </label>
+              <select
+                value={pCategoryId}
+                onChange={(e) => {
+                  setPCategoryId(e.target.value);
+                  setPSubcategoryId('');
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              >
+                {rootCats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {pickLocalized(c.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'subcategoryLabel')}
+              </label>
+              <select
+                value={pSubcategoryId}
+                onChange={(e) => setPSubcategoryId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              >
+                <option value="">{t(locale, 'chooseSubcategory')}</option>
+                {subCats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {pickLocalized(c.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerProductBrand')}
+              </label>
+              <input
+                required
+                value={pBrand}
+                onChange={(e) => setPBrand(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerProductModel')}
+              </label>
+              <input
+                required
+                value={pModel}
+                onChange={(e) => setPModel(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'sellerProductPrice')} ({overview?.store?.country === 'TJ' ? 'TJS' : 'UZS'})
+              </label>
+              <input
+                required
+                type="number"
+                min={1}
+                value={pPrice}
+                onChange={(e) => setPPrice(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono tabular-nums outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {t(locale, 'availabilityLabel')}
+              </label>
+              <select
+                value={pAvailability}
+                onChange={(e) => setPAvailability(e.target.value as 'IN_STOCK' | 'LIMITED' | 'PREORDER')}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              >
+                <option value="IN_STOCK">{t(locale, 'inStock')}</option>
+                <option value="LIMITED">{t(locale, 'limited')}</option>
+                <option value="PREORDER">{t(locale, 'preorder')}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Lang</label>
+              <select
+                value={pSourceLocale}
+                onChange={(e) => setPSourceLocale(e.target.value as Locale)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              >
+                {LOCALE_OPTIONS.map((o) => (
+                  <option key={o.code} value={o.code}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              {t(locale, 'sellerProductTitle')}
+            </label>
+            <input
+              required
+              minLength={3}
+              value={pTitle}
+              onChange={(e) => setPTitle(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              {t(locale, 'sellerProductDesc')}
+            </label>
+            <textarea
+              required
+              minLength={10}
+              rows={4}
+              value={pDesc}
+              onChange={(e) => setPDesc(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+            />
+          </div>
+
+          <div className="space-y-2.5">
+            <label className="block text-xs font-bold text-slate-700">
+              {t(locale, 'sellerProductImage')}
+            </label>
+            <label className="inline-flex items-center gap-2 rounded-xl border border-dashed border-black/20 bg-[#F5F5F7] px-4 py-3 text-xs font-bold text-[#111111] hover:bg-[#F0F1F4] cursor-pointer transition">
+              <ImagePlus className="h-4 w-4" />
+              {t(locale, 'sellerProductImage')}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={handleImagePick}
+                className="hidden"
+              />
+            </label>
+            {pImages.length > 0 && (
+              <div className="flex gap-2.5 flex-wrap pt-1">
+                {pImages.map((src, i) => (
+                  <img
+                    key={i}
+                    src={src}
+                    alt=""
+                    className="h-18 w-20 rounded-xl object-cover border border-slate-200 "
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-black/[0.06] bg-[#F5F5F7] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#111111]">
+                RU · TG · UZ-Latn · UZ-Cyrl · EN
+              </span>
+              <button
+                type="button"
+                onClick={handleAutoTranslate}
+                disabled={translating}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-black/[0.1] px-3.5 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white cursor-pointer transition"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {translating ? t(locale, 'aiThinking') : t(locale, 'sellerAutoTranslate')}
+              </button>
+            </div>
+            {Object.keys(pTranslations).length > 0 && (
+              <div className="space-y-2 pt-1">
+                {LOCALE_OPTIONS.map((opt) => {
+                  const row = pTranslations[opt.code];
+                  if (!row) return null;
+                  return (
+                    <div key={opt.code} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
+                      <span className="sm:col-span-2 font-mono font-bold text-[#6E737D]">{opt.short}</span>
+                      <input
+                        value={row.title}
+                        onChange={(e) =>
+                          setPTranslations((prev) => ({
+                            ...prev,
+                            [opt.code]: { ...row, title: e.target.value, manualOverride: true },
+                          }))
+                        }
+                        className="sm:col-span-10 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 outline-none focus:border-[#111111]"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={!isVerified || submitting}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-6 py-3 text-sm font-bold text-white disabled:opacity-40 cursor-pointer transition"
+          >
+            <Plus className="h-4 w-4" />
+            {submitting ? t(locale, 'loading') : t(locale, 'sellerPublishBtn')}
+          </button>
+        </form>
+      )}
+
+      {/* TAB: TELEGRAM VERIFICATION (Strictly +992 TJ & +998 UZ) */}
+      {tab === 'telegram' && (
+        <div className="mk-card max-w-2xl p-5 sm:p-7 space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#229ED9] text-white ">
+                <TelegramPlaneIcon className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display text-xl font-extrabold text-slate-900">
+                  {t(locale, 'sellerTgTitle')}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600">{t(locale, 'sellerTgDesc')}</p>
+              </div>
+            </div>
+            {tgVerified && (
+              <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 shrink-0">
+                <CheckCircle2 className="h-4 w-4" />
+                {t(locale, 'sellerTgVerified')}
+              </span>
+            )}
+          </div>
+
+          {tgVerified ? (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-1 text-xs sm:text-sm font-mono text-emerald-950">
+              <p>
+                {tgStatus?.telegramPhone || user.telegramPhone} ({tgStatus?.telegramCountry || user.telegramCountry})
+              </p>
+              {(tgStatus?.telegramUsername || user.telegramUsername) && (
+                <p>@{tgStatus?.telegramUsername || user.telegramUsername}</p>
+              )}
+            </div>
+          ) : (
+            <>
+              {tgStatus && !tgStatus.botConfigured && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <span>{t(locale, 'sellerTgBotMissing')}</span>
+                </div>
+              )}
+
+              {tgStatus && tgStatus.botConfigured && tgStatus.botMode === 'idle' && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-2.5 text-xs sm:text-sm text-rose-950">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                  <span>{t(locale, 'sellerTgIdleWarn')}</span>
+                </div>
+              )}
+
+              {tgStatus && tgStatus.botConfigured && tgStatus.botUsername && (
+                <div className="rounded-2xl bg-[#229ED9]/[0.06] border border-[#229ED9]/20 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-[#111111]">
+                  <span className="font-mono font-semibold">
+                    @{tgStatus.botUsername}
+                  </span>
+                  <span className="rounded-lg bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#1b8ec4]">
+                    {tgStatus.botMode === 'webhook'
+                      ? 'WEBHOOK'
+                      : tgStatus.botMode === 'polling'
+                        ? 'POLLING'
+                        : 'IDLE'}
+                  </span>
+                </div>
+              )}
+
+              <form onSubmit={handleStartTgVerify} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {t(locale, 'sellerTgPhoneLabel')}
+                    </label>
+                    <input
+                      required
+                      value={tgPhone}
+                      onChange={(e) => setTgPhone(e.target.value)}
+                      placeholder="+992900112233"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {t(locale, 'sellerTgUsernameLabel')}
+                    </label>
+                    <input
+                      value={tgUsername}
+                      onChange={(e) => setTgUsername(e.target.value)}
+                      placeholder="@username"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={tgBusy}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-6 py-3 text-xs sm:text-sm font-bold text-white disabled:opacity-40 cursor-pointer transition"
+                >
+                  <TelegramPlaneIcon className="h-4 w-4" />
+                  {tgBusy ? t(locale, 'loading') : t(locale, 'sellerTgStartBtn')}
+                </button>
+              </form>
+
+              {tgStatus?.latestSession &&
+                (tgStatus.latestSession.status === 'PENDING_BOT' ||
+                  tgStatus.latestSession.status === 'OTP_SENT') && (
+                  <div className="border-t border-slate-100 pt-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="font-mono text-xs text-slate-600">
+                          {tgStatus.latestSession.phone} ({tgStatus.latestSession.country}) ·{' '}
+                          <strong className="text-[#111111]">{tgStatus.latestSession.status}</strong>
+                        </p>
+                        {tgStatus.latestSession.status === 'PENDING_BOT' && (
+                          <p className="inline-flex items-center gap-1.5 text-xs text-[#1b8ec4] font-medium">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            {t(locale, 'sellerTgAutoPoll')}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRefreshTgStatus}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-black/30 cursor-pointer"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        {t(locale, 'refresh')}
+                      </button>
+                    </div>
+
+                    {tgStatus.latestSession.deepLink && (
+                      <a
+                        href={tgStatus.latestSession.deepLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-2xl bg-[#229ED9] px-5 py-3 text-xs sm:text-sm font-bold text-white hover:bg-[#1b8ec4] transition"
+                      >
+                        <TelegramPlaneIcon className="h-4 w-4" />
+                        {t(locale, 'sellerTgOpenBot')}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {t(locale, 'sellerTgWaiting')}
+                    </p>
+
+                    <form onSubmit={handleConfirmTgCode} className="space-y-2.5 pt-2">
+                      <label className="block text-xs font-bold text-slate-900">
+                        {t(locale, 'sellerTgCodePlaceholder')}
+                      </label>
+                      <div className="flex flex-wrap gap-2.5">
+                        <input
+                          required
+                          pattern="\d{6}"
+                          maxLength={6}
+                          value={tgCode}
+                          onChange={(e) => setTgCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="000000"
+                          className="w-44 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-base font-mono font-bold tracking-[0.25em] tabular-nums text-center outline-none focus:border-[#111111] focus:bg-white"
+                        />
+                        <button
+                          type="submit"
+                          disabled={tgBusy || tgCode.length !== 6}
+                          className="rounded-2xl bg-emerald-600 px-6 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-40 cursor-pointer transition"
+                        >
+                          {t(locale, 'sellerTgConfirmBtn')}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB: PAYMENTS & RECEIPTS */}
+      {tab === 'payments' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-5 mk-card p-5 sm:p-6 space-y-4 h-fit">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#111111] text-white">
+                <CreditCard className="h-5 w-5" />
+              </div>
+              <h2 className="font-display text-lg font-extrabold text-slate-900">
+                {t(locale, 'sellerPayTitle')}
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {t(locale, 'sellerPayDesc')}
+            </p>
+
+            {cardInfo?.configured && cardInfo.cardNumberFormatted ? (
+              <div className="rounded-2xl bg-[#111111] p-5 text-white space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">
+                  {t(locale, 'sellerPayCardLabel')}
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-lg font-bold tracking-wider tabular-nums">
+                    {cardInfo.cardNumberFormatted}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyText(cardInfo.cardNumberFormatted!.replace(/\s/g, ''))}
+                    className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-2.5 py-1.5 text-xs font-bold hover:bg-white/30 cursor-pointer transition"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {t(locale, 'copy')}
+                  </button>
+                </div>
+                <p className="text-xs font-medium text-white/85">{cardInfo.holderName}</p>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+                ALIF_CARD_NUMBER / ALIF_CARD_HOLDER
+              </div>
+            )}
+
+            {payBotUsername && (
+              <a
+                href={`https://t.me/${payBotUsername}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#229ED9] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1b8ec4] transition"
+              >
+                <TelegramPlaneIcon className="h-4 w-4" />
+                @{payBotUsername}
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+
+            <div className="border-t border-slate-100 pt-3 text-[11px] text-slate-500 font-mono tabular-nums space-y-1">
+              <p>1 USD = {meta?.settings.usdToTjs ?? '—'} TJS</p>
+              <p>{meta?.settings.exchangeRateSource || 'Frankfurter v2'}</p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            {paymentOrders.length === 0 ? (
+              <div className="mk-card p-10 text-center text-sm text-slate-500">
+                {t(locale, 'sellerPayEmpty')}
+              </div>
+            ) : (
+              paymentOrders.map((order) => {
+                const canUpload = order.status === 'AWAITING_TRANSFER' || order.status === 'AWAITING_REVIEW';
+                return (
+                  <div key={order.id} className="mk-card p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 font-mono text-xs">
+                          <span className="font-bold text-[#111111]">{order.orderCode}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyText(order.orderCode)}
+                            className="text-slate-400 hover:text-[#6E737D] cursor-pointer"
+                            aria-label={t(locale, 'copy')}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                            {order.purpose}
+                          </span>
+                        </div>
+                        <p className="text-sm font-medium text-slate-800">{order.description}</p>
+                      </div>
+
+                      <div className="text-left sm:text-right font-mono tabular-nums shrink-0">
+                        <div className="flex sm:justify-end items-center gap-1.5">
+                          <span className="text-xl font-extrabold text-[#111111]">
+                            {order.exactAmountTjs.toFixed(2)} TJS
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyText(order.exactAmountTjs.toFixed(2))}
+                            className="text-slate-400 hover:text-[#6E737D] cursor-pointer"
+                            aria-label={t(locale, 'copy')}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-600 mt-0.5">{order.status}</p>
+                      </div>
+                    </div>
+
+                    {order.receiptSubmittedAt && (
+                      <div className="rounded-xl bg-slate-50 px-3 py-2 flex flex-wrap justify-between gap-2 text-xs font-mono text-slate-600">
+                        <span>{order.receiptSource || 'WEB'} · {formatDate(order.receiptSubmittedAt, locale)}</span>
+                        <span>Risk: {order.fraudScore}/100</span>
+                      </div>
+                    )}
+
+                    {canUpload && (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                        <div className="sm:col-span-7">
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            {t(locale, 'sellerPayTxId')}
+                          </label>
+                          <input
+                            value={txIdDrafts[order.id] ?? order.claimedTxId ?? ''}
+                            onChange={(e) =>
+                              setTxIdDrafts((prev) => ({ ...prev, [order.id]: e.target.value }))
+                            }
+                            placeholder="ALF-9843120"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono outline-none focus:border-[#111111] focus:bg-white"
+                          />
+                        </div>
+                        <div className="sm:col-span-5">
+                          <label className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] hover:bg-[#2a2a2e] px-4 py-2.5 text-xs font-bold text-white cursor-pointer transition">
+                            <Upload className="h-3.5 w-3.5" />
+                            {uploadingOrderId === order.id
+                              ? t(locale, 'loading')
+                              : t(locale, 'sellerPayUploadReceipt')}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={uploadingOrderId === order.id}
+                              onChange={(e) => handleReceiptPick(order.id, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SUBSCRIPTIONS */}
+      {tab === 'plans' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {(meta?.plans || []).map((plan) => {
+            const isPopular = plan.code === 'PRO';
+            return (
+              <div
+                key={plan.id}
+                className={`mk-card flex flex-col p-5 space-y-4 ${
+                  isPopular ? 'ring-2 ring-[#111111]' : ''
+                }`}
+              >
+                <div>
+                  <p className="font-mono text-xs font-bold text-[#6E737D]">{plan.code}</p>
+                  <p className="mt-1 font-display text-3xl font-extrabold tabular-nums text-slate-900">
+                    ${plan.priceUsdMonthly}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-500 mt-1 tabular-nums">
+                    ≤ {plan.maxActiveProducts} SKU
+                  </p>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-600 flex-1">
+                  {plan.features.map((f, i) => (
+                    <li key={i}>• {pickLocalized(f, locale)}</li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  disabled={!isVerified}
+                  onClick={() => handleSubscribe(plan.id)}
+                  className="w-full rounded-xl bg-[#111111] hover:bg-[#2a2a2e] py-2.5 text-xs font-bold text-white disabled:opacity-40 cursor-pointer transition"
+                >
+                  {plan.code === 'STARTER' && !overview?.business?.trialUsed
+                    ? '7d Trial'
+                    : t(locale, 'submit')}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TAB: ADS */}
+      {tab === 'ads' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form onSubmit={handleBookAd} className="lg:col-span-5 mk-card p-5 sm:p-6 space-y-4">
+            <h2 className="font-display text-lg font-extrabold text-slate-900">
+              {t(locale, 'sellerAdsTitle')}
+            </h2>
+            <select
+              value={adFormatId}
+              onChange={(e) => setAdFormatId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111]"
+            >
+              {(meta?.adFormats || []).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {pickLocalized(f.name, locale)} — ${f.priceUsdPerDay}/d ({f.maxSlots})
+                </option>
+              ))}
+            </select>
+            <select
+              value={adProductId}
+              onChange={(e) => setAdProductId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111]"
+            >
+              <option value="">{t(locale, 'openStore')}</option>
+              {(overview?.products || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku} — {p.translations[locale]?.title || p.translations.ru.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={adCountry}
+              onChange={(e) => setAdCountry(e.target.value as 'ALL' | 'UZ' | 'TJ')}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111]"
+            >
+              <option value="ALL">{t(locale, 'allCountries')}</option>
+              <option value="UZ">UZ</option>
+              <option value="TJ">TJ</option>
+            </select>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="date"
+                value={adStart}
+                onChange={(e) => setAdStart(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono"
+              />
+              <input
+                type="date"
+                value={adEnd}
+                onChange={(e) => setAdEnd(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!isVerified}
+              className="w-full rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] py-3 text-xs sm:text-sm font-bold text-white disabled:opacity-40 cursor-pointer"
+            >
+              {t(locale, 'sellerBookAd')}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 mk-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-100 bg-slate-50 uppercase text-slate-500 font-bold">
+                  <tr>
+                    <th className="px-4 py-3">Format</th>
+                    <th className="px-4 py-3">Dates</th>
+                    <th className="px-4 py-3">Region</th>
+                    <th className="px-4 py-3 text-right">USD</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(overview?.adBookings || []).map((b) => (
+                    <tr key={b.id}>
+                      <td className="px-4 py-3 font-mono font-bold text-[#111111]">{b.formatId}</td>
+                      <td className="px-4 py-3 font-mono tabular-nums">{b.startDate} → {b.endDate}</td>
+                      <td className="px-4 py-3 font-mono">{b.country}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold tabular-nums">${b.totalPriceUsd}</td>
+                      <td className="px-4 py-3 font-mono">{b.status}</td>
+                    </tr>
+                  ))}
+                  {(overview?.adBookings.length ?? 0) === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-slate-500">—</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: BACKUP */}
+      {tab === 'backup' && (
+        <div className="mk-card max-w-xl p-5 sm:p-7 space-y-4">
+          <h2 className="font-display text-lg font-extrabold text-slate-900">
+            {t(locale, 'sellerTabBackup')}
+          </h2>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-5 py-2.5 text-xs sm:text-sm font-bold text-white cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              {t(locale, 'sellerExportJson')}
+            </button>
+            <label className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-xs sm:text-sm font-bold text-slate-800 hover:border-black/30 cursor-pointer">
+              <Upload className="h-4 w-4" />
+              JSON
+              <input type="file" accept="application/json" onChange={handleImportBackup} className="hidden" />
+            </label>
+          </div>
+          {overview && overview.ledger.length > 0 && (
+            <div className="border-t border-slate-100 pt-4 space-y-2">
+              {overview.ledger.map((l) => (
+                <div key={l.id} className="flex justify-between text-xs font-mono text-slate-700">
+                  <span>{l.description} · {formatDate(l.createdAt, locale)}</span>
+                  <span className="font-bold">${l.amountUsd} ({l.status})</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}

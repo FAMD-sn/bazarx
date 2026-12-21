@@ -1,0 +1,2878 @@
+import 'dotenv/config';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import express from 'express';
+import { createServer as createViteServer } from 'vite';
+import { z } from 'zod';
+import {
+  attachOptionalAuth,
+  createSessionToken,
+  generateSkuPrefix,
+  hasValidImageMagicBytes,
+  hashPassword,
+  isAdminRole,
+  isSafeHttpUrl,
+  isSessionSecretFromEnv,
+  parseAndValidateCentralAsiaPhone,
+  rateLimit,
+  requireAuth,
+  requireRoles,
+  sanitizeUser,
+  sha256Hex,
+  timingSafeStringEqual,
+  verifyPassword,
+  type AuthedRequest,
+} from './server/auth.ts';
+import { createId, db, slugify } from './server/db.ts';
+import {
+  analyzePaymentReceipt,
+  isGeminiConfigured,
+  moderateProductListing,
+  runAiCatalogSearch,
+  runCatalogAssistant,
+  translateProductFields,
+} from './server/gemini.ts';
+import { ModularPaymentAdapter } from './server/payments.ts';
+import { fetchFrankfurterRates } from './server/rates.ts';
+import {
+  downloadTelegramPhotoAsBuffer,
+  generateOrderCode,
+  generateOtpCode,
+  getAlifCardDetailsForActiveOrder,
+  getModeratorChatIds,
+  getTelegramConfig,
+  getTelegramDiagnostics,
+  notifyModeratorsOfBusiness,
+  notifyModeratorsOfPayment,
+  registerTelegramWebhook,
+  resolveBotIdentity,
+  startTelegramPolling,
+  telegramApiCall,
+  verifySignedCallbackData,
+  verifyTelegramWebhookSecret,
+} from './server/telegram.ts';
+import type {
+  AdBooking,
+  AdFormatId,
+  CountryCode,
+  CurrencyCode,
+  Locale,
+  ManualPaymentOrder,
+  Product,
+  Store,
+  User,
+  UserRole,
+} from './server/types.ts';
+import { attachChatWebSocket } from './server/ws.ts';
+
+const PORT = Number(process.env.PORT || 3000);
+const app = express();
+const paymentAdapter = new ModularPaymentAdapter();
+
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '4mb' }));
+
+// Security headers (do not set X-Frame-Options so AI Studio preview iframe renders properly)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+const authRequired = requireAuth(db.getUserByToken);
+const optionalAuth = attachOptionalAuth(db.getUserByToken);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Validation Schemas
+// ─────────────────────────────────────────────────────────────────────────────
+const localeSchema = z.enum(['ru', 'tg', 'uz-Latn', 'uz-Cyrl', 'en']);
+const countrySchema = z.enum(['UZ', 'TJ']);
+const currencySchema = z.enum(['UZS', 'TJS']);
+
+const registerSchema = z.object({
+  email: z.string().email().max(120),
+  password: z.string().min(8).max(128),
+  name: z.string().min(2).max(80),
+  role: z.enum(['BUYER', 'SELLER']).default('BUYER'),
+  preferredLocale: localeSchema.default('ru'),
+  preferredCountry: countrySchema.default('UZ'),
+  preferredCity: z.string().min(2).max(40).default('tashkent'),
+  phone: z.string().max(32).optional(),
+});
+
+const loginSchema = z.object({
+  email: z.string().email().max(120),
+  password: z.string().min(1).max(128),
+});
+
+const adminSetupSchema = z.object({
+  email: z.string().email().max(120),
+  password: z.string().min(8).max(128),
+  name: z.string().min(2).max(80),
+});
+
+const businessOnboardingSchema = z.object({
+  legalName: z.string().min(2).max(160),
+  registrationNumber: z.string().min(3).max(60),
+  country: countrySchema,
+  city: z.string().min(2).max(60),
+  contactPhone: z.string().min(5).max(32),
+  storeName: z.string().min(2).max(80),
+  storeDescription: z.string().min(10).max(800),
+  address: z.string().min(3).max(160),
+  workingHours: z.string().max(60).default('09:00 – 20:00'),
+  whatsapp: z.string().max(160).optional(),
+  telegram: z.string().max(160).optional(),
+  instagram: z.string().max(160).optional(),
+  documentName: z.string().max(120).optional(),
+  documentMimeType: z.string().max(60).optional(),
+  documentSizeBytes: z.number().int().min(0).max(5_000_000).optional(),
+});
+
+const productSpecSchema = z.object({
+  key: z.string().min(1).max(60),
+  value: z.string().min(1).max(120),
+});
+
+const productCreateSchema = z.object({
+  categoryId: z.string().min(2).max(40),
+  subcategoryId: z.string().max(40).optional(),
+  brand: z.string().min(1).max(80),
+  model: z.string().min(1).max(120),
+  condition: z.enum(['NEW', 'OPEN_BOX', 'REFURBISHED']).default('NEW'),
+  availability: z.enum(['IN_STOCK', 'LIMITED', 'PREORDER', 'OUT_OF_STOCK']).default('IN_STOCK'),
+  price: z.number().positive().max(10_000_000_000),
+  currency: currencySchema,
+  originalLocale: localeSchema.default('ru'),
+  title: z.string().min(3).max(160),
+  description: z.string().min(10).max(3000),
+  specs: z.array(productSpecSchema).max(20).default([]),
+  images: z.array(z.string().max(450_000)).min(1).max(6),
+  submitForReview: z.boolean().default(true),
+  manualTranslations: z
+    .record(
+      z.string(),
+      z.object({
+        title: z.string().min(1).max(160),
+        description: z.string().min(1).max(3000),
+        specs: z.array(productSpecSchema).max(20).default([]),
+        manualOverride: z.boolean().optional(),
+      })
+    )
+    .optional(),
+});
+
+const reportSchema = z.object({
+  targetType: z.enum(['PRODUCT', 'STORE', 'USER', 'MESSAGE']),
+  targetId: z.string().min(2).max(80),
+  reason: z.string().min(2).max(80),
+  details: z.string().min(5).max(1000),
+});
+
+const adBookingCreateSchema = z.object({
+  formatId: z.enum([
+    'VIP_PRODUCT',
+    'FEATURED_STORE',
+    'TOP_SEARCH',
+    'CATEGORY_BANNER',
+    'HOMEPAGE_PROMOTION',
+    'REGIONAL_PROMOTION',
+    'FLASH_SPOTLIGHT',
+    'SPONSORED_COLLECTION',
+  ]),
+  productId: z.string().max(80).optional(),
+  categoryId: z.string().max(80).optional(),
+  country: z.enum(['UZ', 'TJ', 'ALL']).default('ALL'),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+// Helper: multilingual fuzzy normalization
+const TRANSLIT_MAP: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'j', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh',
+  ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ҳ: 'h', қ: 'q', ғ: 'g',
+  ҷ: 'j', ӣ: 'i', ӯ: 'u', ў: 'o',
+};
+
+function normalizeSearchToken(s: string): string {
+  return s
+    .toLowerCase()
+    .split('')
+    .map((ch) => (ch in TRANSLIT_MAP ? TRANSLIT_MAP[ch] : ch))
+    .join('')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const SYNONYMS: Record<string, string[]> = {
+  telefon: ['smartfon', 'smartphone', 'phone', 'iphone', 'titan'],
+  phone: ['smartfon', 'smartphone', 'telefon', 'titan'],
+  smartfon: ['smartphone', 'phone', 'telefon'],
+  noutbuk: ['laptop', 'ultrabuk', 'ultrabook', 'airbook', 'kompyuter'],
+  laptop: ['noutbuk', 'ultrabuk', 'ultrabook', 'airbook'],
+  kofe: ['espresso', 'coffee', 'barista', 'qahva'],
+  coffee: ['espresso', 'kofe', 'barista', 'qahva'],
+  atir: ['parfyum', 'perfume', 'fragrance', 'amber', 'duhi', 'duxi'],
+  duhi: ['parfyum', 'perfume', 'fragrance', 'atir', 'amber'],
+  kurtka: ['overshot', 'overshirt', 'jacket', 'outerwear', 'kiyim'],
+  coat: ['kurtka', 'overshirt', 'outerwear'],
+};
+
+function isValidImageOrDataUrl(img: string): boolean {
+  if (img.startsWith('/src/assets/') || img.startsWith('/assets/')) return true;
+  if (
+    img.startsWith('data:image/jpeg;base64,') ||
+    img.startsWith('data:image/png;base64,') ||
+    img.startsWith('data:image/webp;base64,')
+  ) {
+    return img.length <= 450_000;
+  }
+  return isSafeHttpUrl(img);
+}
+
+function getActivePromotedProductIds(): Set<string> {
+  const today = new Date().toISOString().slice(0, 10);
+  const ids = new Set<string>();
+  for (const b of db.data.adBookings) {
+    if (
+      b.productId &&
+      (b.status === 'ACTIVE' || b.status === 'APPROVED') &&
+      b.startDate <= today &&
+      b.endDate >= today
+    ) {
+      ids.add(b.productId);
+    }
+  }
+  return ids;
+}
+
+function enrichProduct(p: Product, promotedIds: Set<string>) {
+  const store = db.data.stores.find((s) => s.id === p.storeId);
+  const category = db.data.categories.find((c) => c.id === p.categoryId);
+  const subcategory = p.subcategoryId
+    ? db.data.categories.find((c) => c.id === p.subcategoryId)
+    : undefined;
+  return {
+    ...p,
+    isPromoted: promotedIds.has(p.id),
+    adLabel: promotedIds.has(p.id) ? 'Реклама' : null,
+    store: store
+      ? {
+          id: store.id,
+          slug: store.slug,
+          name: store.name,
+          country: store.country,
+          city: store.city,
+          verificationStatus: store.verificationStatus,
+          isDemoSeed: store.isDemoSeed,
+          contacts: store.contacts,
+          workingHours: store.workingHours,
+          address: store.address,
+        }
+      : null,
+    categorySlug: category?.slug || '',
+    categoryName: category?.name || null,
+    subcategorySlug: subcategory?.slug || '',
+    subcategoryName: subcategory?.name || null,
+  };
+}
+
+function daysBetweenInclusive(start: string, end: string): number {
+  const s = new Date(`${start}T00:00:00Z`).getTime();
+  const e = new Date(`${end}T00:00:00Z`).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return 0;
+  return Math.round((e - s) / 86_400_000) + 1;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEO Routes
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/robots.txt', (_req, res) => {
+  const baseUrl = process.env.APP_URL || `http://localhost:${PORT}`;
+  res.type('text/plain').send(
+    `User-agent: *\nAllow: /\nDisallow: /seller\nDisallow: /admin\nDisallow: /chat\nSitemap: ${baseUrl}/sitemap.xml\n`
+  );
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const baseUrl = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+  const urls = [
+    `${baseUrl}/`,
+    `${baseUrl}/catalog`,
+    ...db.data.categories.filter((c) => !c.parentId).map((c) => `${baseUrl}/category/${c.slug}`),
+    ...db.data.stores
+      .filter((s) => s.verificationStatus === 'VERIFIED')
+      .map((s) => `${baseUrl}/store/${s.slug}`),
+    ...db.data.products
+      .filter((p) => p.moderationStatus === 'APPROVED' && p.isActive)
+      .map((p) => `${baseUrl}/product/${p.slug}`),
+  ];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url><loc>${u}</loc></url>`)
+    .join('\n')}\n</urlset>`;
+  res.type('application/xml').send(xml);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bootstrap / Meta & Auth Routes
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/meta', (_req, res) => {
+  const hasAdmin = db.data.users.some((u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN');
+  const tg = getTelegramConfig();
+  res.json({
+    platformName: 'BAZARX',
+    commissionPercent: 0,
+    regions: db.data.regions,
+    categories: db.data.categories,
+    plans: db.data.plans.filter((p) => p.isActive),
+    adFormats: db.data.adFormats.filter((f) => f.isActive),
+    settings: db.data.settings,
+    integrations: {
+      geminiConfigured: isGeminiConfigured(),
+      sessionSecretFromEnv: isSessionSecretFromEnv(),
+      telegram: tg,
+      payments: {
+        ...paymentAdapter.getStatus(),
+        mode: tg.alifCardConfigured ? 'TELEGRAM_ALIF_SEMI_AUTO' : 'REQUIRES_EXTERNAL_ACTION',
+        cardMask: tg.alifCardMask,
+      },
+      websocketChatReady: true,
+    },
+    needsAdminSetup: !hasAdmin,
+  });
+});
+
+app.post('/api/auth/admin-setup', rateLimit(5, 60_000, 'admin-setup'), (req, res) => {
+  const hasAdmin = db.data.users.some((u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN');
+  if (hasAdmin) {
+    res.status(409).json({ error: 'An administrator account already exists.' });
+    return;
+  }
+  const parsed = adminSetupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid input', issues: parsed.error.issues });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const { hash, salt } = hashPassword(parsed.data.password);
+  const now = new Date().toISOString();
+  const adminUser = {
+    id: createId('usr'),
+    email,
+    name: parsed.data.name.trim(),
+    passwordHash: hash,
+    passwordSalt: salt,
+    role: 'SUPER_ADMIN' as UserRole,
+    preferredLocale: 'ru' as Locale,
+    preferredCountry: 'TJ' as CountryCode,
+    preferredCity: 'dushanbe',
+    preferredCurrency: 'TJS' as CurrencyCode,
+    telegramVerified: false,
+    blockedUserIds: [],
+    favoriteProductIds: [],
+    favoriteStoreIds: [],
+    savedForContactIds: [],
+    recentlyViewedIds: [],
+    createdAt: now,
+  };
+  db.data.users.push(adminUser);
+  const { rawToken, tokenHash } = createSessionToken();
+  db.createSession(adminUser.id, tokenHash);
+  db.logAudit(adminUser, 'ADMIN_SETUP', 'USER', adminUser.id, 'First-run SUPER_ADMIN created');
+  res.status(201).json({ token: rawToken, user: sanitizeUser(adminUser) });
+});
+
+app.post('/api/auth/register', rateLimit(15, 60_000, 'register'), (req, res) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid registration data', issues: parsed.error.issues });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  if (db.data.users.some((u) => u.email === email)) {
+    res.status(409).json({ error: 'An account with this email already exists' });
+    return;
+  }
+  const { hash, salt } = hashPassword(parsed.data.password);
+  const now = new Date().toISOString();
+  const user = {
+    id: createId('usr'),
+    email,
+    name: parsed.data.name.trim(),
+    passwordHash: hash,
+    passwordSalt: salt,
+    role: parsed.data.role,
+    preferredLocale: parsed.data.preferredLocale,
+    preferredCountry: parsed.data.preferredCountry,
+    preferredCity: parsed.data.preferredCity,
+    preferredCurrency: (parsed.data.preferredCountry === 'TJ' ? 'TJS' : 'UZS') as CurrencyCode,
+    phone: parsed.data.phone?.trim(),
+    telegramVerified: false,
+    blockedUserIds: [],
+    favoriteProductIds: [],
+    favoriteStoreIds: [],
+    savedForContactIds: [],
+    recentlyViewedIds: [],
+    createdAt: now,
+  };
+  db.data.users.push(user);
+  const { rawToken, tokenHash } = createSessionToken();
+  db.createSession(user.id, tokenHash);
+  res.status(201).json({ token: rawToken, user: sanitizeUser(user) });
+});
+
+app.post('/api/auth/login', rateLimit(20, 60_000, 'login'), (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid credentials format' });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const user = db.data.users.find((u) => u.email === email);
+  if (!user || !verifyPassword(parsed.data.password, user.passwordHash, user.passwordSalt)) {
+    res.status(401).json({ error: 'Invalid email or password' });
+    return;
+  }
+  const { rawToken, tokenHash } = createSessionToken();
+  db.createSession(user.id, tokenHash);
+  res.json({ token: rawToken, user: sanitizeUser(user) });
+});
+
+app.post('/api/auth/logout', authRequired, (req: AuthedRequest, res) => {
+  if (req.rawToken) db.removeSession(req.rawToken);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id) || null;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id) || null;
+  res.json({ user: sanitizeUser(user), business, store });
+});
+
+app.patch('/api/auth/preferences', authRequired, (req: AuthedRequest, res) => {
+  const schema = z.object({
+    preferredLocale: localeSchema.optional(),
+    preferredCountry: countrySchema.optional(),
+    preferredCity: z.string().max(60).optional(),
+    preferredCurrency: currencySchema.optional(),
+    name: z.string().min(2).max(80).optional(),
+    phone: z.string().max(32).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid preferences' });
+    return;
+  }
+  const user = req.user!;
+  if (parsed.data.preferredLocale) user.preferredLocale = parsed.data.preferredLocale;
+  if (parsed.data.preferredCountry) user.preferredCountry = parsed.data.preferredCountry;
+  if (parsed.data.preferredCity) user.preferredCity = parsed.data.preferredCity;
+  if (parsed.data.preferredCurrency) user.preferredCurrency = parsed.data.preferredCurrency;
+  if (parsed.data.name) user.name = parsed.data.name.trim();
+  if (parsed.data.phone !== undefined) user.phone = parsed.data.phone.trim();
+  db.save();
+  res.json({ user: sanitizeUser(user) });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Public Catalog / Products / Stores / Search
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
+  const {
+    q = '',
+    category = '',
+    subcategory = '',
+    country = '',
+    city = '',
+    currency = '',
+    minPrice = '',
+    maxPrice = '',
+    availability = '',
+    sort = 'featured',
+    storeSlug = '',
+    limit = '60',
+  } = req.query as Record<string, string>;
+
+  const promotedIds = getActivePromotedProductIds();
+  const verifiedStoreIds = new Set(
+    db.data.stores
+      .filter((s) => s.verificationStatus === 'VERIFIED')
+      .map((s) => s.id)
+  );
+
+  let items = db.data.products.filter(
+    (p) => p.isActive && p.moderationStatus === 'APPROVED' && verifiedStoreIds.has(p.storeId)
+  );
+
+  if (storeSlug) {
+    const store = db.data.stores.find((s) => s.slug === storeSlug);
+    items = store ? items.filter((p) => p.storeId === store.id) : [];
+  }
+
+  if (category) {
+    const cat = db.data.categories.find((c) => c.slug === category || c.id === category);
+    items = cat ? items.filter((p) => p.categoryId === cat.id) : [];
+  }
+
+  if (subcategory) {
+    const sub = db.data.categories.find((c) => c.slug === subcategory || c.id === subcategory);
+    items = sub ? items.filter((p) => p.subcategoryId === sub.id) : [];
+  }
+
+  if (country === 'UZ' || country === 'TJ') {
+    items = items.filter((p) => p.country === country);
+  }
+  if (city) {
+    items = items.filter((p) => p.city.toLowerCase() === city.toLowerCase());
+  }
+  if (currency === 'UZS' || currency === 'TJS') {
+    items = items.filter((p) => p.currency === currency);
+  }
+  if (availability) {
+    items = items.filter((p) => p.availability === availability);
+  }
+  const minP = Number(minPrice);
+  const maxP = Number(maxPrice);
+  if (minPrice && Number.isFinite(minP)) items = items.filter((p) => p.price >= minP);
+  if (maxPrice && Number.isFinite(maxP)) items = items.filter((p) => p.price <= maxP);
+
+  // Smart fuzzy multilingual search with transliteration & synonyms
+  if (q.trim()) {
+    const normQuery = normalizeSearchToken(q);
+    const tokens = normQuery.split(' ').filter((t) => t.length >= 2);
+    const expandedTokens = tokens.flatMap((t) => [t, ...(SYNONYMS[t] || [])]);
+
+    const scored = items
+      .map((p) => {
+        const allText = [
+          p.sku,
+          p.brand,
+          p.model,
+          p.city,
+          p.translations.ru.title,
+          p.translations.ru.description,
+          p.translations.tg.title,
+          p.translations['uz-Latn'].title,
+          p.translations['uz-Cyrl'].title,
+          p.translations.en.title,
+        ].join(' ');
+        const haystack = normalizeSearchToken(allText);
+        let score = 0;
+        if (p.sku.toLowerCase() === q.trim().toLowerCase()) score += 100;
+        if (haystack.includes(normQuery)) score += 30;
+        for (const t of tokens) {
+          if (haystack.includes(t)) score += 15;
+        }
+        for (const ext of expandedTokens) {
+          if (haystack.includes(ext)) score += 8;
+        }
+        if (promotedIds.has(p.id) && score > 0) score += 5;
+        return { p, score };
+      })
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    items = scored.map((entry) => entry.p);
+  } else {
+    switch (sort) {
+      case 'price_asc':
+        items.sort((a, b) => {
+          const aUsd = a.currency === 'UZS' ? a.price / db.data.settings.usdToUzs : a.price / db.data.settings.usdToTjs;
+          const bUsd = b.currency === 'UZS' ? b.price / db.data.settings.usdToUzs : b.price / db.data.settings.usdToTjs;
+          return aUsd - bUsd;
+        });
+        break;
+      case 'price_desc':
+        items.sort((a, b) => {
+          const aUsd = a.currency === 'UZS' ? a.price / db.data.settings.usdToUzs : a.price / db.data.settings.usdToTjs;
+          const bUsd = b.currency === 'UZS' ? b.price / db.data.settings.usdToUzs : b.price / db.data.settings.usdToTjs;
+          return bUsd - aUsd;
+        });
+        break;
+      case 'newest':
+        items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        break;
+      case 'popular':
+        items.sort((a, b) => b.viewsCount - a.viewsCount);
+        break;
+      default:
+        items.sort((a, b) => {
+          const pa = promotedIds.has(a.id) ? 1 : 0;
+          const pb = promotedIds.has(b.id) ? 1 : 0;
+          if (pa !== pb) return pb - pa;
+          return b.viewsCount - a.viewsCount;
+        });
+    }
+  }
+
+  const maxItems = Math.min(Math.max(Number(limit) || 60, 1), 120);
+  res.json({
+    total: items.length,
+    items: items.slice(0, maxItems).map((p) => enrichProduct(p, promotedIds)),
+  });
+});
+
+app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
+  const param = req.params.slug;
+  const product = db.data.products.find(
+    (p) => p.slug === param || p.id === param || p.sku.toLowerCase() === param.toLowerCase()
+  );
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const isOwnerOrAdmin =
+    req.user && (req.user.id === product.ownerUserId || isAdminRole(req.user.role));
+  if ((!product.isActive || product.moderationStatus !== 'APPROVED') && !isOwnerOrAdmin) {
+    res.status(404).json({ error: 'Product unavailable' });
+    return;
+  }
+
+  product.viewsCount += 1;
+  if (req.user) {
+    req.user.recentlyViewedIds = [
+      product.id,
+      ...req.user.recentlyViewedIds.filter((id) => id !== product.id),
+    ].slice(0, 20);
+  }
+  db.save();
+
+  const promotedIds = getActivePromotedProductIds();
+  const similar = db.data.products
+    .filter(
+      (p) =>
+        p.id !== product.id &&
+        p.isActive &&
+        p.moderationStatus === 'APPROVED' &&
+        (p.categoryId === product.categoryId || p.storeId === product.storeId)
+    )
+    .slice(0, 4)
+    .map((p) => enrichProduct(p, promotedIds));
+
+  res.json({
+    product: enrichProduct(product, promotedIds),
+    similar,
+  });
+});
+
+app.post('/api/products/:id/contact-click', optionalAuth, (req, res) => {
+  const product = db.data.products.find((p) => p.id === req.params.id);
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  product.contactClicks += 1;
+  const store = db.data.stores.find((s) => s.id === product.storeId);
+  if (store) store.contactsClickedCount += 1;
+  db.save();
+  res.json({ ok: true });
+});
+
+app.get('/api/stores', (req, res) => {
+  const { country = '' } = req.query as Record<string, string>;
+  let stores = db.data.stores.filter((s) => s.verificationStatus === 'VERIFIED');
+  if (country === 'UZ' || country === 'TJ') {
+    stores = stores.filter((s) => s.country === country);
+  }
+  const items = stores.map((s) => ({
+    ...s,
+    productCount: db.data.products.filter(
+      (p) => p.storeId === s.id && p.isActive && p.moderationStatus === 'APPROVED'
+    ).length,
+  }));
+  res.json({ items });
+});
+
+app.get('/api/stores/:slug', (req, res) => {
+  const store = db.data.stores.find(
+    (s) => s.slug === req.params.slug || s.id === req.params.slug
+  );
+  if (!store || store.verificationStatus !== 'VERIFIED') {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+  store.viewsCount += 1;
+  db.save();
+  const promotedIds = getActivePromotedProductIds();
+  const products = db.data.products
+    .filter((p) => p.storeId === store.id && p.isActive && p.moderationStatus === 'APPROVED')
+    .map((p) => enrichProduct(p, promotedIds));
+  res.json({ store, products });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Endpoints (Server-Side Only — Never Fake Model Output)
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/ai/search', rateLimit(15, 60_000, 'ai-search'), async (req, res) => {
+  const schema = z.object({
+    query: z.string().min(2).max(240),
+    locale: localeSchema.default('ru'),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please enter a valid search query' });
+    return;
+  }
+  if (!isGeminiConfigured()) {
+    res.status(503).json({
+      error: 'AI search requires GEMINI_API_KEY configured on the server.',
+      code: 'AI_UNAVAILABLE',
+    });
+    return;
+  }
+  try {
+    const activeProducts = db.data.products.filter(
+      (p) => p.isActive && p.moderationStatus === 'APPROVED'
+    );
+    const result = await runAiCatalogSearch({
+      query: parsed.data.query,
+      locale: parsed.data.locale,
+      products: activeProducts,
+      categories: db.data.categories,
+    });
+    const promotedIds = getActivePromotedProductIds();
+    const matched = result.matchedProductIds
+      .map((id) => activeProducts.find((p) => p.id === id))
+      .filter((p): p is Product => Boolean(p))
+      .map((p) => enrichProduct(p, promotedIds));
+    res.json({
+      explanation: result.explanation,
+      suggestedCategorySlug: result.suggestedCategorySlug || null,
+      items: matched,
+    });
+  } catch (err) {
+    console.error('AI search error:', err);
+    res.status(502).json({
+      error: 'AI search service encountered an error. Try standard catalog search.',
+      code: 'AI_ERROR',
+    });
+  }
+});
+
+app.post('/api/ai/catalog-assistant', rateLimit(12, 60_000, 'ai-assist'), async (req, res) => {
+  const schema = z.object({
+    message: z.string().min(2).max(500),
+    locale: localeSchema.default('ru'),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid message' });
+    return;
+  }
+  if (!isGeminiConfigured()) {
+    res.status(503).json({
+      error: 'Catalog AI assistant requires GEMINI_API_KEY configured on the server.',
+      code: 'AI_UNAVAILABLE',
+    });
+    return;
+  }
+  try {
+    const activeProducts = db.data.products.filter(
+      (p) => p.isActive && p.moderationStatus === 'APPROVED'
+    );
+    const result = await runCatalogAssistant({
+      message: parsed.data.message,
+      locale: parsed.data.locale,
+      products: activeProducts,
+      categories: db.data.categories,
+    });
+    const promotedIds = getActivePromotedProductIds();
+    res.json({
+      reply: result.reply,
+      recommendedCategories: result.recommendedCategorySlugs
+        .map((slug) => db.data.categories.find((c) => c.slug === slug))
+        .filter(Boolean),
+      recommendedProducts: result.recommendedProductIds
+        .map((id) => activeProducts.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p))
+        .map((p) => enrichProduct(p, promotedIds)),
+    });
+  } catch (err) {
+    console.error('AI assistant error:', err);
+    res.status(502).json({ error: 'Catalog assistant request failed' });
+  }
+});
+
+app.post(
+  '/api/ai/translate',
+  authRequired,
+  rateLimit(10, 60_000, 'ai-translate'),
+  async (req: AuthedRequest, res) => {
+    const schema = z.object({
+      sourceLocale: localeSchema.default('ru'),
+      title: z.string().min(2).max(160),
+      description: z.string().min(5).max(3000),
+      brand: z.string().max(80).default(''),
+      model: z.string().max(120).default(''),
+      sku: z.string().max(40).default(''),
+      specs: z.array(productSpecSchema).max(20).default([]),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid translation input' });
+      return;
+    }
+    if (!isGeminiConfigured()) {
+      res.status(503).json({
+        error: 'Auto-translation requires GEMINI_API_KEY configured on the server.',
+        code: 'AI_UNAVAILABLE',
+      });
+      return;
+    }
+    try {
+      const result = await translateProductFields(parsed.data);
+      res.json(result);
+    } catch (err) {
+      console.error('AI translate error:', err);
+      res.status(502).json({ error: 'Auto-translation failed. You can still enter fields manually.' });
+    }
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Buyer Favorites, Saved-for-Contact, Reports, Block
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/favorites/products/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const product = db.data.products.find((p) => p.id === req.params.id);
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const idx = user.favoriteProductIds.indexOf(product.id);
+  let saved = false;
+  if (idx >= 0) {
+    user.favoriteProductIds.splice(idx, 1);
+    product.favoriteCount = Math.max(0, product.favoriteCount - 1);
+  } else {
+    user.favoriteProductIds.unshift(product.id);
+    product.favoriteCount += 1;
+    saved = true;
+  }
+  db.save();
+  res.json({ saved, favoriteProductIds: user.favoriteProductIds });
+});
+
+app.post('/api/favorites/stores/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const store = db.data.stores.find((s) => s.id === req.params.id);
+  if (!store) {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+  const idx = user.favoriteStoreIds.indexOf(store.id);
+  let saved = false;
+  if (idx >= 0) user.favoriteStoreIds.splice(idx, 1);
+  else {
+    user.favoriteStoreIds.unshift(store.id);
+    saved = true;
+  }
+  db.save();
+  res.json({ saved, favoriteStoreIds: user.favoriteStoreIds });
+});
+
+app.post('/api/saved-list/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const pid = req.params.id;
+  if (!db.data.products.some((p) => p.id === pid)) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const idx = user.savedForContactIds.indexOf(pid);
+  let saved = false;
+  if (idx >= 0) user.savedForContactIds.splice(idx, 1);
+  else {
+    user.savedForContactIds.unshift(pid);
+    saved = true;
+  }
+  db.save();
+  res.json({ saved, savedForContactIds: user.savedForContactIds });
+});
+
+app.get('/api/favorites', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const promotedIds = getActivePromotedProductIds();
+  const products = user.favoriteProductIds
+    .map((id) => db.data.products.find((p) => p.id === id))
+    .filter((p): p is Product => Boolean(p))
+    .map((p) => enrichProduct(p, promotedIds));
+  const savedForContact = user.savedForContactIds
+    .map((id) => db.data.products.find((p) => p.id === id))
+    .filter((p): p is Product => Boolean(p))
+    .map((p) => enrichProduct(p, promotedIds));
+  const recentlyViewed = user.recentlyViewedIds
+    .map((id) => db.data.products.find((p) => p.id === id))
+    .filter((p): p is Product => Boolean(p))
+    .map((p) => enrichProduct(p, promotedIds));
+  const stores = user.favoriteStoreIds
+    .map((id) => db.data.stores.find((s) => s.id === id))
+    .filter((s): s is Store => Boolean(s));
+  res.json({ products, savedForContact, recentlyViewed, stores });
+});
+
+app.post('/api/reports', authRequired, (req: AuthedRequest, res) => {
+  const parsed = reportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid report payload' });
+    return;
+  }
+  const now = new Date().toISOString();
+  const item = {
+    id: createId('rpt'),
+    reporterId: req.user!.id,
+    ...parsed.data,
+    status: 'OPEN' as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.data.reports.unshift(item);
+  db.save();
+  res.status(201).json({ report: item });
+});
+
+app.post('/api/users/:id/block', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const targetId = req.params.id;
+  if (targetId === user.id) {
+    res.status(400).json({ error: 'Cannot block yourself' });
+    return;
+  }
+  const idx = user.blockedUserIds.indexOf(targetId);
+  let blocked = false;
+  if (idx >= 0) user.blockedUserIds.splice(idx, 1);
+  else {
+    user.blockedUserIds.push(targetId);
+    blocked = true;
+  }
+  db.save();
+  res.json({ blocked, blockedUserIds: user.blockedUserIds });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Built-in Chat REST Endpoints (Paired with WebSocket /ws/chat)
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/conversations', authRequired, (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const list = db.data.conversations
+    .filter((c) => c.buyerId === userId || c.sellerId === userId)
+    .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))
+    .map((c) => {
+      const store = db.data.stores.find((s) => s.id === c.storeId);
+      const product = c.productId
+        ? db.data.products.find((p) => p.id === c.productId)
+        : undefined;
+      const buyer = db.data.users.find((u) => u.id === c.buyerId);
+      const seller = db.data.users.find((u) => u.id === c.sellerId);
+      return {
+        ...c,
+        store: store
+          ? { id: store.id, name: store.name, slug: store.slug, contacts: store.contacts }
+          : null,
+        product: product
+          ? { id: product.id, slug: product.slug, sku: product.sku, titles: product.translations }
+          : null,
+        buyerName: buyer?.name || 'Buyer',
+        sellerName: seller?.name || store?.name || 'Seller',
+      };
+    });
+  res.json({ items: list });
+});
+
+app.post('/api/conversations', authRequired, (req: AuthedRequest, res) => {
+  const schema = z.object({
+    storeId: z.string().min(2).max(80),
+    productId: z.string().max(80).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid conversation request' });
+    return;
+  }
+  const store = db.data.stores.find((s) => s.id === parsed.data.storeId);
+  if (!store) {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+  const buyerId = req.user!.id;
+  if (buyerId === store.ownerUserId) {
+    res.status(400).json({ error: 'You cannot open a buyer chat with your own store' });
+    return;
+  }
+  let conv = db.data.conversations.find(
+    (c) =>
+      c.buyerId === buyerId &&
+      c.storeId === store.id &&
+      (c.productId || '') === (parsed.data.productId || '')
+  );
+  if (!conv) {
+    const now = new Date().toISOString();
+    conv = {
+      id: createId('cnv'),
+      buyerId,
+      sellerId: store.ownerUserId,
+      storeId: store.id,
+      productId: parsed.data.productId,
+      lastMessageAt: now,
+      lastMessagePreview: '',
+      buyerUnread: 0,
+      sellerUnread: 0,
+      createdAt: now,
+    };
+    db.data.conversations.unshift(conv);
+    db.save();
+  }
+  res.status(201).json({ conversation: conv });
+});
+
+app.get('/api/conversations/:id/messages', authRequired, (req: AuthedRequest, res) => {
+  const conv = db.data.conversations.find((c) => c.id === req.params.id);
+  if (!conv || (conv.buyerId !== req.user!.id && conv.sellerId !== req.user!.id)) {
+    res.status(403).json({ error: 'Conversation access denied' });
+    return;
+  }
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const all = db.data.messages
+    .filter((m) => m.conversationId === conv.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (conv.buyerId === req.user!.id) conv.buyerUnread = 0;
+  else conv.sellerUnread = 0;
+  db.save();
+  res.json({ items: all.slice(-limit), total: all.length });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Seller Portal (Tenant-Isolated)
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/seller/overview', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id) || null;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id) || null;
+  if (!store) {
+    res.json({ business, store: null, quota: null, products: [], adBookings: [], ledger: [] });
+    return;
+  }
+  const products = db.data.products.filter((p) => p.storeId === store.id);
+  const adBookings = db.data.adBookings.filter((b) => b.storeId === store.id);
+  const ledger = db.data.financialLedger.filter((l) => l.storeId === store.id);
+  const quota = db.getStoreQuota(store.id);
+  res.json({ business, store, quota, products, adBookings, ledger });
+});
+
+app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
+  const parsed = businessOnboardingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid onboarding data', issues: parsed.error.issues });
+    return;
+  }
+  const user = req.user!;
+  const existingBiz = db.data.businesses.find((b) => b.ownerUserId === user.id);
+  if (existingBiz) {
+    res.status(409).json({ error: 'Business onboarding already submitted' });
+    return;
+  }
+  const now = new Date().toISOString();
+  const docs = parsed.data.documentName
+    ? [
+        {
+          id: createId('doc'),
+          name: parsed.data.documentName,
+          mimeType: parsed.data.documentMimeType || 'application/pdf',
+          sizeBytes: parsed.data.documentSizeBytes || 0,
+          uploadedAt: now,
+        },
+      ]
+    : [];
+
+  const business = {
+    id: createId('biz'),
+    ownerUserId: user.id,
+    legalName: parsed.data.legalName.trim(),
+    registrationNumber: parsed.data.registrationNumber.trim(),
+    country: parsed.data.country,
+    city: parsed.data.city.trim().toLowerCase(),
+    contactPhone: parsed.data.contactPhone.trim(),
+    verificationStatus: 'PENDING_VERIFICATION' as const,
+    documents: docs,
+    trialUsed: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const regionObj = db.data.regions.find((r) => r.country === parsed.data.country);
+  const cityObj = regionObj?.cities.find((c) => c.slug === business.city);
+
+  const safeWhatsapp = parsed.data.whatsapp && isSafeHttpUrl(parsed.data.whatsapp) ? parsed.data.whatsapp : undefined;
+  const safeTelegram = parsed.data.telegram && isSafeHttpUrl(parsed.data.telegram) ? parsed.data.telegram : undefined;
+  const safeInstagram = parsed.data.instagram && isSafeHttpUrl(parsed.data.instagram) ? parsed.data.instagram : undefined;
+
+  const storeSlug = `${slugify(parsed.data.storeName)}-${createId('').slice(1, 5)}`;
+  const store: Store = {
+    id: createId('str'),
+    businessId: business.id,
+    ownerUserId: user.id,
+    slug: storeSlug,
+    name: parsed.data.storeName.trim(),
+    description: {
+      ru: parsed.data.storeDescription.trim(),
+      tg: parsed.data.storeDescription.trim(),
+      'uz-Latn': parsed.data.storeDescription.trim(),
+      'uz-Cyrl': parsed.data.storeDescription.trim(),
+      en: parsed.data.storeDescription.trim(),
+    },
+    country: parsed.data.country,
+    region: cityObj?.region || parsed.data.city,
+    city: business.city,
+    address: parsed.data.address.trim(),
+    workingHours: parsed.data.workingHours.trim(),
+    contacts: {
+      phone: parsed.data.contactPhone.trim(),
+      whatsapp: safeWhatsapp,
+      telegram: safeTelegram,
+      instagram: safeInstagram,
+    },
+    verificationStatus: 'PENDING_VERIFICATION',
+    skuPrefix: generateSkuPrefix(user.email),
+    nextSkuNumber: 1,
+    isFeatured: false,
+    isDemoSeed: false,
+    viewsCount: 0,
+    contactsClickedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  user.role = user.role === 'BUYER' ? 'SELLER' : user.role;
+  db.data.businesses.push(business);
+  db.data.stores.push(store);
+  db.logAudit(
+    user,
+    'BUSINESS_ONBOARDING_SUBMITTED',
+    'BUSINESS',
+    business.id,
+    `Submitted verification for ${business.legalName} (${store.name})`
+  );
+  notifyModeratorsOfBusiness(
+    business.id,
+    business.legalName,
+    store.name,
+    business.country,
+    business.city,
+    business.registrationNumber,
+    user.telegramPhone,
+    user.telegramVerified
+  ).catch(() => {});
+  res.status(201).json({ business, store });
+});
+
+app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id);
+  if (!store || !business) {
+    res.status(403).json({ error: 'Complete business onboarding first' });
+    return;
+  }
+  if (business.verificationStatus !== 'VERIFIED' || store.verificationStatus !== 'VERIFIED') {
+    res.status(403).json({
+      error: 'Your business must be verified by an administrator before publishing products.',
+    });
+    return;
+  }
+  const parsed = productCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid product fields', issues: parsed.error.issues });
+    return;
+  }
+  const validImages = parsed.data.images.filter(isValidImageOrDataUrl);
+  if (validImages.length === 0) {
+    res.status(400).json({ error: 'Provide at least one valid product image' });
+    return;
+  }
+
+  const quota = db.getStoreQuota(store.id);
+  if (parsed.data.submitForReview && !quota.canPublishMore) {
+    res.status(403).json({
+      error: `Active product limit reached (${quota.activeCount}/${quota.maxActive}). Upgrade your plan or deactivate an item.`,
+    });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const sku = db.allocateNextSku(store.id);
+  const baseFields = {
+    title: parsed.data.title.trim(),
+    description: parsed.data.description.trim(),
+    specs: parsed.data.specs,
+    updatedAt: now,
+  };
+
+  const translations: Product['translations'] = {
+    ru: { ...baseFields },
+    tg: { ...baseFields },
+    'uz-Latn': { ...baseFields },
+    'uz-Cyrl': { ...baseFields },
+    en: { ...baseFields },
+  };
+
+  // Apply seller manual translations / overrides first
+  if (parsed.data.manualTranslations) {
+    for (const loc of ['ru', 'tg', 'uz-Latn', 'uz-Cyrl', 'en'] as Locale[]) {
+      const m = parsed.data.manualTranslations[loc];
+      if (m) {
+        translations[loc] = {
+          title: m.title.trim(),
+          description: m.description.trim(),
+          specs: m.specs,
+          manualOverride: true,
+          updatedAt: now,
+        };
+      }
+    }
+  }
+
+  let moderationStatus: Product['moderationStatus'] = 'DRAFT';
+  let aiModerationNote: string | undefined;
+
+  if (parsed.data.submitForReview) {
+    if (db.data.settings.aiModerationEnabled && isGeminiConfigured()) {
+      try {
+        const cat = db.data.categories.find((c) => c.id === parsed.data.categoryId);
+        const verdict = await moderateProductListing({
+          title: parsed.data.title,
+          description: parsed.data.description,
+          brand: parsed.data.brand,
+          categoryName: cat?.name.en || parsed.data.categoryId,
+          price: parsed.data.price,
+          currency: parsed.data.currency,
+        });
+        moderationStatus = verdict.decision;
+        aiModerationNote = `Risk ${verdict.riskScore}/100: ${verdict.reasons.join('; ')}`;
+      } catch {
+        // Honest fallback: never bypass moderation when AI fails
+        moderationStatus = 'PENDING_MANUAL_REVIEW';
+        aiModerationNote = 'AI moderation unavailable; queued for manual review.';
+      }
+    } else {
+      moderationStatus = 'PENDING_MANUAL_REVIEW';
+      aiModerationNote = 'AI moderation unconfigured; queued for manual review.';
+    }
+  }
+
+  const product: Product = {
+    id: createId('prd'),
+    storeId: store.id,
+    ownerUserId: user.id,
+    slug: `${slugify(parsed.data.title)}-${sku}`,
+    sku,
+    categoryId: parsed.data.categoryId,
+    subcategoryId: parsed.data.subcategoryId || undefined,
+    brand: parsed.data.brand.trim(),
+    model: parsed.data.model.trim(),
+    condition: parsed.data.condition,
+    availability: parsed.data.availability,
+    price: parsed.data.price,
+    currency: parsed.data.currency,
+    country: store.country,
+    region: store.region,
+    city: store.city,
+    images: validImages,
+    originalLocale: parsed.data.originalLocale,
+    translations,
+    moderationStatus,
+    aiModerationNote,
+    isActive: moderationStatus === 'APPROVED',
+    isDemoSeed: false,
+    viewsCount: 0,
+    contactClicks: 0,
+    favoriteCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.data.products.unshift(product);
+  db.save();
+  res.status(201).json({ product });
+});
+
+app.patch('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const product = db.data.products.find((p) => p.id === req.params.id);
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  if (product.ownerUserId !== user.id && !isAdminRole(user.role)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  const schema = z.object({
+    price: z.number().positive().max(10_000_000_000).optional(),
+    availability: z.enum(['IN_STOCK', 'LIMITED', 'PREORDER', 'OUT_OF_STOCK']).optional(),
+    isActive: z.boolean().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid update' });
+    return;
+  }
+  if (parsed.data.isActive === true && product.moderationStatus !== 'APPROVED') {
+    res.status(403).json({ error: 'Only APPROVED products can be activated' });
+    return;
+  }
+  if (parsed.data.price !== undefined) product.price = parsed.data.price;
+  if (parsed.data.availability) product.availability = parsed.data.availability;
+  if (parsed.data.isActive !== undefined) product.isActive = parsed.data.isActive;
+  product.updatedAt = new Date().toISOString();
+  db.save();
+  res.json({ product });
+});
+
+app.delete('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const idx = db.data.products.findIndex((p) => p.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  if (db.data.products[idx].ownerUserId !== user.id && !isAdminRole(user.role)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  db.data.products.splice(idx, 1);
+  db.save();
+  res.json({ ok: true });
+});
+
+// Local-first catalog backup export & restore
+app.get('/api/seller/backup', authRequired, (req: AuthedRequest, res) => {
+  const store = db.data.stores.find((s) => s.ownerUserId === req.user!.id);
+  if (!store) {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+  const products = db.data.products.filter((p) => p.storeId === store.id);
+  res.json({
+    format: 'BAZARX_CATALOG_BACKUP_V1',
+    exportedAt: new Date().toISOString(),
+    store: { name: store.name, skuPrefix: store.skuPrefix, country: store.country, city: store.city },
+    products,
+  });
+});
+
+app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
+  const store = db.data.stores.find((s) => s.ownerUserId === req.user!.id);
+  const business = db.data.businesses.find((b) => b.ownerUserId === req.user!.id);
+  if (!store || !business || business.verificationStatus !== 'VERIFIED') {
+    res.status(403).json({ error: 'Verified store required to restore backup' });
+    return;
+  }
+  const rawProducts = Array.isArray(req.body?.products) ? req.body.products : [];
+  let restored = 0;
+  const now = new Date().toISOString();
+  for (const item of rawProducts.slice(0, 50)) {
+    if (!item || typeof item.brand !== 'string' || typeof item.price !== 'number' || item.price <= 0) {
+      continue;
+    }
+    const sku = db.allocateNextSku(store.id);
+    const title = String(item.translations?.ru?.title || item.model || 'Restored item').slice(0, 160);
+    const desc = String(item.translations?.ru?.description || 'Restored from backup.').slice(0, 3000);
+    const base = { title, description: desc, specs: [], updatedAt: now };
+    db.data.products.unshift({
+      id: createId('prd'),
+      storeId: store.id,
+      ownerUserId: req.user!.id,
+      slug: `${slugify(title)}-${sku}`,
+      sku,
+      categoryId: db.data.categories.some((c) => c.id === item.categoryId)
+        ? item.categoryId
+        : 'cat_elec',
+      brand: item.brand.slice(0, 80),
+      model: String(item.model || item.brand).slice(0, 120),
+      condition: 'NEW',
+      availability: 'IN_STOCK',
+      price: item.price,
+      currency: store.country === 'TJ' ? 'TJS' : 'UZS',
+      country: store.country,
+      region: store.region,
+      city: store.city,
+      images: ['/src/assets/images/prod_smartphone_pro_1797804347415.jpg'],
+      originalLocale: 'ru',
+      translations: {
+        ru: item.translations?.ru || base,
+        tg: item.translations?.tg || base,
+        'uz-Latn': item.translations?.['uz-Latn'] || base,
+        'uz-Cyrl': item.translations?.['uz-Cyrl'] || base,
+        en: item.translations?.en || base,
+      },
+      // Restored items ALWAYS re-enter moderation
+      moderationStatus: 'PENDING_MANUAL_REVIEW',
+      aiModerationNote: 'Restored from JSON backup — awaiting moderation.',
+      isActive: false,
+      isDemoSeed: false,
+      viewsCount: 0,
+      contactClicks: 0,
+      favoriteCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    restored += 1;
+  }
+  db.save();
+  res.json({ restored, note: 'All restored products entered PENDING_MANUAL_REVIEW.' });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers: Live Exchange Rates & Anti-Fraud Payment Orders
+// ─────────────────────────────────────────────────────────────────────────────
+async function syncLiveRates(actor?: Pick<User, 'id' | 'email' | 'role'>) {
+  const result = await fetchFrankfurterRates();
+  db.data.settings.usdToUzs = result.usdToUzs;
+  db.data.settings.usdToTjs = result.usdToTjs;
+  db.data.settings.uzsPerTjs = result.uzsPerTjs;
+  db.data.settings.exchangeRateDate = result.date;
+  db.data.settings.exchangeRateUpdatedAt = result.fetchedAt;
+  db.data.settings.exchangeRateSource = result.source;
+  db.save();
+  if (actor) {
+    db.logAudit(
+      actor,
+      'RATES_SYNCED',
+      'SYSTEM',
+      'settings',
+      `Frankfurter v2: 1 USD=${result.usdToUzs} UZS / ${result.usdToTjs} TJS (1 TJS=${result.uzsPerTjs} UZS)`
+    );
+  }
+  return result;
+}
+
+function createManualPaymentOrder(input: {
+  purpose: 'SUBSCRIPTION' | 'AD_BOOKING';
+  user: User;
+  businessId: string;
+  storeId: string;
+  referenceId: string;
+  description: string;
+  amountUsd: number;
+}): ManualPaymentOrder {
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const rate = db.data.settings.usdToTjs > 0 ? db.data.settings.usdToTjs : 10.84;
+  const baseTjs = input.amountUsd * rate;
+  const { uniqueTiyin, exactAmountTjs } = db.allocateUniqueAmountTjs(baseTjs);
+  const card = getAlifCardDetailsForActiveOrder();
+
+  const order: ManualPaymentOrder = {
+    id: createId('ord'),
+    orderCode: generateOrderCode(),
+    purpose: input.purpose,
+    userId: input.user.id,
+    businessId: input.businessId,
+    storeId: input.storeId,
+    referenceId: input.referenceId,
+    description: input.description,
+    amountUsd: input.amountUsd,
+    baseTjs: Number(baseTjs.toFixed(2)),
+    uniqueTiyin,
+    exactAmountTjs,
+    exchangeRateUsed: rate,
+    cardMask: card.cardMask,
+    status: 'AWAITING_TRANSFER',
+    fraudScore: input.user.telegramVerified ? 0 : 25,
+    fraudFlags: input.user.telegramVerified ? [] : ['UNVERIFIED_TELEGRAM'],
+    expiresAt: new Date(nowMs + 45 * 60_000).toISOString(),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.data.paymentOrders.unshift(order);
+  db.data.financialLedger.unshift({
+    id: createId('led'),
+    type: input.purpose,
+    businessId: input.businessId,
+    storeId: input.storeId,
+    amountUsd: input.amountUsd,
+    amountTjs: exactAmountTjs,
+    currency: 'USD',
+    status: 'PENDING_MANUAL_REVIEW',
+    provider: 'TELEGRAM_ALIF_CARD',
+    referenceId: order.orderCode,
+    description: `${input.description} (${exactAmountTjs.toFixed(2)} TJS)`,
+    createdAt: now,
+  });
+  db.save();
+  return order;
+}
+
+async function processReceiptSubmission(
+  order: ManualPaymentOrder,
+  imageDataUrl: string,
+  claimedTxId: string | undefined,
+  source: 'WEB' | 'TELEGRAM_BOT',
+  telegramMessageId?: number
+): Promise<{ ok: boolean; error?: string; order?: ManualPaymentOrder }> {
+  const match = imageDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  if (!match) return { ok: false, error: 'Unsupported receipt image format (use JPEG/PNG/WebP).' };
+  const [, mimeType, b64] = match;
+  if (imageDataUrl.length > 900_000) {
+    return { ok: false, error: 'Receipt image too large. Compress under 650 KB.' };
+  }
+  const buffer = Buffer.from(b64, 'base64');
+  if (!hasValidImageMagicBytes(buffer, mimeType)) {
+    return { ok: false, error: 'File contents do not match a valid image header.' };
+  }
+
+  const hash = sha256Hex(buffer);
+  const flags = new Set<string>(order.fraudFlags);
+  let score = order.fraudScore;
+
+  // Check duplicate receipt image hash across all other orders
+  const duplicateHashOrder = db.data.paymentOrders.find(
+    (o) => o.id !== order.id && o.receiptSha256 === hash
+  );
+  if (duplicateHashOrder) {
+    flags.add('DUPLICATE_RECEIPT_HASH');
+    score = Math.min(100, score + 70);
+  }
+
+  // Check expiry
+  if (new Date(order.expiresAt).getTime() < Date.now()) {
+    flags.add('EXPIRED_ORDER');
+    score = Math.min(100, score + 30);
+  }
+
+  const cleanClaimedTx = claimedTxId?.trim().slice(0, 64) || undefined;
+  if (cleanClaimedTx) {
+    const dupTx = db.data.paymentOrders.find(
+      (o) =>
+        o.id !== order.id &&
+        (o.claimedTxId?.toLowerCase() === cleanClaimedTx.toLowerCase() ||
+          o.ocrAnalysis?.extractedTxId?.toLowerCase() === cleanClaimedTx.toLowerCase())
+    );
+    if (dupTx) {
+      flags.add('DUPLICATE_TX_ID');
+      score = Math.min(100, score + 65);
+    }
+  }
+
+  order.receiptImageDataUrl = imageDataUrl;
+  order.receiptSha256 = hash;
+  order.receiptSubmittedAt = new Date().toISOString();
+  order.receiptSource = source;
+  order.telegramMessageId = telegramMessageId;
+  order.claimedTxId = cleanClaimedTx;
+  order.status = 'AWAITING_REVIEW';
+  order.updatedAt = order.receiptSubmittedAt;
+
+  // Optional Gemini Vision OCR (advisory only — NEVER auto-approves!)
+  if (db.data.settings.aiReceiptOcrEnabled && isGeminiConfigured()) {
+    try {
+      const card = getAlifCardDetailsForActiveOrder();
+      const last4 = card.cardMask.length >= 4 ? card.cardMask.slice(-4) : undefined;
+      const ocr = await analyzePaymentReceipt({
+        imageDataUrl,
+        expectedAmountTjs: order.exactAmountTjs,
+        expectedCardLast4: last4,
+        orderCode: order.orderCode,
+      });
+      order.ocrAnalysis = {
+        ...ocr,
+        analyzedAt: new Date().toISOString(),
+      };
+      if (
+        typeof ocr.extractedAmount === 'number' &&
+        Math.abs(ocr.extractedAmount - order.exactAmountTjs) > 0.02
+      ) {
+        flags.add('OCR_AMOUNT_MISMATCH');
+        score = Math.min(100, score + 45);
+      }
+      if (ocr.manipulationHints.length > 0) {
+        flags.add('OCR_MANIPULATION_HINTS');
+        score = Math.min(100, score + 35);
+      }
+      if (ocr.extractedTxId) {
+        const dupOcrTx = db.data.paymentOrders.find(
+          (o) =>
+            o.id !== order.id &&
+            (o.ocrAnalysis?.extractedTxId?.toLowerCase() === ocr.extractedTxId!.toLowerCase() ||
+              o.claimedTxId?.toLowerCase() === ocr.extractedTxId!.toLowerCase())
+        );
+        if (dupOcrTx) {
+          flags.add('DUPLICATE_TX_ID');
+          score = Math.min(100, score + 65);
+        }
+      }
+    } catch {
+      flags.add('OCR_UNAVAILABLE_MANUAL_CHECK');
+    }
+  } else {
+    flags.add('MANUAL_CHECK_REQUIRED');
+  }
+
+  order.fraudFlags = Array.from(flags);
+  order.fraudScore = Math.min(100, score);
+  db.save();
+
+  const store = db.data.stores.find((s) => s.id === order.storeId);
+  const owner = db.data.users.find((u) => u.id === order.userId);
+  if (store && owner) {
+    notifyModeratorsOfPayment(order, store.name, owner.email, owner.telegramPhone).catch(() => {});
+  }
+
+  return { ok: true, order };
+}
+
+function finalizePaymentOrderDecision(
+  order: ManualPaymentOrder,
+  decision: 'APPROVED' | 'REJECTED',
+  actor: Pick<User, 'id' | 'email' | 'role'>,
+  channel: 'ADMIN_PANEL' | 'TELEGRAM_BOT',
+  note?: string
+): { ok: boolean; error?: string } {
+  if (order.status === 'APPROVED' || order.status === 'REJECTED') {
+    return { ok: false, error: `Order already finalized as ${order.status}` };
+  }
+
+  const now = new Date().toISOString();
+  order.status = decision;
+  order.reviewedBy = actor.email;
+  order.reviewedByChannel = channel;
+  order.reviewNote = note?.slice(0, 400);
+  order.reviewedAt = now;
+  order.updatedAt = now;
+
+  const ledgerEntry = db.data.financialLedger.find((l) => l.referenceId === order.orderCode);
+
+  if (decision === 'APPROVED') {
+    if (ledgerEntry) ledgerEntry.status = 'PAID';
+    if (order.purpose === 'SUBSCRIPTION') {
+      const sub = db.data.subscriptions.find(
+        (s) => s.storeId === order.storeId && s.paymentId === order.orderCode
+      );
+      if (sub) {
+        sub.status = 'ACTIVE';
+        sub.startedAt = now;
+        sub.expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      }
+    } else if (order.purpose === 'AD_BOOKING') {
+      const booking = db.data.adBookings.find((b) => b.id === order.referenceId);
+      if (booking) {
+        booking.status = 'ACTIVE';
+        booking.moderationNote = note || 'Payment confirmed & activated';
+      }
+    }
+  } else {
+    if (ledgerEntry) ledgerEntry.status = 'REJECTED';
+    if (order.purpose === 'SUBSCRIPTION') {
+      const sub = db.data.subscriptions.find(
+        (s) => s.storeId === order.storeId && s.paymentId === order.orderCode
+      );
+      if (sub) sub.status = 'CANCELLED';
+    } else if (order.purpose === 'AD_BOOKING') {
+      const booking = db.data.adBookings.find((b) => b.id === order.referenceId);
+      if (booking) {
+        booking.status = 'REJECTED';
+        booking.moderationNote = note || 'Payment rejected';
+      }
+    }
+  }
+
+  db.logAudit(
+    actor,
+    `PAYMENT_${decision}`,
+    'PAYMENT_ORDER',
+    order.id,
+    `${order.orderCode} (${order.exactAmountTjs.toFixed(2)} TJS) ${decision} via ${channel}${note ? `: ${note}` : ''}`
+  );
+  return { ok: true };
+}
+
+function csvSafeCell(val: unknown): string {
+  const s = String(val ?? '');
+  const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Telegram Account Verification (+992 TJ & +998 UZ strictly) & Webhook
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/telegram/verify/status', authRequired, async (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const latest = db.data.telegramVerifications
+    .filter((v) => v.userId === user.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  let cfg = getTelegramConfig();
+  if (cfg.botConfigured && !cfg.botUsername) {
+    await resolveBotIdentity();
+    cfg = getTelegramConfig();
+  }
+
+  res.json({
+    telegramVerified: user.telegramVerified,
+    telegramPhone: user.telegramPhone || null,
+    telegramUsername: user.telegramUsername || null,
+    telegramCountry: user.telegramCountry || null,
+    botConfigured: cfg.botConfigured,
+    botUsername: cfg.botUsername,
+    botMode: cfg.mode,
+    pollingActive: cfg.pollingActive,
+    webhookActive: cfg.webhookActive,
+    latestSession: latest
+      ? {
+          id: latest.id,
+          phone: latest.phone,
+          country: latest.country,
+          username: latest.username,
+          status: latest.status,
+          contactConfirmed: latest.contactConfirmed,
+          expiresAt: latest.expiresAt,
+          deepLink: cfg.botUsername
+            ? `https://t.me/${cfg.botUsername}?start=${latest.startNonce}`
+            : null,
+        }
+      : null,
+  });
+});
+
+app.post(
+  '/api/telegram/verify/start',
+  authRequired,
+  rateLimit(6, 60_000, 'tg-verify-start'),
+  async (req: AuthedRequest, res) => {
+    const schema = z.object({
+      phone: z.string().min(9).max(24),
+      username: z.string().max(40).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Enter a valid Tajikistan (+992) or Uzbekistan (+998) phone number.' });
+      return;
+    }
+
+    const phoneCheck = parseAndValidateCentralAsiaPhone(parsed.data.phone);
+    if (!phoneCheck.valid || !phoneCheck.country) {
+      res.status(400).json({ error: phoneCheck.error || 'Only +992 (TJ) and +998 (UZ) numbers are allowed.' });
+      return;
+    }
+
+    let cfg = getTelegramConfig();
+    if (cfg.botConfigured && !cfg.botUsername) {
+      await resolveBotIdentity();
+      cfg = getTelegramConfig();
+    }
+
+    const user = req.user!;
+    const cleanUsername = parsed.data.username?.trim().replace(/^@/, '') || undefined;
+    if (cleanUsername && !/^[a-zA-Z0-9_]{3,32}$/.test(cleanUsername)) {
+      res.status(400).json({ error: 'Invalid Telegram username format.' });
+      return;
+    }
+
+    // Revoke earlier pending sessions for this user
+    for (const s of db.data.telegramVerifications) {
+      if (s.userId === user.id && (s.status === 'PENDING_BOT' || s.status === 'OTP_SENT')) {
+        s.status = 'REVOKED';
+      }
+    }
+
+    const now = new Date().toISOString();
+    const startNonce = createId('tg').replace(/[^a-zA-Z0-9]/g, '');
+    const placeholderOtpHash = sha256Hex(`${startNonce}:${createId('init')}`);
+
+    const session = {
+      id: createId('tgv'),
+      userId: user.id,
+      phone: phoneCheck.normalized,
+      country: phoneCheck.country,
+      username: cleanUsername,
+      startNonce,
+      otpHash: placeholderOtpHash,
+      contactConfirmed: false,
+      attempts: 0,
+      maxAttempts: 5,
+      status: 'PENDING_BOT' as const,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      createdAt: now,
+    };
+
+    db.data.telegramVerifications.unshift(session);
+    db.save();
+
+    res.status(201).json({
+      sessionId: session.id,
+      phone: session.phone,
+      country: session.country,
+      status: session.status,
+      expiresAt: session.expiresAt,
+      botConfigured: cfg.botConfigured,
+      botUsername: cfg.botUsername,
+      botMode: cfg.mode,
+      pollingActive: cfg.pollingActive,
+      webhookActive: cfg.webhookActive,
+      deepLink: cfg.botUsername
+        ? `https://t.me/${cfg.botUsername}?start=${session.startNonce}`
+        : null,
+      note: cfg.botConfigured
+        ? cfg.mode === 'idle'
+          ? 'Bot token is set, but neither webhook nor polling is active. Open Admin → Settings → Telegram Diagnostics to check.'
+          : 'Open the Telegram bot link below, share your phone contact when prompted, and enter the 6-digit code sent by the bot.'
+        : 'TELEGRAM_BOT_TOKEN must be configured in server Secrets for live bot OTP delivery.',
+    });
+  }
+);
+
+app.post(
+  '/api/telegram/verify/confirm',
+  authRequired,
+  rateLimit(10, 60_000, 'tg-verify-confirm'),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({ code: z.string().regex(/^\d{6}$/) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Enter the 6-digit verification code from Telegram.' });
+      return;
+    }
+
+    const user = req.user!;
+    const session = db.data.telegramVerifications.find(
+      (v) => v.userId === user.id && v.status === 'OTP_SENT'
+    );
+    if (!session) {
+      res.status(404).json({ error: 'No active code waiting. Open the Telegram bot and share your contact first.' });
+      return;
+    }
+    if (new Date(session.expiresAt).getTime() < Date.now()) {
+      session.status = 'EXPIRED';
+      db.save();
+      res.status(410).json({ error: 'Verification code expired. Start again.' });
+      return;
+    }
+    if (session.attempts >= session.maxAttempts) {
+      session.status = 'LOCKED';
+      db.save();
+      res.status(429).json({ error: 'Too many invalid attempts. Start a new verification session.' });
+      return;
+    }
+
+    session.attempts += 1;
+    const candidateHash = sha256Hex(`${session.startNonce}:${parsed.data.code}`);
+    if (!timingSafeStringEqual(candidateHash, session.otpHash)) {
+      if (session.attempts >= session.maxAttempts) session.status = 'LOCKED';
+      db.save();
+      res.status(401).json({ error: 'Invalid verification code.' });
+      return;
+    }
+
+    if (session.telegramUserId) {
+      const taken = db.data.users.find(
+        (u) => u.id !== user.id && u.telegramUserId === session.telegramUserId
+      );
+      if (taken) {
+        res.status(409).json({ error: 'This Telegram account is already linked to another BAZARX user.' });
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    session.status = 'VERIFIED';
+    session.verifiedAt = now;
+    user.telegramVerified = true;
+    user.telegramPhone = session.phone;
+    user.telegramUsername = session.username;
+    user.telegramCountry = session.country;
+    user.telegramUserId = session.telegramUserId;
+    user.telegramVerifiedAt = now;
+    db.logAudit(
+      user,
+      'TELEGRAM_VERIFIED',
+      'USER',
+      user.id,
+      `Verified Telegram ${session.country} (${session.phone})`
+    );
+    res.json({ verified: true, user: sanitizeUser(user) });
+  }
+);
+
+async function handleTelegramUpdate(update: Record<string, unknown>) {
+  // 1. Handle inline button callbacks from verified Telegram moderators
+  if (update.callback_query && typeof update.callback_query === 'object') {
+    const cq = update.callback_query as {
+      id: string;
+      data?: string;
+      from?: { id?: number; username?: string };
+      message?: { chat?: { id?: number }; message_id?: number; text?: string };
+    };
+    const fromId = String(cq.from?.id || '');
+    const mods = getModeratorChatIds();
+    if (!mods.includes(fromId)) {
+      await telegramApiCall('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: 'Access denied: not an authorized moderator.',
+        show_alert: true,
+      });
+      return;
+    }
+    const verified = verifySignedCallbackData(String(cq.data || ''));
+    if (!verified.valid || !verified.action || !verified.targetId) {
+      await telegramApiCall('answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: 'Invalid or tampered action signature.',
+        show_alert: true,
+      });
+      return;
+    }
+    const actor = {
+      id: `tg_${fromId}`,
+      email: cq.from?.username ? `@${cq.from.username}` : `tg:${fromId}`,
+      role: 'MODERATOR' as UserRole,
+    };
+
+    let resultMsg = '';
+    if (verified.action === 'pay_ok' || verified.action === 'pay_no') {
+      const order = db.data.paymentOrders.find((o) => o.id === verified.targetId);
+      if (!order) {
+        resultMsg = 'Order not found';
+      } else {
+        const dec = verified.action === 'pay_ok' ? 'APPROVED' : 'REJECTED';
+        const r = finalizePaymentOrderDecision(order, dec, actor, 'TELEGRAM_BOT');
+        resultMsg = r.ok ? `Order ${order.orderCode}: ${dec}` : r.error || 'Already processed';
+      }
+    } else if (verified.action === 'biz_ok' || verified.action === 'biz_no') {
+      const biz = db.data.businesses.find((b) => b.id === verified.targetId);
+      if (!biz) {
+        resultMsg = 'Business not found';
+      } else {
+        const status = verified.action === 'biz_ok' ? 'VERIFIED' : 'REJECTED';
+        biz.verificationStatus = status;
+        biz.updatedAt = new Date().toISOString();
+        const store = db.data.stores.find((s) => s.businessId === biz.id);
+        if (store) store.verificationStatus = status;
+        db.logAudit(actor, `BUSINESS_${status}`, 'BUSINESS', biz.id, `${biz.legalName} ${status} via Telegram`);
+        resultMsg = `Business ${biz.legalName}: ${status}`;
+      }
+    }
+
+    await telegramApiCall('answerCallbackQuery', {
+      callback_query_id: cq.id,
+      text: resultMsg,
+    });
+    if (cq.message?.chat?.id && cq.message?.message_id) {
+      await telegramApiCall('editMessageText', {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        text: `${cq.message.text || ''}\n\n— ${resultMsg} (${actor.email})`,
+      });
+    }
+    return;
+  }
+
+  // 2. Handle messages (/start <nonce>, contact sharing, receipt photo)
+  const msg = update.message as
+    | {
+        message_id?: number;
+        chat?: { id?: number };
+        from?: { id?: number; username?: string };
+        text?: string;
+        caption?: string;
+        contact?: { phone_number?: string; user_id?: number };
+        photo?: Array<{ file_id: string; width: number; height: number }>;
+      }
+    | undefined;
+
+  const chatId = msg?.chat?.id;
+  const fromId = msg?.from?.id ? String(msg.from.id) : '';
+  if (!msg || !chatId) return;
+
+  const text = msg.text?.trim() || '';
+
+  if (text === '/start') {
+    await telegramApiCall('sendMessage', {
+      chat_id: chatId,
+      text:
+        'Добро пожаловать в BAZARX Bot!\n\n' +
+        'Чтобы получить 6-значный код подтверждения:\n' +
+        '1. Откройте BAZARX → Кабинет продавца → Telegram.\n' +
+        '2. Введите ваш номер (+992 для Таджикистана или +998 для Узбекистана).\n' +
+        '3. Нажмите кнопку «Открыть бот в Telegram» — откроется ссылка с одноразовым кодом.',
+    });
+    return;
+  }
+
+  if (text.startsWith('/start ')) {
+    const nonce = text.slice(7).trim();
+    const session = db.data.telegramVerifications.find(
+      (v) => v.startNonce === nonce && v.status === 'PENDING_BOT'
+    );
+    if (!session || new Date(session.expiresAt).getTime() < Date.now()) {
+      await telegramApiCall('sendMessage', {
+        chat_id: chatId,
+        text: 'Ссылка подтверждения устарела или недействительна. Запросите новую на сайте BAZARX.',
+      });
+      return;
+    }
+    session.telegramUserId = fromId;
+    db.save();
+    await telegramApiCall('sendMessage', {
+      chat_id: chatId,
+      text: `Верификация BAZARX (${session.country}). Нажмите кнопку ниже, чтобы подтвердить ваш номер (${session.phone}):`,
+      reply_markup: {
+        keyboard: [[{ text: '📱 Подтвердить мой номер', request_contact: true }]],
+        one_time_keyboard: true,
+        resize_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  if (msg.contact) {
+    if (!msg.contact.user_id || String(msg.contact.user_id) !== fromId) {
+      await telegramApiCall('sendMessage', {
+        chat_id: chatId,
+        text: 'Проверка безопасности не пройдена: нужно отправить именно свой контакт Telegram.',
+      });
+      return;
+    }
+    const check = parseAndValidateCentralAsiaPhone(msg.contact.phone_number || '');
+    if (!check.valid) {
+      await telegramApiCall('sendMessage', {
+        chat_id: chatId,
+        text: 'Принимаются только аккаунты Таджикистана (+992) и Узбекистана (+998).',
+      });
+      return;
+    }
+    const session = db.data.telegramVerifications.find(
+      (v) =>
+        v.telegramUserId === fromId &&
+        v.status === 'PENDING_BOT' &&
+        v.phone === check.normalized
+    );
+    if (!session) {
+      const anyPending = db.data.telegramVerifications.find(
+        (v) => v.telegramUserId === fromId && v.status === 'PENDING_BOT'
+      );
+      await telegramApiCall('sendMessage', {
+        chat_id: chatId,
+        text: anyPending
+          ? `Номер не совпадает: на сайте указан ${anyPending.phone}, а ваш контакт Telegram — ${check.normalized}. Начните верификацию заново с номером ${check.normalized}.`
+          : 'Активная сессия подтверждения для этого номера не найдена. Запросите ссылку на сайте BAZARX.',
+        reply_markup: { remove_keyboard: true },
+      });
+      return;
+    }
+    const otp = generateOtpCode();
+    session.otpHash = sha256Hex(`${session.startNonce}:${otp}`);
+    session.contactConfirmed = true;
+    session.status = 'OTP_SENT';
+    session.username = msg.from?.username || session.username;
+    db.save();
+
+    await telegramApiCall('sendMessage', {
+      chat_id: chatId,
+      text: `Ваш код подтверждения BAZARX: ${otp}\n\nВведите эти 6 цифр на сайте. Никому не сообщайте код.`,
+      reply_markup: { remove_keyboard: true },
+    });
+    return;
+  }
+
+  if (msg.photo && msg.photo.length > 0 && msg.caption) {
+    const matchCode = msg.caption.toUpperCase().match(/BX-[2-9A-HJ-NP-Z]{6}/);
+    if (matchCode) {
+      const order = db.data.paymentOrders.find((o) => o.orderCode === matchCode[0]);
+      if (order && (order.status === 'AWAITING_TRANSFER' || order.status === 'AWAITING_REVIEW')) {
+        const bestPhoto = msg.photo[msg.photo.length - 1];
+        const dl = await downloadTelegramPhotoAsBuffer(bestPhoto.file_id);
+        if (dl) {
+          const dataUrl = `data:${dl.mimeType};base64,${dl.buffer.toString('base64')}`;
+          const submitted = await processReceiptSubmission(
+            order,
+            dataUrl,
+            undefined,
+            'TELEGRAM_BOT',
+            msg.message_id
+          );
+          await telegramApiCall('sendMessage', {
+            chat_id: chatId,
+            text: submitted.ok
+              ? `Чек по заказу ${order.orderCode} получен и отправлен модераторам.`
+              : `Чек отклонён: ${submitted.error}`,
+          });
+        }
+      }
+    }
+  }
+}
+
+app.post(
+  '/api/telegram/webhook',
+  rateLimit(60, 60_000, 'tg-webhook'),
+  async (req, res) => {
+    const secretHeader = req.headers['x-telegram-bot-api-secret-token'] as string | undefined;
+    if (!verifyTelegramWebhookSecret(secretHeader)) {
+      res.status(401).json({ error: 'Invalid webhook secret token' });
+      return;
+    }
+
+    try {
+      await handleTelegramUpdate(req.body as Record<string, unknown>);
+    } catch (err) {
+      console.error('Telegram webhook error:', err);
+    }
+
+    res.json({ ok: true });
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Seller Payment Orders & Receipt Submission (Alif Card-to-Card + Anti-Fraud)
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/seller/payments', authRequired, (req: AuthedRequest, res) => {
+  const store = db.data.stores.find((s) => s.ownerUserId === req.user!.id);
+  if (!store) {
+    res.json({ orders: [], cardInfo: null, botUsername: getTelegramConfig().botUsername });
+    return;
+  }
+  const orders = db.data.paymentOrders.filter((o) => o.storeId === store.id);
+  const hasActiveOrder = orders.some(
+    (o) =>
+      o.status === 'AWAITING_TRANSFER' &&
+      new Date(o.expiresAt).getTime() > Date.now()
+  );
+  res.json({
+    orders,
+    cardInfo: hasActiveOrder ? getAlifCardDetailsForActiveOrder() : null,
+    botUsername: getTelegramConfig().botUsername,
+  });
+});
+
+app.post(
+  '/api/seller/payments/:id/receipt',
+  authRequired,
+  rateLimit(8, 60_000, 'receipt-upload'),
+  async (req: AuthedRequest, res) => {
+    const schema = z.object({
+      imageDataUrl: z.string().min(40).max(900_000),
+      claimedTxId: z.string().max(64).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid receipt payload' });
+      return;
+    }
+    const order = db.data.paymentOrders.find((o) => o.id === req.params.id);
+    if (!order || order.userId !== req.user!.id) {
+      res.status(404).json({ error: 'Payment order not found' });
+      return;
+    }
+    if (order.status !== 'AWAITING_TRANSFER' && order.status !== 'AWAITING_REVIEW') {
+      res.status(400).json({ error: `Cannot submit receipt for order in status ${order.status}` });
+      return;
+    }
+    const result = await processReceiptSubmission(
+      order,
+      parsed.data.imageDataUrl,
+      parsed.data.claimedTxId,
+      'WEB'
+    );
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({ order: result.order });
+  }
+);
+
+// Subscriptions (BAZARX revenue — 0% goods commission)
+app.post('/api/seller/subscriptions/subscribe', authRequired, (req: AuthedRequest, res) => {
+  const schema = z.object({ planId: z.string().min(2).max(40) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid planId' });
+    return;
+  }
+  const user = req.user!;
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id);
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  const plan = db.data.plans.find((p) => p.id === parsed.data.planId && p.isActive);
+  if (!business || !store || !plan) {
+    res.status(404).json({ error: 'Store or plan not found' });
+    return;
+  }
+  if (business.verificationStatus !== 'VERIFIED') {
+    res.status(403).json({ error: 'Verify your business first' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  if (plan.code === 'STARTER' && plan.trialDays > 0 && !business.trialUsed) {
+    business.trialUsed = true;
+    const sub = {
+      id: createId('sub'),
+      businessId: business.id,
+      storeId: store.id,
+      planId: plan.id,
+      status: 'TRIAL' as const,
+      startedAt: now,
+      expiresAt: new Date(Date.now() + plan.trialDays * 86_400_000).toISOString(),
+    };
+    db.data.subscriptions.unshift(sub);
+    db.save();
+    res.status(201).json({ subscription: sub, paymentOrder: null, mode: 'TRIAL_ACTIVATED' });
+    return;
+  }
+
+  // Enforce max 2 open payment orders per store (anti-abuse)
+  const openCount = db.data.paymentOrders.filter(
+    (o) =>
+      o.storeId === store.id &&
+      (o.status === 'AWAITING_TRANSFER' || o.status === 'AWAITING_REVIEW') &&
+      new Date(o.expiresAt).getTime() > Date.now()
+  ).length;
+  if (openCount >= 2) {
+    res.status(429).json({
+      error: 'You already have 2 open payment orders. Complete or wait for review before creating another.',
+    });
+    return;
+  }
+
+  const order = createManualPaymentOrder({
+    purpose: 'SUBSCRIPTION',
+    user,
+    businessId: business.id,
+    storeId: store.id,
+    referenceId: plan.id,
+    description: `BAZARX ${plan.code} monthly subscription (${store.name})`,
+    amountUsd: plan.priceUsdMonthly,
+  });
+
+  const sub = {
+    id: createId('sub'),
+    businessId: business.id,
+    storeId: store.id,
+    planId: plan.id,
+    status: 'PENDING_PAYMENT' as const,
+    startedAt: now,
+    expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    paymentId: order.orderCode,
+  };
+  db.data.subscriptions.unshift(sub);
+  db.save();
+
+  res.status(201).json({
+    subscription: sub,
+    paymentOrder: order,
+    cardInfo: getAlifCardDetailsForActiveOrder(),
+    botUsername: getTelegramConfig().botUsername,
+    mode: 'MANUAL_TRANSFER_CREATED',
+  });
+});
+
+// BAZARX Ads Booking (transactional double-booking prevention + unique TJS transfer order)
+app.post('/api/seller/ads/book', authRequired, (req: AuthedRequest, res) => {
+  const parsed = adBookingCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid ad campaign data', issues: parsed.error.issues });
+    return;
+  }
+  const user = req.user!;
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id);
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  if (!business || !store || business.verificationStatus !== 'VERIFIED') {
+    res.status(403).json({ error: 'Verified store required to book ads' });
+    return;
+  }
+
+  const fmt = db.data.adFormats.find((f) => f.id === parsed.data.formatId && f.isActive);
+  if (!fmt) {
+    res.status(404).json({ error: 'Ad format unavailable' });
+    return;
+  }
+  const days = daysBetweenInclusive(parsed.data.startDate, parsed.data.endDate);
+  if (days < fmt.minDays || days > fmt.maxDays) {
+    res.status(400).json({ error: `Campaign duration must be ${fmt.minDays}–${fmt.maxDays} days` });
+    return;
+  }
+
+  const avail = db.checkAdSlotAvailability(
+    fmt.id,
+    parsed.data.country,
+    parsed.data.startDate,
+    parsed.data.endDate
+  );
+  if (!avail.available) {
+    res.status(409).json({
+      error: `Selected dates are fully booked (${avail.overlapping}/${avail.maxSlots} slots occupied). Choose different dates.`,
+    });
+    return;
+  }
+
+  const totalPriceUsd = days * fmt.priceUsdPerDay;
+  const now = new Date().toISOString();
+  const booking: AdBooking = {
+    id: createId('ad'),
+    formatId: fmt.id as AdFormatId,
+    storeId: store.id,
+    productId: parsed.data.productId,
+    categoryId: parsed.data.categoryId,
+    country: parsed.data.country,
+    startDate: parsed.data.startDate,
+    endDate: parsed.data.endDate,
+    totalPriceUsd,
+    status: 'PENDING_REVIEW',
+    label: fmt.id === 'SPONSORED_COLLECTION' ? 'Спонсировано' : 'Реклама',
+    createdAt: now,
+  };
+
+  const order = createManualPaymentOrder({
+    purpose: 'AD_BOOKING',
+    user,
+    businessId: business.id,
+    storeId: store.id,
+    referenceId: booking.id,
+    description: `BAZARX Ad ${fmt.id} (${parsed.data.startDate} – ${parsed.data.endDate})`,
+    amountUsd: totalPriceUsd,
+  });
+  booking.paymentOrderId = order.id;
+
+  db.data.adBookings.unshift(booking);
+  db.save();
+
+  res.status(201).json({
+    booking,
+    paymentOrder: order,
+    cardInfo: getAlifCardDetailsForActiveOrder(),
+    botUsername: getTelegramConfig().botUsername,
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Admin Portal (Thorough RBAC Console)
+// ─────────────────────────────────────────────────────────────────────────────
+const adminAny = [
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE', 'SUPPORT', 'ANALYST']),
+];
+
+app.get('/api/admin/overview', ...adminAny, (_req, res) => {
+  const tg = getTelegramConfig();
+  res.json({
+    stats: {
+      totalUsers: db.data.users.length,
+      verifiedTelegramUsers: db.data.users.filter((u) => u.telegramVerified).length,
+      totalStores: db.data.stores.length,
+      verifiedStores: db.data.stores.filter((s) => s.verificationStatus === 'VERIFIED').length,
+      pendingVerifications: db.data.businesses.filter(
+        (b) => b.verificationStatus === 'PENDING_VERIFICATION'
+      ).length,
+      totalProducts: db.data.products.length,
+      approvedProducts: db.data.products.filter((p) => p.moderationStatus === 'APPROVED').length,
+      pendingModeration: db.data.products.filter(
+        (p) => p.moderationStatus === 'PENDING_MANUAL_REVIEW' || p.moderationStatus === 'PENDING_AI_REVIEW'
+      ).length,
+      pendingPayments: db.data.paymentOrders.filter((o) => o.status === 'AWAITING_REVIEW').length,
+      awaitingTransfers: db.data.paymentOrders.filter((o) => o.status === 'AWAITING_TRANSFER').length,
+      paidRevenueUsd: db.data.financialLedger
+        .filter((l) => l.status === 'PAID')
+        .reduce((acc, l) => acc + l.amountUsd, 0),
+      openReports: db.data.reports.filter((r) => r.status === 'OPEN').length,
+      pendingAds: db.data.adBookings.filter((b) => b.status === 'PENDING_REVIEW').length,
+    },
+    users: db.data.users.map(sanitizeUser),
+    businesses: db.data.businesses,
+    stores: db.data.stores,
+    products: db.data.products,
+    plans: db.data.plans,
+    adFormats: db.data.adFormats,
+    adBookings: db.data.adBookings,
+    paymentOrders: db.data.paymentOrders,
+    telegramVerifications: db.data.telegramVerifications.map(({ otpHash: _h, ...safe }) => safe),
+    reports: db.data.reports,
+    financialLedger: db.data.financialLedger,
+    auditLogs: db.data.auditLogs.slice(0, 200),
+    settings: db.data.settings,
+    integrations: {
+      geminiConfigured: isGeminiConfigured(),
+      sessionSecretFromEnv: isSessionSecretFromEnv(),
+      adminEnvConfigured: Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSCODE?.trim()),
+      telegram: tg,
+      payments: paymentAdapter.getStatus(),
+    },
+  });
+});
+
+app.post(
+  '/api/admin/rates/sync',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'FINANCE']),
+  async (req: AuthedRequest, res) => {
+    try {
+      const result = await syncLiveRates(req.user!);
+      res.json({ ok: true, rates: result, settings: db.data.settings });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to sync Frankfurter v2 rates',
+      });
+    }
+  }
+);
+
+app.get(
+  '/api/admin/telegram/status',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
+  async (req, res) => {
+    const publicBase = `${req.protocol}://${req.get('host')}`;
+    const diagnostics = await getTelegramDiagnostics(process.env.APP_URL || publicBase);
+    res.json(diagnostics);
+  }
+);
+
+app.post(
+  '/api/admin/telegram/webhook/register',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN']),
+  async (req: AuthedRequest, res) => {
+    const schema = z.object({ publicUrl: z.string().url().optional() });
+    const parsed = schema.safeParse(req.body || {});
+    const targetUrl =
+      parsed.success && parsed.data.publicUrl
+        ? parsed.data.publicUrl
+        : process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const result = await registerTelegramWebhook(targetUrl);
+    if (!result.ok) {
+      res.status(400).json({ error: result.description || 'Webhook registration failed' });
+      return;
+    }
+    db.logAudit(
+      req.user!,
+      'TELEGRAM_WEBHOOK_REGISTERED',
+      'SYSTEM',
+      'telegram',
+      `Registered webhook ${result.webhookUrl}`
+    );
+    res.json(result);
+  }
+);
+
+app.patch(
+  '/api/admin/payments/:id/review',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      decision: z.enum(['APPROVED', 'REJECTED']),
+      note: z.string().max(400).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid payment review decision' });
+      return;
+    }
+    const order = db.data.paymentOrders.find((o) => o.id === req.params.id);
+    if (!order) {
+      res.status(404).json({ error: 'Payment order not found' });
+      return;
+    }
+    const result = finalizePaymentOrderDecision(
+      order,
+      parsed.data.decision,
+      req.user!,
+      'ADMIN_PANEL',
+      parsed.data.note
+    );
+    if (!result.ok) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
+    res.json({ order });
+  }
+);
+
+app.patch(
+  '/api/admin/telegram/:id/revoke',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
+  (req: AuthedRequest, res) => {
+    const user = db.data.users.find((u) => u.id === req.params.id);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    user.telegramVerified = false;
+    user.telegramUserId = undefined;
+    user.telegramPhone = undefined;
+    user.telegramVerifiedAt = undefined;
+    for (const s of db.data.telegramVerifications) {
+      if (s.userId === user.id && s.status !== 'REVOKED') s.status = 'REVOKED';
+    }
+    db.logAudit(req.user!, 'TELEGRAM_REVOKED', 'USER', user.id, `Revoked Telegram verification for ${user.email}`);
+    res.json({ ok: true });
+  }
+);
+
+app.patch(
+  '/api/admin/users/:id/role',
+  authRequired,
+  requireRoles(['SUPER_ADMIN']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      role: z.enum(['BUYER', 'SELLER', 'MODERATOR', 'FINANCE', 'SUPPORT', 'ANALYST', 'ADMIN', 'SUPER_ADMIN']),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid role' });
+      return;
+    }
+    const target = db.data.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    if (target.id === req.user!.id && parsed.data.role !== 'SUPER_ADMIN') {
+      res.status(400).json({ error: 'Cannot demote your own SUPER_ADMIN account.' });
+      return;
+    }
+    const prev = target.role;
+    target.role = parsed.data.role;
+    db.logAudit(
+      req.user!,
+      'ROLE_CHANGED',
+      'USER',
+      target.id,
+      `Changed role of ${target.email} from ${prev} to ${parsed.data.role}`
+    );
+    res.json({ user: sanitizeUser(target) });
+  }
+);
+
+app.get(
+  '/api/admin/ledger/export',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'FINANCE']),
+  (_req, res) => {
+    const header = ['Date', 'Type', 'Reference', 'StoreId', 'AmountUSD', 'AmountTJS', 'Status', 'Provider', 'Description']
+      .map(csvSafeCell)
+      .join(',');
+    const rows = db.data.financialLedger.map((l) =>
+      [l.createdAt, l.type, l.referenceId, l.storeId, l.amountUsd, l.amountTjs ?? '', l.status, l.provider, l.description]
+        .map(csvSafeCell)
+        .join(',')
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="bazarx-service-ledger.csv"');
+    res.send([header, ...rows].join('\n'));
+  }
+);
+
+app.patch(
+  '/api/admin/businesses/:id/verify',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      status: z.enum(['VERIFIED', 'REJECTED', 'SUSPENDED']),
+      note: z.string().max(400).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid verification decision' });
+      return;
+    }
+    const business = db.data.businesses.find((b) => b.id === req.params.id);
+    if (!business) {
+      res.status(404).json({ error: 'Business not found' });
+      return;
+    }
+    business.verificationStatus = parsed.data.status;
+    business.verificationNote = parsed.data.note;
+    business.updatedAt = new Date().toISOString();
+    const store = db.data.stores.find((s) => s.businessId === business.id);
+    if (store) {
+      store.verificationStatus = parsed.data.status;
+      store.updatedAt = business.updatedAt;
+      if (parsed.data.status === 'VERIFIED' && !business.trialUsed) {
+        const starter = db.data.plans.find((p) => p.code === 'STARTER');
+        if (starter) {
+          business.trialUsed = true;
+          db.data.subscriptions.unshift({
+            id: createId('sub'),
+            businessId: business.id,
+            storeId: store.id,
+            planId: starter.id,
+            status: 'TRIAL',
+            startedAt: business.updatedAt,
+            expiresAt: new Date(Date.now() + starter.trialDays * 86_400_000).toISOString(),
+          });
+        }
+      }
+    }
+    db.logAudit(
+      req.user!,
+      `BUSINESS_${parsed.data.status}`,
+      'BUSINESS',
+      business.id,
+      `${business.legalName} set to ${parsed.data.status}${parsed.data.note ? ` (${parsed.data.note})` : ''}`
+    );
+    res.json({ business, store });
+  }
+);
+
+app.patch(
+  '/api/admin/products/:id/moderate',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      status: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED', 'PENDING_MANUAL_REVIEW']),
+      note: z.string().max(400).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid moderation decision' });
+      return;
+    }
+    const product = db.data.products.find((p) => p.id === req.params.id);
+    if (!product) {
+      res.status(404).json({ error: 'Product not found' });
+      return;
+    }
+    product.moderationStatus = parsed.data.status;
+    product.manualModerationNote = parsed.data.note;
+    product.isActive = parsed.data.status === 'APPROVED';
+    product.updatedAt = new Date().toISOString();
+    db.logAudit(
+      req.user!,
+      `PRODUCT_${parsed.data.status}`,
+      'PRODUCT',
+      product.id,
+      `SKU ${product.sku} set to ${parsed.data.status}`
+    );
+    res.json({ product });
+  }
+);
+
+app.patch(
+  '/api/admin/ads/:id/review',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      status: z.enum(['APPROVED', 'ACTIVE', 'REJECTED', 'CANCELLED']),
+      note: z.string().max(400).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid ad review status' });
+      return;
+    }
+    const booking = db.data.adBookings.find((b) => b.id === req.params.id);
+    if (!booking) {
+      res.status(404).json({ error: 'Ad booking not found' });
+      return;
+    }
+    booking.status = parsed.data.status;
+    booking.moderationNote = parsed.data.note;
+    db.logAudit(
+      req.user!,
+      `AD_${parsed.data.status}`,
+      'AD_BOOKING',
+      booking.id,
+      `Ad ${booking.formatId} (${booking.storeId}) set to ${parsed.data.status}`
+    );
+    res.json({ booking });
+  }
+);
+
+app.patch(
+  '/api/admin/plans/:id',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'FINANCE']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      priceUsdMonthly: z.number().min(0).max(50_000).optional(),
+      maxActiveProducts: z.number().int().min(1).max(100_000).optional(),
+      trialDays: z.number().int().min(0).max(90).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid plan update' });
+      return;
+    }
+    const plan = db.data.plans.find((p) => p.id === req.params.id);
+    if (!plan) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    if (parsed.data.priceUsdMonthly !== undefined) plan.priceUsdMonthly = parsed.data.priceUsdMonthly;
+    if (parsed.data.maxActiveProducts !== undefined) plan.maxActiveProducts = parsed.data.maxActiveProducts;
+    if (parsed.data.trialDays !== undefined) plan.trialDays = parsed.data.trialDays;
+    if (parsed.data.isActive !== undefined) plan.isActive = parsed.data.isActive;
+    db.logAudit(req.user!, 'PLAN_UPDATED', 'PLAN', plan.id, `Updated plan ${plan.code}: $${plan.priceUsdMonthly}/mo, ${plan.maxActiveProducts} SKUs`);
+    res.json({ plan });
+  }
+);
+
+app.patch(
+  '/api/admin/ad-formats/:id',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'FINANCE']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      priceUsdPerDay: z.number().min(0).max(10_000).optional(),
+      maxSlots: z.number().int().min(1).max(50).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid ad format update' });
+      return;
+    }
+    const fmt = db.data.adFormats.find((f) => f.id === req.params.id);
+    if (!fmt) {
+      res.status(404).json({ error: 'Ad format not found' });
+      return;
+    }
+    if (parsed.data.priceUsdPerDay !== undefined) fmt.priceUsdPerDay = parsed.data.priceUsdPerDay;
+    if (parsed.data.maxSlots !== undefined) fmt.maxSlots = parsed.data.maxSlots;
+    if (parsed.data.isActive !== undefined) fmt.isActive = parsed.data.isActive;
+    db.logAudit(req.user!, 'AD_FORMAT_UPDATED', 'AD_FORMAT', fmt.id, `Updated ${fmt.id}: $${fmt.priceUsdPerDay}/day, ${fmt.maxSlots} slots`);
+    res.json({ format: fmt });
+  }
+);
+
+app.patch(
+  '/api/admin/reports/:id',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'SUPPORT']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      status: z.enum(['OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED']),
+      resolutionNote: z.string().max(400).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid report update' });
+      return;
+    }
+    const report = db.data.reports.find((r) => r.id === req.params.id);
+    if (!report) {
+      res.status(404).json({ error: 'Report not found' });
+      return;
+    }
+    report.status = parsed.data.status;
+    report.resolutionNote = parsed.data.resolutionNote;
+    report.updatedAt = new Date().toISOString();
+    db.logAudit(req.user!, `REPORT_${parsed.data.status}`, 'REPORT', report.id, `Report marked ${parsed.data.status}`);
+    res.json({ report });
+  }
+);
+
+app.patch(
+  '/api/admin/settings',
+  authRequired,
+  requireRoles(['SUPER_ADMIN', 'ADMIN']),
+  (req: AuthedRequest, res) => {
+    const schema = z.object({
+      uzsPerTjs: z.number().positive().max(100_000).optional(),
+      usdToTjs: z.number().positive().max(10_000).optional(),
+      aiModerationEnabled: z.boolean().optional(),
+      aiReceiptOcrEnabled: z.boolean().optional(),
+      requireTelegramVerificationForSellers: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid settings' });
+      return;
+    }
+    if (parsed.data.uzsPerTjs !== undefined) {
+      db.data.settings.uzsPerTjs = parsed.data.uzsPerTjs;
+      db.data.settings.exchangeRateUpdatedAt = new Date().toISOString();
+      db.data.settings.exchangeRateSource = 'ADMIN_MANUAL';
+    }
+    if (parsed.data.usdToTjs !== undefined) {
+      db.data.settings.usdToTjs = parsed.data.usdToTjs;
+      db.data.settings.exchangeRateUpdatedAt = new Date().toISOString();
+      db.data.settings.exchangeRateSource = 'ADMIN_MANUAL';
+    }
+    if (parsed.data.aiModerationEnabled !== undefined) {
+      db.data.settings.aiModerationEnabled = parsed.data.aiModerationEnabled;
+    }
+    if (parsed.data.aiReceiptOcrEnabled !== undefined) {
+      db.data.settings.aiReceiptOcrEnabled = parsed.data.aiReceiptOcrEnabled;
+    }
+    if (parsed.data.requireTelegramVerificationForSellers !== undefined) {
+      db.data.settings.requireTelegramVerificationForSellers =
+        parsed.data.requireTelegramVerificationForSellers;
+    }
+    db.logAudit(req.user!, 'SETTINGS_UPDATED', 'SYSTEM', 'settings', 'Updated system settings');
+    res.json({ settings: db.data.settings });
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Boot HTTP + WebSocket + Frankfurter Rate Sync + Vite (dev) / Dist (prod)
+// ─────────────────────────────────────────────────────────────────────────────
+async function startServer() {
+  // Initial non-blocking live exchange rate sync from Frankfurter v2
+  syncLiveRates()
+    .then((r) =>
+      console.log(`Rates synced from Frankfurter v2: 1 USD = ${r.usdToUzs} UZS / ${r.usdToTjs} TJS`)
+    )
+    .catch((err) => console.warn('Initial Frankfurter v2 sync skipped:', err instanceof Error ? err.message : err));
+
+  // Refresh every 6 hours
+  setInterval(() => {
+    syncLiveRates().catch(() => {});
+  }, 6 * 3_600_000).unref();
+
+  // Resolve Telegram bot username and start polling fallback if webhook is unset
+  if (process.env.TELEGRAM_BOT_TOKEN?.trim()) {
+    resolveBotIdentity()
+      .then((me) => {
+        if (me.ok) {
+          console.log(`Telegram bot ready: @${me.username || 'unknown'}`);
+        } else {
+          console.warn('Telegram getMe failed:', me.error);
+        }
+        return startTelegramPolling(handleTelegramUpdate);
+      })
+      .catch((err) => console.warn('Telegram startup skipped:', err instanceof Error ? err.message : err));
+  }
+
+  const server = http.createServer(app);
+  attachChatWebSocket(server);
+
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (req, res) => {
+        if (req.path.startsWith('/api/')) {
+          res.status(404).json({ error: 'Not found' });
+          return;
+        }
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`BAZARX server running on http://localhost:${PORT} (ws://localhost:${PORT}/ws/chat)`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start BAZARX server:', err);
+  process.exit(1);
+});

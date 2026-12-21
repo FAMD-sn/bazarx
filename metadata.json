@@ -1,0 +1,6 @@
+{
+  "name": "BAZARX",
+  "description": "International catalog platform of verified stores in Uzbekistan and Tajikistan with 0% sales commission, 5-language support, AI search & moderation, and direct seller chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

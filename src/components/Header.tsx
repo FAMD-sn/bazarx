@@ -1,0 +1,291 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Globe,
+  Heart,
+  LogOut,
+  MapPin,
+  MessageSquare,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  User,
+} from 'lucide-react';
+import { useApp } from '../lib/appContext';
+import { LOCALE_OPTIONS, t } from '../lib/i18n';
+import type { CountryCode, Locale } from '../lib/types';
+import { BrandMark } from './BrandMark';
+import { CatalogGridIcon } from './MarketplaceIcons';
+
+const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE', 'SUPPORT', 'ANALYST'];
+
+interface HeaderProps {
+  onOpenCatalog: () => void;
+}
+
+export function Header({ onOpenCatalog }: HeaderProps) {
+  const { user, token, locale, setLocale, countryFilter, setCountryFilter, setSession, cartCount } =
+    useApp();
+  const [query, setQuery] = useState('');
+  const [aiMode, setAiMode] = useState(false);
+  const navigate = useNavigate();
+
+  const isAdmin = user && ADMIN_ROLES.includes(user.role);
+
+  const handleLogout = async () => {
+    try {
+      if (token) {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } finally {
+      setSession(null, null);
+      navigate('/');
+    }
+  };
+
+  const handleSearch = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    const params = new URLSearchParams();
+    if (trimmed) params.set('q', trimmed);
+    if (aiMode) params.set('ai', '1');
+    navigate(`/catalog${params.toString() ? `?${params.toString()}` : ''}`);
+  };
+
+  const quickTag = (tag: string) => {
+    setQuery(tag);
+    navigate(`/catalog?q=${encodeURIComponent(tag)}`);
+  };
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/[0.88] backdrop-blur-xl">
+      {/* Slim Utility Bar: Country + Language */}
+      <div className="hidden sm:block border-b border-black/[0.05] bg-[#F5F5F7]/70">
+        <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D]">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1 text-[#111111] font-medium">
+              <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </span>
+            <button
+              type="button"
+              onClick={() => setCountryFilter('ALL')}
+              className={`cursor-pointer transition-colors ${
+                countryFilter === 'ALL' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              }`}
+            >
+              {t(locale, 'allCountries')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCountryFilter('UZ' as CountryCode)}
+              className={`cursor-pointer transition-colors ${
+                countryFilter === 'UZ' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              }`}
+            >
+              UZ · UZS
+            </button>
+            <button
+              type="button"
+              onClick={() => setCountryFilter('TJ' as CountryCode)}
+              className={`cursor-pointer transition-colors ${
+                countryFilter === 'TJ' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              }`}
+            >
+              TJ · TJS
+            </button>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <Link to="/seller" className="hover:text-[#111111] transition-colors font-medium">
+              {t(locale, 'navSeller')}
+            </Link>
+            {isAdmin && (
+              <Link to="/admin" className="inline-flex items-center gap-1 text-[#111111] font-semibold">
+                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t(locale, 'navAdmin')}
+              </Link>
+            )}
+            <div className="flex items-center gap-1">
+              <Globe className="h-3.5 w-3.5 text-[#8C919B]" strokeWidth={1.75} />
+              <label htmlFor="lang-select" className="sr-only">
+                Language
+              </label>
+              <select
+                id="lang-select"
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+                className="bg-transparent text-[12px] font-semibold text-[#111111] focus:outline-none cursor-pointer"
+              >
+                {LOCALE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Sticky Header (68px desktop height) */}
+      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 md:gap-4 py-2.5 md:py-0 md:h-[68px]">
+        {/* Left: Logo + Catalog Button */}
+        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <Link to="/" className="flex items-center gap-2 shrink-0">
+            <BrandMark className="w-8 h-8" />
+            <span className="font-display text-[19px] sm:text-[21px] font-extrabold tracking-tight text-[#111111]">
+              BAZARX
+            </span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={onOpenCatalog}
+            className="inline-flex items-center gap-2 rounded-[12px] bg-[#111111] px-3.5 sm:px-4 h-10 sm:h-11 text-[13px] sm:text-[14px] font-semibold text-white hover:bg-[#262626] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <CatalogGridIcon className="w-[18px] h-[18px]" />
+            <span>{t(locale, 'navCatalog')}</span>
+          </button>
+        </div>
+
+        {/* Mobile Lang Switcher */}
+        <div className="flex sm:hidden items-center gap-1.5 ml-auto">
+          <select
+            aria-label="Language"
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as Locale)}
+            className="rounded-[10px] bg-[#F0F1F4] px-2.5 py-1.5 text-[12px] font-semibold text-[#111111] focus:outline-none"
+          >
+            {LOCALE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.short}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Center (~55%): Smart Search Bar */}
+        <form
+          onSubmit={handleSearch}
+          className="order-3 md:order-none w-full md:flex-1 md:max-w-[55%]"
+        >
+          <div className="flex items-center h-11 rounded-[12px] bg-[#F0F1F4] border border-transparent focus-within:bg-white focus-within:border-[#111111]/25 transition-colors px-3 gap-2">
+            <Search className="h-[18px] w-[18px] text-[#6E737D] shrink-0" strokeWidth={1.75} />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t(locale, 'searchPlaceholder')}
+              className="w-full bg-transparent text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none min-w-0"
+            />
+            <div className="hidden xl:flex items-center gap-1 shrink-0">
+              {['iPhone', 'Samsung', 'Dyson'].map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => quickTag(tag)}
+                  className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-[#6E737D] hover:text-[#111111] border border-black/[0.06] cursor-pointer transition-colors"
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiMode((v) => !v)}
+              title={t(locale, 'aiSearchBadge')}
+              className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                aiMode
+                  ? 'bg-[#111111] text-white'
+                  : 'text-[#6E737D] hover:text-[#111111] hover:bg-black/[0.05]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span className="hidden sm:inline">AI</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Right: Favorites, Chat, Cart/List with Live Counter, Profile */}
+        <div className="hidden md:flex items-center gap-1 shrink-0">
+          <Link
+            to="/favorites"
+            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[60px]"
+          >
+            <Heart className="h-5 w-5" strokeWidth={1.75} />
+            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+              {t(locale, 'navFavorites')}
+            </span>
+            {user && user.favoriteProductIds.length > 0 && (
+              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
+                {user.favoriteProductIds.length > 9 ? '9+' : user.favoriteProductIds.length}
+              </span>
+            )}
+          </Link>
+
+          <Link
+            to="/chat"
+            className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+          >
+            <MessageSquare className="h-5 w-5" strokeWidth={1.75} />
+            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+              {t(locale, 'navChat')}
+            </span>
+          </Link>
+
+          <Link
+            to="/favorites"
+            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[60px]"
+          >
+            <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
+            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+              {t(locale, 'tabSavedForContact')}
+            </span>
+            {cartCount > 0 && (
+              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
+                {cartCount > 99 ? '99+' : cartCount}
+              </span>
+            )}
+          </Link>
+
+          {user ? (
+            <div className="flex items-center gap-1">
+              <Link
+                to="/seller"
+                className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+              >
+                <Store className="h-5 w-5" strokeWidth={1.75} />
+                <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+                  {t(locale, 'navAccount')}
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title={t(locale, 'signOut')}
+                className="flex h-10 w-10 items-center justify-center rounded-[12px] text-[#6E737D] hover:bg-[#F0F1F4] hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                <LogOut className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              </button>
+            </div>
+          ) : (
+            <Link
+              to="/auth"
+              className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+            >
+              <User className="h-5 w-5" strokeWidth={1.75} />
+              <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+                {t(locale, 'signIn')}
+              </span>
+            </Link>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
