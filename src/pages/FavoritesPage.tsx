@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BadgeCheck,
   Bookmark,
@@ -30,7 +30,29 @@ export function FavoritesPage() {
     decrementCart,
     setCartQty,
   } = useApp();
-  const [tab, setTab] = useState<Tab>('favorites');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const validParamTab: Tab | null =
+    paramTab === 'cart' ||
+    paramTab === 'favorites' ||
+    paramTab === 'saved' ||
+    paramTab === 'stores' ||
+    paramTab === 'recent'
+      ? paramTab
+      : null;
+  const [tab, setTabState] = useState<Tab>(validParamTab || 'favorites');
+
+  useEffect(() => {
+    if (validParamTab && validParamTab !== tab) {
+      setTabState(validParamTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [validParamTab]);
+
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    setSearchParams(next === 'favorites' ? {} : { tab: next }, { replace: true });
+  };
   const [data, setData] = useState<{
     products: ProductItem[];
     savedForContact: ProductItem[];

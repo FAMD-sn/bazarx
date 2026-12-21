@@ -60,14 +60,14 @@ export function ProductCard({ product }: { product: ProductItem }) {
 
   return (
     <article
-      className="mk-card mk-card-hover group relative flex flex-col p-2.5 sm:p-3 h-full"
+      className="mk-card mk-card-hover border border-black/[0.05] hover:border-black/[0.12] group relative flex flex-col p-2 sm:p-2.5 h-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* 1. Image Box (aspect 4/5, #F0F1F4, rounded 14px) */}
+      {/* 1. Image Box (aspect 4/5, #F0F1F4, rounded 12px) */}
       <Link
         to={`/product/${product.slug}`}
-        className="relative block aspect-[4/5] w-full overflow-hidden rounded-[14px] bg-[#F0F1F4]"
+        className="relative block aspect-[4/5] w-full overflow-hidden rounded-[12px] bg-[#F0F1F4]"
       >
         {activeImg ? (
           <img
@@ -83,13 +83,13 @@ export function ProductCard({ product }: { product: ProductItem }) {
           </div>
         )}
 
-        {/* Bottom-left compact badge (#FF2E4C promo or emerald in-stock) */}
+        {/* Bottom-left factual badge (no fake discounts or urgency) */}
         {product.isPromoted ? (
-          <span className="absolute bottom-2 left-2 rounded-[6px] bg-[#FF2E4C] px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.01em] text-white">
+          <span className="absolute bottom-2 left-2 rounded-[6px] bg-[#FF2E4C] px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold tracking-[0.01em] text-white">
             {t(locale, 'adLabel')}
           </span>
         ) : product.availability === 'LIMITED' ? (
-          <span className="absolute bottom-2 left-2 rounded-[6px] bg-[#FF2E4C] px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.01em] text-white">
+          <span className="absolute bottom-2 left-2 rounded-[6px] bg-[#111111]/80 backdrop-blur-xs px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold tracking-[0.01em] text-white">
             {t(locale, 'limited')}
           </span>
         ) : null}
@@ -108,21 +108,21 @@ export function ProductCard({ product }: { product: ProductItem }) {
         type="button"
         onClick={handleToggleFav}
         aria-label={isFav ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}
-        className={`absolute right-4 top-4 sm:right-5 sm:top-5 flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md transition-colors cursor-pointer ${
+        className={`absolute right-3.5 top-3.5 sm:right-4 sm:top-4 flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md transition-colors cursor-pointer ${
           isFav
             ? 'bg-white text-[#FF2E4C]'
-            : 'bg-white/80 text-[#6E737D] hover:bg-white hover:text-[#111111]'
+            : 'bg-white/85 text-[#6E737D] hover:bg-white hover:text-[#111111]'
         }`}
       >
         <Heart className={`h-4 w-4 ${isFav ? 'fill-[#FF2E4C]' : ''}`} strokeWidth={1.75} />
       </button>
 
-      {/* 2. Price Row (20px Bold tabular-nums immediately under photo) */}
-      <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-[18px] sm:text-[20px] font-extrabold text-[#111111] tabular-nums leading-none">
+      {/* 2. Price Row (tabular-nums immediately under photo) */}
+      <div className="mt-2 sm:mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span className="text-[16px] sm:text-[19px] font-extrabold text-[#111111] tabular-nums leading-none">
           {formatMoney(product.price, product.currency, locale)}
         </span>
-        <span className="text-[12px] text-[#8C919B] tabular-nums leading-none">
+        <span className="text-[11px] sm:text-[12px] text-[#8C919B] tabular-nums leading-none">
           {approx.label}
         </span>
       </div>

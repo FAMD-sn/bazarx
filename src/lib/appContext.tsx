@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import type { AppMeta, CountryCode, CurrencyCode, Locale, PublicUser } from './types';
 
 interface AppStateContextValue {
@@ -30,7 +31,7 @@ const AppStateContext = createContext<AppStateContextValue | null>(null);
 const CART_STORAGE_KEY = 'bazarx_cart_v1';
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
-  const [meta, setMeta] = useState<AppMeta | null>(null);
+  const [meta, setMeta] = useState<AppMeta | null>(STATIC_META_FALLBACK);
   // Bearer token held strictly in memory (never localStorage) per security policy
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -138,10 +139,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const refreshMeta = useCallback(async () => {
     try {
-      const data = await fetch('/api/meta').then((r) => r.json());
-      setMeta(data as AppMeta);
+      const res = await fetch('/api/meta');
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) return;
+      const data = await res.json();
+      if (data && Array.isArray(data.categories)) {
+        setMeta(data as AppMeta);
+      }
     } catch {
-      // Ignore transient initial fetch errors
+      // Static hosting mode (e.g. GitHub Pages) keeps STATIC_META_FALLBACK
     }
   }, []);
 

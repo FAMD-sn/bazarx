@@ -36,7 +36,7 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
           <span className="truncate max-w-full">{t(locale, 'navCatalog')}</span>
         </button>
 
-        <NavLink to="/favorites" className={itemClass}>
+        <NavLink to="/favorites?tab=cart" className={itemClass}>
           <div className="relative">
             <ShoppingBag className="h-[22px] w-[22px]" strokeWidth={1.75} />
             {cartCount > 0 && (

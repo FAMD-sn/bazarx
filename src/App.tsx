@@ -20,9 +20,12 @@ import { StorePage } from './pages/StorePage';
 export default function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
 
+  const baseUrl = import.meta.env.BASE_URL;
+  const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
+
   return (
     <AppStateProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={routerBasename}>
         <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />

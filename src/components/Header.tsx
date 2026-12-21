@@ -133,12 +133,12 @@ export function Header({ onOpenCatalog }: HeaderProps) {
       </div>
 
       {/* Main Sticky Header (68px desktop height) */}
-      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 md:gap-4 py-2.5 md:py-0 md:h-[68px]">
+      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 py-2 md:py-0 md:h-[68px]">
         {/* Left: Logo + Catalog Button */}
-        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
-            <BrandMark className="w-8 h-8" />
-            <span className="font-display text-[19px] sm:text-[21px] font-extrabold tracking-tight text-[#111111]">
+        <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+          <Link to="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
+            <span className="font-display text-[17px] sm:text-[21px] font-extrabold tracking-tight text-[#111111]">
               BAZARX
             </span>
           </Link>
@@ -146,20 +146,29 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <button
             type="button"
             onClick={onOpenCatalog}
-            className="inline-flex items-center gap-2 rounded-[12px] bg-[#111111] px-3.5 sm:px-4 h-10 sm:h-11 text-[13px] sm:text-[14px] font-semibold text-white hover:bg-[#262626] transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-[10px] sm:rounded-[12px] bg-[#111111] px-3 sm:px-4 h-9 sm:h-11 text-[13px] sm:text-[14px] font-semibold text-white hover:bg-[#262626] transition-colors whitespace-nowrap cursor-pointer"
           >
-            <CatalogGridIcon className="w-[18px] h-[18px]" />
+            <CatalogGridIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
             <span>{t(locale, 'navCatalog')}</span>
           </button>
         </div>
 
-        {/* Mobile Lang Switcher */}
+        {/* Mobile Quick Controls */}
         <div className="flex sm:hidden items-center gap-1.5 ml-auto">
+          <button
+            type="button"
+            onClick={() =>
+              setCountryFilter(countryFilter === 'ALL' ? 'TJ' : countryFilter === 'TJ' ? 'UZ' : 'ALL')
+            }
+            className="rounded-[9px] bg-[#F0F1F4] px-2 h-9 text-[11px] font-semibold text-[#111111] tabular-nums cursor-pointer"
+          >
+            {countryFilter === 'ALL' ? 'UZ·TJ' : countryFilter}
+          </button>
           <select
             aria-label="Language"
             value={locale}
             onChange={(e) => setLocale(e.target.value as Locale)}
-            className="rounded-[10px] bg-[#F0F1F4] px-2.5 py-1.5 text-[12px] font-semibold text-[#111111] focus:outline-none"
+            className="rounded-[9px] bg-[#F0F1F4] px-2 h-9 text-[11px] font-semibold text-[#111111] focus:outline-none"
           >
             {LOCALE_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -239,7 +248,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           </Link>
 
           <Link
-            to="/favorites"
+            to="/favorites?tab=cart"
             className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[60px]"
           >
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
