@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { formatMoney, pickLocalized, t } from '../lib/i18n';
 import type { ProductItem, StoreSummary } from '../lib/types';
@@ -66,14 +67,14 @@ export function FavoritesPage() {
   const cartIdsKey = cartIds.sort().join(',');
 
   useEffect(() => {
-    if (!cartIdsKey) {
+    if (!cartIdsKey || isStaticWithoutApi()) {
       setCartProducts([]);
       return;
     }
-    fetch(`/api/products?limit=50`)
-      .then((r) => r.json())
-      .then((d) => {
-        const items: ProductItem[] = Array.isArray(d.items) ? d.items : [];
+    fetch(apiUrl(`/api/products?limit=50`))
+      .then((r) => safeParseJson<{ items?: ProductItem[] }>(r))
+      .then(({ isJson, data }) => {
+        const items: ProductItem[] = isJson && data && Array.isArray(data.items) ? data.items : [];
         setCartProducts(items.filter((p) => (cart[p.id] || 0) > 0));
       })
       .catch(() => {});
@@ -81,11 +82,19 @@ export function FavoritesPage() {
   }, [cartIdsKey]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || isStaticWithoutApi()) return;
     setLoading(true);
-    fetch('/api/favorites', { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
-      .then((d) => {
+    fetch(apiUrl('/api/favorites'), { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) =>
+        safeParseJson<{
+          products?: ProductItem[];
+          savedForContact?: ProductItem[];
+          recentlyViewed?: ProductItem[];
+          stores?: StoreSummary[];
+        }>(r)
+      )
+      .then(({ isJson, data: d }) => {
+        if (!isJson || !d) return;
         setData({
           products: Array.isArray(d.products) ? d.products : [],
           savedForContact: Array.isArray(d.savedForContact) ? d.savedForContact : [],

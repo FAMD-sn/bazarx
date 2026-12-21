@@ -17,6 +17,7 @@ import {
   ZeroCommissionIcon,
 } from '../components/MarketplaceIcons';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import type { ProductItem, StoreSummary } from '../lib/types';
@@ -93,6 +94,12 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
 
   useEffect(() => {
     let active = true;
+    if (isStaticWithoutApi()) {
+      setProducts([]);
+      setStores([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const params = new URLSearchParams({ limit: '24', sort: 'featured' });
     const effCountry =
@@ -104,21 +111,21 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     if (effCountry) params.set('country', effCountry);
     if (quickFilter === 'IN_STOCK') params.set('availability', 'IN_STOCK');
 
-    const safeFetchJson = async (url: string) => {
-      const res = await fetch(url);
-      const ct = res.headers.get('content-type') || '';
-      if (!res.ok || !ct.includes('application/json')) return { items: [] };
-      return res.json();
+    const safeFetchJson = async <T,>(url: string): Promise<{ items: T[] }> => {
+      const res = await fetch(apiUrl(url));
+      const { isJson, data } = await safeParseJson<{ items?: T[] }>(res);
+      if (!res.ok || !isJson || !data || !Array.isArray(data.items)) return { items: [] };
+      return { items: data.items };
     };
 
     Promise.all([
-      safeFetchJson(`/api/products?${params.toString()}`),
-      safeFetchJson(`/api/stores${effCountry ? `?country=${effCountry}` : ''}`),
+      safeFetchJson<ProductItem>(`/api/products?${params.toString()}`),
+      safeFetchJson<StoreSummary>(`/api/stores${effCountry ? `?country=${effCountry}` : ''}`),
     ])
       .then(([prodRes, storeRes]) => {
         if (!active) return;
-        setProducts(Array.isArray(prodRes.items) ? prodRes.items : []);
-        setStores(Array.isArray(storeRes.items) ? storeRes.items : []);
+        setProducts(prodRes.items);
+        setStores(storeRes.items);
       })
       .catch(() => {
         if (!active) return;

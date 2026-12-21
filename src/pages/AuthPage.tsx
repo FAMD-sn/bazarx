@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
+import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { t } from '../lib/i18n';
 import type { CountryCode, PublicUser } from '../lib/types';
@@ -24,6 +25,11 @@ export function AuthPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    if (isStaticWithoutApi()) {
+      setError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
+      setBusy(false);
+      return;
+    }
     try {
       const endpoint = needsAdminSetup
         ? '/api/auth/admin-setup'
@@ -43,14 +49,23 @@ export function AuthPage() {
               preferredCountry: country,
               preferredCity: country === 'TJ' ? 'dushanbe' : 'tashkent',
             };
-      const res = await fetch(endpoint, {
+      const res = await fetch(apiUrl(endpoint), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t(locale, 'authErrorDefault'));
-      setSession(data.token as string, data.user as PublicUser);
+      const { isJson, data } = await safeParseJson<{
+        token?: string;
+        user?: PublicUser;
+        error?: string;
+      }>(res);
+      if (!isJson || !data) {
+        throw new Error(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
+      }
+      if (!res.ok || !data.token || !data.user) {
+        throw new Error(data.error || t(locale, 'authErrorDefault'));
+      }
+      setSession(data.token, data.user);
       if (needsAdminSetup) await refreshMeta();
       toast(
         mode === 'login' && !needsAdminSetup ? t(locale, 'signIn') : t(locale, 'saved'),

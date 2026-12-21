@@ -3,6 +3,7 @@ import { BadgeCheck, Clock, ExternalLink, Heart, MapPin, MessageSquare, Phone } 
 import { useNavigate, useParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import { isSafeExternalUrl } from '../lib/media';
@@ -18,16 +19,24 @@ export function StorePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (isStaticWithoutApi()) {
+      setStore(null);
+      setProducts([]);
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setLoading(true);
-    fetch(`/api/stores/${slug}`)
-      .then((r) => {
+    fetch(apiUrl(`/api/stores/${slug}`))
+      .then(async (r) => {
         if (!r.ok) throw new Error('Not found');
-        return r.json();
+        const { isJson, data } = await safeParseJson<{ store?: StoreSummary; products?: ProductItem[] }>(r);
+        if (!isJson || !data) throw new Error('Invalid response');
+        return data;
       })
       .then((res) => {
         if (!alive) return;
-        setStore(res.store);
+        setStore(res.store || null);
         setProducts(res.products || []);
       })
       .catch(() => {

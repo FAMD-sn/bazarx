@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCategoryVisual } from '../components/CategoryVisuals';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import type { ProductItem } from '../lib/types';
@@ -28,17 +29,22 @@ export function CategoryPage() {
 
   useEffect(() => {
     if (!slug) return;
+    if (isStaticWithoutApi()) {
+      setProducts([]);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     const sp = new URLSearchParams({ category: slug, limit: '60' });
     if (activeSubSlug) sp.set('subcategory', activeSubSlug);
     if (countryFilter !== 'ALL') sp.set('country', countryFilter);
 
-    fetch(`/api/products?${sp.toString()}`)
-      .then((r) => r.json())
-      .then((d) => {
+    fetch(apiUrl(`/api/products?${sp.toString()}`))
+      .then((r) => safeParseJson<{ items?: ProductItem[] }>(r))
+      .then(({ isJson, data }) => {
         if (!active) return;
-        setProducts(Array.isArray(d.items) ? d.items : []);
+        setProducts(isJson && data && Array.isArray(data.items) ? data.items : []);
       })
       .catch(() => {
         if (active) setProducts([]);

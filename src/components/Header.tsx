@@ -13,6 +13,7 @@ import {
   Store,
   User,
 } from 'lucide-react';
+import { apiUrl, isStaticWithoutApi } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { LOCALE_OPTIONS, t } from '../lib/i18n';
 import type { CountryCode, Locale } from '../lib/types';
@@ -36,8 +37,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
 
   const handleLogout = async () => {
     try {
-      if (token) {
-        await fetch('/api/auth/logout', {
+      if (token && !isStaticWithoutApi()) {
+        await fetch(apiUrl('/api/auth/logout'), {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         });

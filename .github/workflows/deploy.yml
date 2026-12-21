@@ -45,6 +45,7 @@ jobs:
         env:
           GITHUB_PAGES: "true"
           VITE_BASE_PATH: "/bazarx/"
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: bun run build
 
       - name: Add SPA 404 fallback

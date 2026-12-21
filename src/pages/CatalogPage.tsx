@@ -3,6 +3,7 @@ import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import type { ProductItem } from '../lib/types';
@@ -67,11 +68,18 @@ export function CatalogPage() {
     if (maxPrice) sp.set('maxPrice', maxPrice);
     if (sort) sp.set('sort', sort);
 
+    if (isStaticWithoutApi()) {
+      setItems([]);
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch(`/api/products?${sp.toString()}`);
-      const data = await res.json();
-      setItems(Array.isArray(data.items) ? data.items : []);
-      setTotal(typeof data.total === 'number' ? data.total : 0);
+      const res = await fetch(apiUrl(`/api/products?${sp.toString()}`));
+      const { isJson, data } = await safeParseJson<{ items?: ProductItem[]; total?: number }>(res);
+      setItems(isJson && data && Array.isArray(data.items) ? data.items : []);
+      setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
     } catch {
       setItems([]);
       setTotal(0);
@@ -95,13 +103,29 @@ export function CatalogPage() {
     setAiBusy(true);
     setLoading(true);
     setAiError(null);
+    if (isStaticWithoutApi()) {
+      setAiError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
+      setAiBusy(false);
+      setLoading(false);
+      return;
+    }
     try {
-      const res = await fetch('/api/ai/search', {
+      const res = await fetch(apiUrl('/api/ai/search'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: query.trim(), locale }),
       });
-      const data = await res.json();
+      const { isJson, data } = await safeParseJson<{
+        error?: string;
+        explanation?: string;
+        items?: ProductItem[];
+      }>(res);
+      if (!isJson || !data) {
+        setAiError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
+        setItems([]);
+        setTotal(0);
+        return;
+      }
       if (!res.ok) {
         setAiError(data.error || t(locale, 'noResultsTitle'));
         await loadStandard();

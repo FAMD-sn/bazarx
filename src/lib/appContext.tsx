@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import type { AppMeta, CountryCode, CurrencyCode, Locale, PublicUser } from './types';
 
@@ -122,7 +123,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
       }
-      const res = await fetch(path, { ...init, headers });
+      const res = await fetch(apiUrl(path), { ...init, headers });
       const contentType = res.headers.get('content-type') || '';
       const payload = contentType.includes('application/json') ? await res.json() : await res.text();
       if (!res.ok) {
@@ -138,16 +139,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshMeta = useCallback(async () => {
+    if (isStaticWithoutApi()) return;
     try {
-      const res = await fetch('/api/meta');
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) return;
-      const data = await res.json();
-      if (data && Array.isArray(data.categories)) {
-        setMeta(data as AppMeta);
+      const res = await fetch(apiUrl('/api/meta'));
+      const { isJson, data } = await safeParseJson<AppMeta>(res);
+      if (!res.ok || !isJson || !data) return;
+      if (Array.isArray(data.categories)) {
+        setMeta(data);
       }
     } catch {
-      // Static hosting mode (e.g. GitHub Pages) keeps STATIC_META_FALLBACK
+      // Static hosting mode keeps STATIC_META_FALLBACK
     }
   }, []);
 
