@@ -16,6 +16,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import {
   formatApproxConversion,
@@ -143,7 +144,7 @@ export function ProductPage() {
       return;
     }
     try {
-      await fetch(`/api/products/${product.id}/contact-click`, { method: 'POST' });
+      await fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' });
       const res = await apiFetch<{ conversation: { id: string } }>('/api/conversations', {
         method: 'POST',
         body: JSON.stringify({ storeId: product.storeId, productId: product.id }),
@@ -434,7 +435,7 @@ export function ProductPage() {
                 {product.store.contacts.phone && (
                   <a
                     href={`tel:${product.store.contacts.phone.replace(/\s+/g, '')}`}
-                    onClick={() => fetch(`/api/products/${product.id}/contact-click`, { method: 'POST' })}
+                    onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' })}
                     className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F0F1F4] px-3 py-2 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
                   >
                     <Phone className="h-3.5 w-3.5" strokeWidth={1.75} />

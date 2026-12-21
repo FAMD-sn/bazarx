@@ -21,6 +21,15 @@ export function apiUrl(path: string): string {
   return API_BASE_URL ? `${API_BASE_URL}${normalized}` : normalized;
 }
 
+export function wsUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  if (API_BASE_URL) {
+    return `${API_BASE_URL.replace(/^http/i, 'ws')}${normalized}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${normalized}`;
+}
+
 export async function safeParseJson<T = Record<string, unknown>>(
   res: Response
 ): Promise<{ isJson: boolean; data: T | null }> {

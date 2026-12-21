@@ -15,7 +15,9 @@ import type {
   User,
 } from './types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'bazarx-db.json');
 
 export function createId(prefix: string): string {

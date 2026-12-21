@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { formatDate } from '../lib/i18n';
 import type {
@@ -349,7 +350,7 @@ export function AdminPortal() {
     const handleClaim = async (e: React.FormEvent) => {
       e.preventDefault();
       try {
-        const res = await fetch('/api/auth/admin-setup', {
+        const res = await fetch(apiUrl('/api/auth/admin-setup'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: setupName, email: setupEmail, password: setupPass }),
@@ -564,7 +565,7 @@ export function AdminPortal() {
     try {
       const headers = new Headers();
       if (token) headers.set('Authorization', `Bearer ${token}`);
-      const res = await fetch('/api/admin/ledger/export', { headers });
+      const res = await fetch(apiUrl('/api/admin/ledger/export'), { headers });
       if (!res.ok) throw new Error('CSV export denied or failed');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

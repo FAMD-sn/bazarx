@@ -73,11 +73,49 @@ const paymentAdapter = new ModularPaymentAdapter();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
 
+// CORS for split hosting (e.g. GitHub Pages frontend -> Render/Railway/VPS API)
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const allowedOrigins = new Set<string>([
+  'https://famd-sn.github.io',
+  'http://localhost:3000',
+  'http://localhost:5173',
+  ...configuredOrigins,
+]);
+if (process.env.APP_URL) {
+  allowedOrigins.add(process.env.APP_URL.trim().replace(/\/+$/, ''));
+}
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token'
+    );
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 // Security headers (do not set X-Frame-Options so AI Studio preview iframe renders properly)
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
+});
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'bazarx-api', timestamp: new Date().toISOString() });
 });
 
 const authRequired = requireAuth(db.getUserByToken);

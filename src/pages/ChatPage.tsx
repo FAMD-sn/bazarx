@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ImagePlus, Send } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
+import { wsUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
@@ -74,8 +75,7 @@ export function ChatPage() {
 
   useEffect(() => {
     if (!user || !token) return;
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws/chat`);
+    const ws = new WebSocket(wsUrl('/ws/chat'));
     wsRef.current = ws;
 
     ws.onopen = () => {

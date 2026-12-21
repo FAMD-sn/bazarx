@@ -1,0 +1,38 @@
+# Render Blueprint — 1-click deploy for BAZARX API + WebSocket + Telegram Bot
+# All secrets are intentionally marked sync: false / generateValue: true so ZERO secrets are stored in Git.
+services:
+  - type: web
+    name: bazarx-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://famd-sn.github.io
+      - key: APP_URL
+        sync: false
+      - key: DATA_DIR
+        value: /tmp/bazarx-data
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: TELEGRAM_MODERATOR_CHAT_IDS
+        sync: false
+      - key: ALIF_CARD_NUMBER
+        sync: false
+      - key: ALIF_CARD_HOLDER
+        sync: false
