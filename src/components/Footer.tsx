@@ -98,7 +98,14 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-t border-black/[0.06] pt-5 text-[12px] text-[#8C919B]">
+        <p className="mt-8 border-t border-black/[0.06] pt-4 text-[11px] text-[#8C919B] leading-relaxed">
+          BAZARX — информационный каталог. Площадка не несёт ответственности за товары, цены и сделки, размещаемые продавцами, но старается поддерживать качество, модерацию и удобство сервиса.{' '}
+          <Link to="/legal" className="underline hover:text-[#111111]">
+            {t(locale, 'footerLegal')}
+          </Link>
+        </p>
+
+        <div className="mt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[12px] text-[#8C919B]">
           <span>© {new Date().getFullYear()} BAZARX · UZ / TJ · {t(locale, 'footerRights')}</span>
           <span>{t(locale, 'heroStatCommission')}</span>
         </div>

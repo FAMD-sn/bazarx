@@ -594,16 +594,24 @@ export async function notifyModeratorsOfBusiness(
   city: string,
   regNum: string,
   telegramPhone?: string,
-  telegramVerified?: boolean
+  telegramVerified?: boolean,
+  accountType?: 'COMPANY' | 'INDIVIDUAL',
+  companyForm?: string
 ) {
   const mods = getModeratorChatIds();
   if (mods.length === 0 || !getBotToken()) return;
 
+  const typeLabel =
+    accountType === 'INDIVIDUAL'
+      ? 'Физлицо (ПИНФЛ / паспорт)'
+      : `Компания${companyForm ? ` (${companyForm})` : ' (ИП / ООО)'}`;
+
   const text = [
     `🏪 BAZARX BUSINESS REGISTRATION`,
-    `Legal: ${legalName}`,
+    `Тип: ${typeLabel}`,
+    `Legal / ФИО: ${legalName}`,
     `Store: ${storeName}`,
-    `Reg #: ${regNum}`,
+    `${accountType === 'INDIVIDUAL' ? 'ПИНФЛ/Паспорт' : 'ИНН/Рег №'}: ${regNum}`,
     `Location: ${country} / ${city}`,
     `Telegram: ${telegramVerified ? `VERIFIED (${telegramPhone})` : 'UNVERIFIED'}`,
   ].join('\n');

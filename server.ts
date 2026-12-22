@@ -181,25 +181,34 @@ const adminSetupSchema = z.object({
 });
 
 const businessOnboardingSchema = z.object({
-  legalName: z.string().min(2).max(160),
-  registrationNumber: z.string().min(3).max(60),
+  accountType: z.enum(['COMPANY', 'INDIVIDUAL']).default('COMPANY'),
+  companyForm: z.string().trim().max(30).optional(),
+  legalName: z.string().trim().min(2, 'Укажите название компании или ФИО (минимум 2 символа)').max(160),
+  registrationNumber: z
+    .string()
+    .trim()
+    .min(3, 'Укажите ИНН / рег. номер или ПИНФЛ / паспорт (минимум 3 символа)')
+    .max(60),
   country: countrySchema,
-  city: z.string().min(2).max(60),
-  contactPhone: z.string().min(5).max(32),
-  storeName: z.string().min(2).max(80),
-  storeDescription: z.string().min(10).max(800),
-  address: z.string().min(3).max(160),
-  workingHours: z.string().max(60).default('09:00 – 20:00'),
-  whatsapp: z.string().max(160).optional(),
-  telegram: z.string().max(160).optional(),
-  instagram: z.string().max(160).optional(),
-  tiktok: z.string().max(160).optional(),
-  website: z.string().max(200).optional(),
-  deliveryCities: z.array(z.string().min(1).max(60)).max(120).optional(),
-  deliveryNote: z.string().max(200).optional(),
-  documentName: z.string().max(120).optional(),
-  documentMimeType: z.string().max(60).optional(),
+  city: z.string().trim().min(2, 'Выберите город').max(60),
+  contactPhone: z.string().trim().min(5, 'Укажите корректный номер телефона').max(32),
+  storeName: z.string().trim().min(2, 'Укажите название магазина (минимум 2 символа)').max(80),
+  storeDescription: z.string().trim().max(800).optional().default(''),
+  address: z.string().trim().max(160).optional().default(''),
+  workingHours: z.string().trim().max(60).optional().default('09:00 – 20:00'),
+  whatsapp: z.string().trim().max(160).optional(),
+  telegram: z.string().trim().max(160).optional(),
+  instagram: z.string().trim().max(160).optional(),
+  tiktok: z.string().trim().max(160).optional(),
+  website: z.string().trim().max(200).optional(),
+  deliveryCities: z.array(z.string().trim().min(1).max(60)).max(120).optional(),
+  deliveryNote: z.string().trim().max(200).optional(),
+  documentName: z.string().trim().max(120).optional(),
+  documentMimeType: z.string().trim().max(60).optional(),
   documentSizeBytes: z.number().int().min(0).max(5_000_000).optional(),
+  acceptedTerms: z.literal(true, {
+    message: 'Необходимо принять условия использования площадки',
+  }),
 });
 
 const productSpecSchema = z.object({
@@ -1425,13 +1434,17 @@ app.patch('/api/seller/store/contacts', authRequired, (req: AuthedRequest, res) 
 app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
   const parsed = businessOnboardingSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid onboarding data', issues: parsed.error.issues });
+    const firstIssue = parsed.error.issues[0];
+    const readableMessage = firstIssue
+      ? `${firstIssue.message}${firstIssue.path.length ? ` (${firstIssue.path.join('.')})` : ''}`
+      : 'Проверьте обязательные поля формы';
+    res.status(400).json({ error: readableMessage, issues: parsed.error.issues });
     return;
   }
   const user = req.user!;
   const existingBiz = db.data.businesses.find((b) => b.ownerUserId === user.id);
   if (existingBiz) {
-    res.status(409).json({ error: 'Business onboarding already submitted' });
+    res.status(409).json({ error: 'Заявка на магазин уже отправлена' });
     return;
   }
   const now = new Date().toISOString();
@@ -1450,6 +1463,11 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
   const business = {
     id: createId('biz'),
     ownerUserId: user.id,
+    accountType: parsed.data.accountType,
+    companyForm:
+      parsed.data.accountType === 'COMPANY'
+        ? (parsed.data.companyForm || 'IP').trim()
+        : undefined,
     legalName: parsed.data.legalName.trim(),
     registrationNumber: parsed.data.registrationNumber.trim(),
     country: parsed.data.country,
@@ -1457,6 +1475,7 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
     contactPhone: parsed.data.contactPhone.trim(),
     verificationStatus: 'PENDING_VERIFICATION' as const,
     documents: docs,
+    acceptedTermsAt: now,
     trialUsed: false,
     createdAt: now,
     updatedAt: now,
@@ -1474,6 +1493,7 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
   const safeTikTok = normalizeTikTokUrl(parsed.data.tiktok);
   const safeWebsite = normalizeWebsiteUrl(parsed.data.website);
   const resolvedPhone = parsed.data.contactPhone.trim() || user.telegramPhone || '';
+  const safeDesc = parsed.data.storeDescription?.trim() || '';
 
   const storeSlug = `${slugify(parsed.data.storeName)}-${createId('').slice(1, 5)}`;
   const store: Store = {
@@ -1483,17 +1503,17 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
     slug: storeSlug,
     name: parsed.data.storeName.trim(),
     description: {
-      ru: parsed.data.storeDescription.trim(),
-      tg: parsed.data.storeDescription.trim(),
-      'uz-Latn': parsed.data.storeDescription.trim(),
-      'uz-Cyrl': parsed.data.storeDescription.trim(),
-      en: parsed.data.storeDescription.trim(),
+      ru: safeDesc,
+      tg: safeDesc,
+      'uz-Latn': safeDesc,
+      'uz-Cyrl': safeDesc,
+      en: safeDesc,
     },
     country: parsed.data.country,
     region: cityObj?.region || parsed.data.city,
     city: business.city,
-    address: parsed.data.address.trim(),
-    workingHours: parsed.data.workingHours.trim(),
+    address: parsed.data.address?.trim() || '',
+    workingHours: parsed.data.workingHours?.trim() || '09:00 – 20:00',
     contacts: {
       phone: resolvedPhone,
       whatsapp: safeWhatsapp,
@@ -1526,7 +1546,7 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
     'BUSINESS_ONBOARDING_SUBMITTED',
     'BUSINESS',
     business.id,
-    `Submitted verification for ${business.legalName} (${store.name})`
+    `Submitted verification (${business.accountType}) for ${business.legalName} (${store.name})`
   );
   notifyModeratorsOfBusiness(
     business.id,
@@ -1536,7 +1556,9 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
     business.city,
     business.registrationNumber,
     user.telegramPhone,
-    user.telegramVerified
+    user.telegramVerified,
+    business.accountType,
+    business.companyForm
   ).catch(() => {});
   res.status(201).json({ business, store });
 });

@@ -150,9 +150,13 @@ export interface VerificationDocument {
   dataPreview?: string;
 }
 
+export type BusinessAccountType = 'COMPANY' | 'INDIVIDUAL';
+
 export interface BusinessAccount {
   id: string;
   ownerUserId: string;
+  accountType?: BusinessAccountType;
+  companyForm?: string;
   legalName: string;
   registrationNumber: string;
   country: CountryCode;
@@ -161,6 +165,7 @@ export interface BusinessAccount {
   verificationStatus: VerificationStatus;
   verificationNote?: string;
   documents: VerificationDocument[];
+  acceptedTermsAt?: string;
   trialUsed: boolean;
   createdAt: string;
   updatedAt: string;

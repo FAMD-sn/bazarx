@@ -65,6 +65,8 @@ interface AdminOverview {
   businesses: Array<{
     id: string;
     ownerUserId: string;
+    accountType?: 'COMPANY' | 'INDIVIDUAL';
+    companyForm?: string;
     legalName: string;
     registrationNumber: string;
     country: string;
@@ -72,6 +74,7 @@ interface AdminOverview {
     verificationStatus: string;
     verificationNote?: string;
     contactPhone: string;
+    acceptedTermsAt?: string;
   }>;
   stores: Array<{
     id: string;
@@ -1396,7 +1399,14 @@ export function AdminPortal() {
                     return (
                       <tr key={b.id}>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-neutral-950">{b.legalName}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-neutral-950">{b.legalName}</span>
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-200">
+                              {b.accountType === 'INDIVIDUAL'
+                                ? 'Физлицо'
+                                : `Компания${b.companyForm ? ` · ${b.companyForm}` : ''}`}
+                            </span>
+                          </div>
                           <div className="font-mono text-[11px] text-neutral-500">
                             {b.contactPhone}
                           </div>

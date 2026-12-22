@@ -3,11 +3,16 @@ import { apiUrl, isStaticWithoutApi, safeParseJson } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import type { AppMeta, CountryCode, CurrencyCode, Locale, PublicUser } from './types';
 
+export type ThemeMode = 'light' | 'dark';
+
 interface AppStateContextValue {
   meta: AppMeta | null;
   user: PublicUser | null;
   token: string | null;
   locale: Locale;
+  theme: ThemeMode;
+  setTheme: (next: ThemeMode) => void;
+  toggleTheme: () => void;
   countryFilter: CountryCode | 'ALL';
   cityFilter: string;
   setLocale: (loc: Locale) => void;
@@ -30,6 +35,7 @@ interface AppStateContextValue {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 const CART_STORAGE_KEY = 'bazarx_cart_v1';
+const THEME_STORAGE_KEY = 'bazarx_theme_v1';
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [meta, setMeta] = useState<AppMeta | null>(STATIC_META_FALLBACK);
@@ -44,6 +50,41 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     return 'ru';
   });
+
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    if (typeof window === 'undefined') return 'light';
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+      root.setAttribute('data-theme', 'dark');
+    } else {
+      root.classList.remove('dark');
+      root.setAttribute('data-theme', 'light');
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    setThemeState(next);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   const [cart, setCart] = useState<Record<string, number>>(() => {
     if (typeof window === 'undefined') return {};
@@ -127,10 +168,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const contentType = res.headers.get('content-type') || '';
       const payload = contentType.includes('application/json') ? await res.json() : await res.text();
       if (!res.ok) {
-        const message =
-          typeof payload === 'object' && payload && 'error' in payload
-            ? String((payload as { error: unknown }).error)
-            : `Request failed (${res.status})`;
+        let message = `Request failed (${res.status})`;
+        if (typeof payload === 'object' && payload) {
+          const rec = payload as {
+            error?: unknown;
+            issues?: Array<{ path?: Array<string | number>; message?: string }>;
+          };
+          if (rec.error) {
+            message = String(rec.error);
+          }
+          if (Array.isArray(rec.issues) && rec.issues.length > 0 && message === 'Invalid onboarding data') {
+            const first = rec.issues[0];
+            if (first?.message) {
+              message = `${first.message}${first.path?.length ? ` (${first.path.join('.')})` : ''}`;
+            }
+          }
+        }
         throw new Error(message);
       }
       return payload as T;
@@ -205,6 +258,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         locale,
+        theme,
+        setTheme,
+        toggleTheme,
         countryFilter,
         cityFilter,
         setLocale,

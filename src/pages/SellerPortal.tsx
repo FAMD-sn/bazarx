@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   CreditCard,
   Download,
@@ -16,6 +19,7 @@ import {
   Store,
   Trash2,
   Upload,
+  UserCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
@@ -67,6 +71,8 @@ interface TelegramVerifyStatus {
 interface SellerOverview {
   business: {
     id: string;
+    accountType?: 'COMPANY' | 'INDIVIDUAL';
+    companyForm?: string;
     legalName: string;
     registrationNumber: string;
     verificationStatus: string;
@@ -130,11 +136,13 @@ export function SellerPortal() {
   const [orderStatusBusyId, setOrderStatusBusyId] = useState<string | null>(null);
 
   // Onboarding form
+  const [obAccountType, setObAccountType] = useState<'COMPANY' | 'INDIVIDUAL'>('COMPANY');
+  const [obCompanyForm, setObCompanyForm] = useState('IP');
   const [obLegalName, setObLegalName] = useState('');
   const [obRegNum, setObRegNum] = useState('');
-  const [obCountry, setObCountry] = useState<CountryCode>('UZ');
-  const [obCity, setObCity] = useState('tashkent');
-  const [obDeliveryCities, setObDeliveryCities] = useState<string[]>(['tashkent']);
+  const [obCountry, setObCountry] = useState<CountryCode>('TJ');
+  const [obCity, setObCity] = useState('dushanbe');
+  const [obDeliveryCities, setObDeliveryCities] = useState<string[]>(['dushanbe']);
   const [obDeliveryNote, setObDeliveryNote] = useState('');
   const [obPhone, setObPhone] = useState('');
   const [obStoreName, setObStoreName] = useState('');
@@ -146,6 +154,10 @@ export function SellerPortal() {
   const [obInstagram, setObInstagram] = useState('');
   const [obTiktok, setObTiktok] = useState('');
   const [obWebsite, setObWebsite] = useState('');
+  const [obAcceptedTerms, setObAcceptedTerms] = useState(false);
+  const [obShowOptional, setObShowOptional] = useState(false);
+  const [obError, setObError] = useState<string | null>(null);
+  const [obSubmitting, setObSubmitting] = useState(false);
 
   // Store contact channels & delivery editor
   const [cCountry, setCCountry] = useState<CountryCode>('TJ');
@@ -404,32 +416,80 @@ export function SellerPortal() {
 
   const handleOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
+    setObError(null);
+
+    const storeNameTrim = obStoreName.trim();
+    const legalTrim = obLegalName.trim();
+    const regTrim = obRegNum.trim();
+    const phoneTrim = obPhone.trim();
+
+    if (storeNameTrim.length < 2) {
+      setObError('Укажите название магазина (минимум 2 символа).');
+      return;
+    }
+    if (legalTrim.length < 2) {
+      setObError(
+        obAccountType === 'INDIVIDUAL'
+          ? 'Укажите ваше ФИО (минимум 2 символа).'
+          : 'Укажите название компании (ИП / ООО / МЧЖ / ҶДММ).'
+      );
+      return;
+    }
+    if (regTrim.length < 3) {
+      setObError(
+        obAccountType === 'INDIVIDUAL'
+          ? 'Укажите ПИНФЛ или серию и номер паспорта.'
+          : 'Укажите ИНН или регистрационный номер компании.'
+      );
+      return;
+    }
+    if (phoneTrim.length < 5) {
+      setObError('Укажите корректный номер телефона для связи.');
+      return;
+    }
+    if (!obCity.trim()) {
+      setObError('Выберите город.');
+      return;
+    }
+    if (!obAcceptedTerms) {
+      setObError('Подтвердите согласие с условиями использования площадки.');
+      return;
+    }
+
+    setObSubmitting(true);
     try {
       await apiFetch('/api/seller/onboarding', {
         method: 'POST',
         body: JSON.stringify({
-          legalName: obLegalName,
-          registrationNumber: obRegNum,
+          accountType: obAccountType,
+          companyForm: obAccountType === 'COMPANY' ? obCompanyForm : undefined,
+          legalName: legalTrim,
+          registrationNumber: regTrim,
           country: obCountry,
-          city: obCity,
-          deliveryCities: obDeliveryCities.length > 0 ? obDeliveryCities : [obCity],
+          city: obCity.trim(),
+          deliveryCities: obDeliveryCities.length > 0 ? obDeliveryCities : [obCity.trim()],
           deliveryNote: obDeliveryNote.trim() || undefined,
-          contactPhone: obPhone,
-          storeName: obStoreName,
-          storeDescription: obDesc,
-          address: obAddress,
+          contactPhone: phoneTrim,
+          storeName: storeNameTrim,
+          storeDescription: obDesc.trim(),
+          address: obAddress.trim(),
           telegram: obTelegram.trim() || undefined,
           whatsapp: obWhatsapp.trim() || undefined,
           instagram: obInstagram.trim() || undefined,
           tiktok: obTiktok.trim() || undefined,
           website: obWebsite.trim() || undefined,
-          documentName: obDocName || undefined,
+          documentName: obDocName.trim() || undefined,
+          acceptedTerms: true,
         }),
       });
       toast(t(locale, 'saved'), 'success');
       await loadOverview();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Onboarding failed', 'error');
+      const msg = err instanceof Error ? err.message : 'Не удалось отправить заявку';
+      setObError(msg);
+      toast(msg, 'error');
+    } finally {
+      setObSubmitting(false);
     }
   };
 
@@ -690,41 +750,280 @@ export function SellerPortal() {
 
   // Onboarding View if no business submitted yet
   if (!loading && !overview?.business) {
+    const isIndividual = obAccountType === 'INDIVIDUAL';
+    const obCopy = {
+      ru: {
+        step1: '1. Кто продаёт?',
+        companyTitle: 'Компания',
+        companyDesc: 'ИП, ООО, МЧЖ, ҶДММ и др.',
+        personTitle: 'Физлицо',
+        personDesc: 'По ПИНФЛ или паспорту',
+        formLabel: 'Форма собственности',
+        storeLabel: 'Название магазина',
+        storePlaceholder: 'Например: TechStore Dushanbe',
+        legalCompanyLabel: 'Юридическое название',
+        legalCompanyPlaceholder: 'Например: ООО «TechStore» или ИП Иванов',
+        legalPersonLabel: 'ФИО полностью',
+        legalPersonPlaceholder: 'Например: Иванов Иван Иванович',
+        regCompanyLabel: 'ИНН / рег. номер',
+        regCompanyPlaceholder: 'Например: 123456789',
+        regPersonLabel: 'ПИНФЛ / серия и номер паспорта',
+        regPersonPlaceholder: 'Например: AA1234567 или 14 цифр ПИНФЛ',
+        optionalToggle: 'Дополнительно (необязательно): доставка, описание, адрес, соцсети',
+        termsText: 'Я принимаю',
+        termsLink: 'условия использования',
+        termsTail:
+          '. Понимаю, что BAZARX — это площадка-каталог и не несёт ответственности за товары, цены и сделки, но следит за качеством и удобством.',
+        submit: 'Отправить магазин на проверку',
+        submitting: 'Отправка…',
+        fastHint: 'Заполните 5 обязательных полей — остальное можно добавить позже.',
+      },
+      en: {
+        step1: '1. Seller type',
+        companyTitle: 'Company',
+        companyDesc: 'IE, LLC, MCHJ, JDMM, etc.',
+        personTitle: 'Individual',
+        personDesc: 'PINFL or passport ID',
+        formLabel: 'Legal form',
+        storeLabel: 'Store name',
+        storePlaceholder: 'e.g. TechStore Dushanbe',
+        legalCompanyLabel: 'Legal company name',
+        legalCompanyPlaceholder: 'e.g. LLC TechStore',
+        legalPersonLabel: 'Full name',
+        legalPersonPlaceholder: 'e.g. John Doe',
+        regCompanyLabel: 'Tax ID / Reg #',
+        regCompanyPlaceholder: 'e.g. 123456789',
+        regPersonLabel: 'PINFL / Passport number',
+        regPersonPlaceholder: 'e.g. AA1234567',
+        optionalToggle: 'Optional: delivery, description, address, social links',
+        termsText: 'I agree to the',
+        termsLink: 'Terms of Use',
+        termsTail:
+          '. I understand BAZARX is a catalog platform and is not responsible for listings or deals, while striving to maintain quality and convenience.',
+        submit: 'Submit store for review',
+        submitting: 'Submitting…',
+        fastHint: 'Fill 5 required fields — everything else can be added later.',
+      },
+      tg: {
+        step1: '1. Кӣ мефурӯшад?',
+        companyTitle: 'Ширкат',
+        companyDesc: 'СИ, ҶДММ ва дигарон',
+        personTitle: 'Шахси воқеӣ',
+        personDesc: 'Бо ПИНФЛ ё шиноснома',
+        formLabel: 'Шакли ҳуқуқӣ',
+        storeLabel: 'Номи мағоза',
+        storePlaceholder: 'Масалан: TechStore Dushanbe',
+        legalCompanyLabel: 'Номи ҳуқуқии ширкат',
+        legalCompanyPlaceholder: 'Масалан: ҶДММ «TechStore»',
+        legalPersonLabel: 'Ному насаби пурра',
+        legalPersonPlaceholder: 'Масалан: Аҳмадов Али',
+        regCompanyLabel: 'РМА / рақами бақайдгирӣ',
+        regCompanyPlaceholder: 'Масалан: 123456789',
+        regPersonLabel: 'ПИНФЛ / рақами шиноснома',
+        regPersonPlaceholder: 'Масалан: A1234567',
+        optionalToggle: 'Иловагӣ (ихтиёрӣ): расонидан, тавсиф, суроға, шабакаҳо',
+        termsText: 'Ман',
+        termsLink: 'шартҳои истифодаро',
+        termsTail:
+          ' қабул мекунам. Мефаҳмам, ки BAZARX барои мол ва муомилаҳо ҷавобгар нест, аммо барои сифат ва қулайӣ мекӯшад.',
+        submit: 'Фиристодани мағоза ба санҷиш',
+        submitting: 'Фиристода истодааст…',
+        fastHint: '5 майдони асосиро пур кунед — боқиро баъдтар илова кардан мумкин аст.',
+      },
+      'uz-Latn': {
+        step1: '1. Kim sotadi?',
+        companyTitle: 'Kompaniya',
+        companyDesc: 'YaTT, MChJ, OOO va boshqalar',
+        personTitle: 'Jismoniy shaxs',
+        personDesc: 'PINFL yoki pasport bo‘yicha',
+        formLabel: 'Huquqiy shakl',
+        storeLabel: 'Do‘kon nomi',
+        storePlaceholder: 'Masalan: TechStore Tashkent',
+        legalCompanyLabel: 'Kompaniyaning yuridik nomi',
+        legalCompanyPlaceholder: 'Masalan: MChJ TechStore',
+        legalPersonLabel: 'To‘liq ism-sharif (F.I.Sh.)',
+        legalPersonPlaceholder: 'Masalan: Karimov Ali',
+        regCompanyLabel: 'STIR / ro‘yxatga olish raqami',
+        regCompanyPlaceholder: 'Masalan: 123456789',
+        regPersonLabel: 'JShShIR (PINFL) / pasport raqami',
+        regPersonPlaceholder: 'Masalan: AB1234567',
+        optionalToggle: 'Qo‘shimcha (ixtiyoriy): yetkazib berish, tavsif, manzil, tarmoqlar',
+        termsText: 'Men',
+        termsLink: 'foydalanish shartlariga',
+        termsTail:
+          ' roziman. BAZARX tovarlar va kelishuvlar uchun javobgar emasligini, ammo sifat va qulaylikni saqlashga harakat qilishini tushunaman.',
+        submit: 'Do‘konni tekshiruvga yuborish',
+        submitting: 'Yuborilmoqda…',
+        fastHint: '5 ta asosiy maydonni to‘ldiring — qolganini keyin qo‘shishingiz mumkin.',
+      },
+      'uz-Cyrl': {
+        step1: '1. Ким сотади?',
+        companyTitle: 'Компания',
+        companyDesc: 'ЯТТ, МЧЖ, ООО ва бошқалар',
+        personTitle: 'Жисмоний шахс',
+        personDesc: 'ПИНФЛ ёки паспорт бўйича',
+        formLabel: 'Ҳуқуқий шакл',
+        storeLabel: 'Дўкон номи',
+        storePlaceholder: 'Масалан: TechStore Tashkent',
+        legalCompanyLabel: 'Компаниянинг юридик номи',
+        legalCompanyPlaceholder: 'Масалан: МЧЖ TechStore',
+        legalPersonLabel: 'Тўлиқ исм-шариф (Ф.И.Ш.)',
+        legalPersonPlaceholder: 'Масалан: Каримов Али',
+        regCompanyLabel: 'СТИР / рўйхатга олиш рақами',
+        regCompanyPlaceholder: 'Масалан: 123456789',
+        regPersonLabel: 'ЖШШИР (ПИНФЛ) / паспорт рақами',
+        regPersonPlaceholder: 'Масалан: AB1234567',
+        optionalToggle: 'Қўшимча (ихтиёрий): етказиб бериш, тавсиф, манзил, тармоқлар',
+        termsText: 'Мен',
+        termsLink: 'фойдаланиш шартларига',
+        termsTail:
+          ' розиман. BAZARX товарлар ва келишувлар учун жавобгар эмаслигини, аммо сифат ва қулайликни сақлашга ҳаракат қилишини тушунаман.',
+        submit: 'Дўконни текширувга юбориш',
+        submitting: 'Юборилмоқда…',
+        fastHint: '5 та асосий майдонни тўлдиринг — қолганини кейин қўшишингиз мумкин.',
+      },
+    }[locale];
+
     return (
-      <main className="mx-auto max-w-2xl px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-        <div className="rounded-[16px] bg-[#111111] p-6 sm:p-8 text-white space-y-2">
-          <div className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-sm">
+      <main className="mx-auto max-w-2xl px-4 sm:px-6 py-6 sm:py-10 space-y-5">
+        <div className="rounded-[16px] bg-[#111111] dark:bg-[#19191D] dark:border dark:border-white/10 p-5 sm:p-7 text-white space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-1 text-xs font-bold">
             <Store className="h-3.5 w-3.5" />
             {t(locale, 'heroStatCommission')}
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
             {t(locale, 'sellerOnboardTitle')}
           </h1>
-          <p className="text-sm text-white/85">{t(locale, 'sellerOnboardDesc')}</p>
+          <p className="text-sm text-white/80">{obCopy.fastHint}</p>
         </div>
 
-        <form onSubmit={handleOnboarding} className="mk-card p-5 sm:p-7 space-y-4">
+        <form onSubmit={handleOnboarding} noValidate className="mk-card border border-black/[0.06] dark:border-white/10 p-5 sm:p-7 space-y-5">
+          {/* 1. Account type selector: Company vs Individual */}
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              {obCopy.step1}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setObAccountType('COMPANY');
+                  setObError(null);
+                }}
+                className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition cursor-pointer ${
+                  !isIndividual
+                    ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                    : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-white'
+                }`}
+              >
+                <Building2 className="h-5 w-5 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-bold">{obCopy.companyTitle}</div>
+                  <div className={`text-xs mt-0.5 ${!isIndividual ? 'opacity-80' : 'text-slate-500 dark:text-zinc-400'}`}>
+                    {obCopy.companyDesc}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setObAccountType('INDIVIDUAL');
+                  if (!obLegalName.trim() && user.name) setObLegalName(user.name);
+                  if (!obPhone.trim() && (user.phone || user.telegramPhone)) {
+                    setObPhone(user.phone || user.telegramPhone || '');
+                  }
+                  setObError(null);
+                }}
+                className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition cursor-pointer ${
+                  isIndividual
+                    ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                    : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-white'
+                }`}
+              >
+                <UserCheck className="h-5 w-5 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-bold">{obCopy.personTitle}</div>
+                  <div className={`text-xs mt-0.5 ${isIndividual ? 'opacity-80' : 'text-slate-500 dark:text-zinc-400'}`}>
+                    {obCopy.personDesc}
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Essential fields only */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerLegalName')}
+                {obCopy.storeLabel} <span className="text-rose-500">*</span>
+              </label>
+              <input
+                required
+                value={obStoreName}
+                onChange={(e) => {
+                  setObStoreName(e.target.value);
+                  if (obError) setObError(null);
+                }}
+                placeholder={obCopy.storePlaceholder}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm outline-none focus:border-[#111111] focus:bg-white transition"
+              />
+            </div>
+
+            {!isIndividual && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {obCopy.formLabel}
+                </label>
+                <select
+                  value={obCompanyForm}
+                  onChange={(e) => setObCompanyForm(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm outline-none focus:border-[#111111] focus:bg-white"
+                >
+                  <option value="IP">ИП / ЯТТ / СИ</option>
+                  <option value="OOO">ООО</option>
+                  <option value="MCHJ">МЧЖ</option>
+                  <option value="JDMM">ҶДММ</option>
+                  <option value="OTHER">Другое</option>
+                </select>
+              </div>
+            )}
+
+            <div className={isIndividual ? 'sm:col-span-2' : ''}>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                {isIndividual ? obCopy.legalPersonLabel : obCopy.legalCompanyLabel}{' '}
+                <span className="text-rose-500">*</span>
               </label>
               <input
                 required
                 value={obLegalName}
-                onChange={(e) => setObLegalName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white transition"
+                onChange={(e) => {
+                  setObLegalName(e.target.value);
+                  if (obError) setObError(null);
+                }}
+                placeholder={
+                  isIndividual ? obCopy.legalPersonPlaceholder : obCopy.legalCompanyPlaceholder
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm outline-none focus:border-[#111111] focus:bg-white transition"
               />
             </div>
-            <div>
+
+            <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerRegNumber')}
+                {isIndividual ? obCopy.regPersonLabel : obCopy.regCompanyLabel}{' '}
+                <span className="text-rose-500">*</span>
               </label>
               <input
                 required
                 value={obRegNum}
-                onChange={(e) => setObRegNum(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white transition"
+                onChange={(e) => {
+                  setObRegNum(e.target.value);
+                  if (obError) setObError(null);
+                }}
+                placeholder={
+                  isIndividual ? obCopy.regPersonPlaceholder : obCopy.regCompanyPlaceholder
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm font-mono outline-none focus:border-[#111111] focus:bg-white transition"
               />
             </div>
           </div>
@@ -741,16 +1040,17 @@ export function SellerPortal() {
                   setObCountry(c);
                   const nextCity = c === 'TJ' ? 'dushanbe' : 'tashkent';
                   setObCity(nextCity);
+                  setObDeliveryCities([nextCity]);
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[42px] text-sm outline-none focus:border-[#111111] focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm outline-none focus:border-[#111111] focus:bg-white"
               >
-                <option value="UZ">UZ (UZS)</option>
                 <option value="TJ">TJ (TJS)</option>
+                <option value="UZ">UZ (UZS)</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'cityLabel')}
+                {t(locale, 'cityLabel')} <span className="text-rose-500">*</span>
               </label>
               <SearchableCitySelect
                 country={obCountry}
@@ -758,166 +1058,163 @@ export function SellerPortal() {
                 onChange={(slug, c) => {
                   setObCity(slug);
                   if (c) setObCountry(c);
+                  setObDeliveryCities((prev) => (prev.length <= 1 ? [slug] : prev));
                 }}
               />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerPhone')}
+                {t(locale, 'sellerPhone')} <span className="text-rose-500">*</span>
               </label>
               <input
                 required
                 value={obPhone}
-                onChange={(e) => setObPhone(e.target.value)}
+                onChange={(e) => {
+                  setObPhone(e.target.value);
+                  if (obError) setObError(null);
+                }}
                 placeholder="+992 / +998"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[42px] text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[44px] text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
               />
             </div>
           </div>
 
-          <div className="rounded-xl border border-black/[0.06] bg-[#F5F5F7]/70 p-3.5 space-y-3">
-            <div>
-              <p className="text-xs font-bold text-[#111111]">{ordT(locale, 'deliveryTitle')}</p>
-              <p className="text-[11px] text-[#6E737D] mt-0.5">{ordT(locale, 'deliveryDesc')}</p>
-            </div>
-            <DeliveryCitiesPicker
-              value={obDeliveryCities}
-              onChange={setObDeliveryCities}
-              defaultCountry={obCountry}
-            />
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                {ordT(locale, 'deliveryNoteLabel')}
-              </label>
-              <input
-                value={obDeliveryNote}
-                onChange={(e) => setObDeliveryNote(e.target.value)}
-                placeholder={ordT(locale, 'deliveryNotePlaceholder')}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#111111]"
-              />
-            </div>
-          </div>
+          {/* 3. Collapsible optional fields */}
+          <div className="border-t border-black/[0.06] dark:border-white/10 pt-3">
+            <button
+              type="button"
+              onClick={() => setObShowOptional((v) => !v)}
+              className="flex w-full items-center justify-between rounded-xl bg-slate-50 dark:bg-white/5 px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer"
+            >
+              <span>{obCopy.optionalToggle}</span>
+              {obShowOptional ? (
+                <ChevronUp className="h-4 w-4 shrink-0" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              )}
+            </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerStoreName')}
-              </label>
-              <input
-                required
-                value={obStoreName}
-                onChange={(e) => setObStoreName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerAddress')}
-              </label>
-              <input
-                required
-                value={obAddress}
-                onChange={(e) => setObAddress(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
-              />
-            </div>
-          </div>
+            {obShowOptional && (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-xl border border-black/[0.06] bg-[#F5F5F7]/70 p-3.5 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#111111]">{ordT(locale, 'deliveryTitle')}</p>
+                    <p className="text-[11px] text-[#6E737D] mt-0.5">{ordT(locale, 'deliveryDesc')}</p>
+                  </div>
+                  <DeliveryCitiesPicker
+                    value={obDeliveryCities}
+                    onChange={setObDeliveryCities}
+                    defaultCountry={obCountry}
+                  />
+                  <input
+                    value={obDeliveryNote}
+                    onChange={(e) => setObDeliveryNote(e.target.value)}
+                    placeholder={ordT(locale, 'deliveryNotePlaceholder')}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#111111]"
+                  />
+                </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              {t(locale, 'sellerStoreDesc')}
-            </label>
-            <textarea
-              required
-              minLength={10}
-              rows={3}
-              value={obDesc}
-              onChange={(e) => setObDesc(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
-            />
-          </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {t(locale, 'sellerAddress')}
+                  </label>
+                  <input
+                    value={obAddress}
+                    onChange={(e) => setObAddress(e.target.value)}
+                    placeholder="Улица, дом, рынок (или «онлайн»)"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                </div>
 
-          <div className="border-t border-black/[0.06] pt-4 space-y-3">
-            <div>
-              <p className="text-xs font-bold text-[#111111]">{uxT(locale, 'sellerContactsTitle')}</p>
-              <p className="text-[11px] text-[#6E737D] mt-0.5">{uxT(locale, 'sellerAutoFillHint')}</p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {uxT(locale, 'sellerTelegramLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerAutoTag')})</span>
-                </label>
-                <input
-                  value={obTelegram}
-                  onChange={(e) => setObTelegram(e.target.value)}
-                  placeholder="@shop_name"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
-                />
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {t(locale, 'sellerStoreDesc')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={obDesc}
+                    onChange={(e) => setObDesc(e.target.value)}
+                    placeholder="Коротко о ваших товарах"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={obTelegram}
+                    onChange={(e) => setObTelegram(e.target.value)}
+                    placeholder="Telegram @shop"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                  <input
+                    value={obWhatsapp}
+                    onChange={(e) => setObWhatsapp(e.target.value)}
+                    placeholder="WhatsApp +992..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                  <input
+                    value={obInstagram}
+                    onChange={(e) => setObInstagram(e.target.value)}
+                    placeholder="Instagram @shop"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                  <input
+                    value={obTiktok}
+                    onChange={(e) => setObTiktok(e.target.value)}
+                    placeholder="TikTok @shop"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                  <input
+                    value={obWebsite}
+                    onChange={(e) => setObWebsite(e.target.value)}
+                    placeholder="Сайт https://example.com"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                  <input
+                    value={obDocName}
+                    onChange={(e) => setObDocName(e.target.value)}
+                    placeholder="Свидетельство / PDF (если есть)"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {uxT(locale, 'sellerWhatsappLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
-                </label>
-                <input
-                  value={obWhatsapp}
-                  onChange={(e) => setObWhatsapp(e.target.value)}
-                  placeholder="+992900112233"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {uxT(locale, 'sellerInstagramLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
-                </label>
-                <input
-                  value={obInstagram}
-                  onChange={(e) => setObInstagram(e.target.value)}
-                  placeholder="@shop_name"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  {uxT(locale, 'sellerTiktokLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
-                </label>
-                <input
-                  value={obTiktok}
-                  onChange={(e) => setObTiktok(e.target.value)}
-                  placeholder="@shop_name"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                {uxT(locale, 'sellerWebsiteLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
-              </label>
-              <input
-                value={obWebsite}
-                onChange={(e) => setObWebsite(e.target.value)}
-                placeholder="https://example.com"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
-              />
-            </div>
+            )}
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              PDF / Doc ref
-            </label>
+          {/* 4. Terms of Use & Disclaimer checkbox */}
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700 cursor-pointer">
             <input
-              value={obDocName}
-              onChange={(e) => setObDocName(e.target.value)}
-              placeholder="certificate-2026.pdf"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+              type="checkbox"
+              checked={obAcceptedTerms}
+              onChange={(e) => {
+                setObAcceptedTerms(e.target.checked);
+                if (obError) setObError(null);
+              }}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#111111]"
             />
-          </div>
+            <span className="leading-relaxed">
+              {obCopy.termsText}{' '}
+              <Link to="/legal" className="font-semibold underline text-[#111111]">
+                {obCopy.termsLink}
+              </Link>
+              {obCopy.termsTail}
+            </span>
+          </label>
+
+          {obError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{obError}</span>
+            </div>
+          )}
 
           <button
             type="submit"
-            className="w-full sm:w-auto rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-7 py-3 text-sm font-bold text-white cursor-pointer transition"
+            disabled={obSubmitting}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] disabled:opacity-60 px-7 py-3.5 text-sm font-bold text-white cursor-pointer transition"
           >
-            {t(locale, 'sellerSubmitOnboard')}
+            {obSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {obSubmitting ? obCopy.submitting : obCopy.submit}
           </button>
         </form>
       </main>

@@ -6,11 +6,13 @@ import {
   LogOut,
   MapPin,
   MessageSquare,
+  Moon,
   Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
+  Sun,
   User,
 } from 'lucide-react';
 import { apiUrl, isStaticWithoutApi } from '../lib/api';
@@ -27,8 +29,18 @@ interface HeaderProps {
 }
 
 export function Header({ onOpenCatalog }: HeaderProps) {
-  const { user, token, locale, setLocale, countryFilter, setCountryFilter, setSession, cartCount } =
-    useApp();
+  const {
+    user,
+    token,
+    locale,
+    setLocale,
+    theme,
+    toggleTheme,
+    countryFilter,
+    setCountryFilter,
+    setSession,
+    cartCount,
+  } = useApp();
   const [query, setQuery] = useState('');
   const [aiMode, setAiMode] = useState(false);
   const navigate = useNavigate();
@@ -124,6 +136,20 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 ))}
               </select>
             </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#111111] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />
+              ) : (
+                <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span className="hidden lg:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -172,6 +198,18 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
         </div>
 
         {/* Center (~55%): Smart Search Bar */}
