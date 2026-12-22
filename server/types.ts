@@ -123,6 +123,7 @@ export interface ManualPaymentOrder {
   status: PaymentOrderStatus;
   receiptImageDataUrl?: string;
   receiptStoragePath?: string;
+  receiptSentToTelegram?: boolean;
   receiptSha256?: string;
   receiptSubmittedAt?: string;
   receiptSource?: 'WEB' | 'TELEGRAM_BOT';
@@ -414,6 +415,42 @@ export interface OrderInquiry {
   createdAt: string;
 }
 
+export type NotificationType =
+  | 'BUSINESS_VERIFIED'
+  | 'BUSINESS_REJECTED'
+  | 'BUSINESS_SUSPENDED'
+  | 'PAYMENT_APPROVED'
+  | 'PAYMENT_REJECTED'
+  | 'PRODUCT_APPROVED'
+  | 'PRODUCT_REJECTED'
+  | 'PRODUCT_SUSPENDED'
+  | 'CHAT_MESSAGE'
+  | 'SYSTEM';
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  userId: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   businesses: BusinessAccount[];
@@ -432,6 +469,8 @@ export interface DatabaseSchema {
   reports: ReportItem[];
   auditLogs: AuditLog[];
   financialLedger: FinancialLedgerEntry[];
+  notifications: NotificationItem[];
+  pushSubscriptions: PushSubscriptionRecord[];
   regions: RegionInfo[];
   settings: SystemSettings;
   sessions: Array<{ tokenHash: string; userId: string; expiresAt: string }>;

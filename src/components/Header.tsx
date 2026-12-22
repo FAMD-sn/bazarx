@@ -21,6 +21,7 @@ import { LOCALE_OPTIONS, t } from '../lib/i18n';
 import type { CountryCode, Locale } from '../lib/types';
 import { BrandMark } from './BrandMark';
 import { CatalogGridIcon } from './MarketplaceIcons';
+import { NotificationsBell } from './NotificationsBell';
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE', 'SUPPORT', 'ANALYST'];
 
@@ -210,6 +211,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               <Moon className="h-4 w-4" strokeWidth={1.75} />
             )}
           </button>
+          <NotificationsBell compact />
         </div>
 
         {/* Center (~55%): Smart Search Bar */}
@@ -286,6 +288,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
 
           {user ? (
             <div className="flex items-center gap-1">
+              <NotificationsBell />
               <Link
                 to="/seller"
                 className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"

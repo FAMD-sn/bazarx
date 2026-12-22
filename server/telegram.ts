@@ -539,7 +539,7 @@ export async function notifyModeratorsOfPayment(
     `Expected: ${order.exactAmountTjs.toFixed(2)} TJS (~$${order.amountUsd})`,
     `Claimed TxID: ${order.claimedTxId || '—'}`,
     `Hash: ${(order.receiptSha256 || '').slice(0, 14)}…`,
-    order.receiptStoragePath ? `Storage: ✅ Firebase` : `Storage: local`,
+    `Чек: напрямую в Telegram (не сохраняется в Storage)`,
     ocrLine,
     `Flags: ${flagsLine}`,
   ]
@@ -641,6 +641,27 @@ export async function notifyModeratorsOfBusiness(
     } catch {
       // Non-fatal
     }
+  }
+}
+
+export async function notifyUserViaTelegram(
+  telegramUserId: string | undefined,
+  text: string,
+  replyMarkup?: Record<string, unknown>
+): Promise<boolean> {
+  if (!telegramUserId || !/^-?\d+$/.test(telegramUserId) || !getBotToken()) {
+    return false;
+  }
+  try {
+    const res = await telegramApiCall('sendMessage', {
+      chat_id: telegramUserId,
+      text: text.slice(0, 3900),
+      disable_web_page_preview: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    });
+    return Boolean(res.ok);
+  } catch {
+    return false;
   }
 }
 

@@ -35,6 +35,8 @@ const ARRAY_COLLECTIONS = [
   'reports',
   'auditLogs',
   'financialLedger',
+  'notifications',
+  'pushSubscriptions',
 ] as const;
 
 type ArrayCollectionKey = (typeof ARRAY_COLLECTIONS)[number];
@@ -475,4 +477,63 @@ export async function uploadProductImageToStorage(
     },
   });
   return `https://firebasestorage.googleapis.com/v0/b/${resolvedBucketName}/o/${encodeURIComponent(storagePath)}?alt=media`;
+}
+
+export async function deleteProductImagesFromStorage(imageUrls: string[]): Promise<void> {
+  if (!firebaseStorage || !resolvedBucketName || imageUrls.length === 0) return;
+  const bucket = firebaseStorage.bucket(resolvedBucketName);
+  const marker = `/v0/b/${resolvedBucketName}/o/`;
+  for (const url of imageUrls) {
+    if (typeof url !== 'string' || !url.includes(marker)) continue;
+    try {
+      const idx = url.indexOf(marker) + marker.length;
+      const tail = url.slice(idx).split('?')[0];
+      const storagePath = decodeURIComponent(tail);
+      // Confinement check: only delete inside products/
+      if (!storagePath.startsWith('products/') || storagePath.includes('..')) continue;
+      await bucket.file(storagePath).delete({ ignoreNotFound: true });
+    } catch {
+      // Non-fatal cleanup error
+    }
+  }
+}
+
+export async function loadVapidKeysFromFirestore(): Promise<{
+  publicKey: string;
+  privateKey: string;
+} | null> {
+  if (!firestoreDb) return null;
+  try {
+    const snap = await firestoreDb.collection('meta').doc('vapid').get();
+    if (!snap.exists) return null;
+    const data = snap.data() as { publicKey?: unknown; privateKey?: unknown } | undefined;
+    if (
+      data &&
+      typeof data.publicKey === 'string' &&
+      data.publicKey.length > 20 &&
+      typeof data.privateKey === 'string' &&
+      data.privateKey.length > 20
+    ) {
+      return { publicKey: data.publicKey, privateKey: data.privateKey };
+    }
+  } catch {
+    // Ignore read error
+  }
+  return null;
+}
+
+export async function saveVapidKeysToFirestore(keys: {
+  publicKey: string;
+  privateKey: string;
+}): Promise<void> {
+  if (!firestoreDb) return;
+  try {
+    await firestoreDb.collection('meta').doc('vapid').set({
+      publicKey: keys.publicKey,
+      privateKey: keys.privateKey,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    // Non-fatal
+  }
 }

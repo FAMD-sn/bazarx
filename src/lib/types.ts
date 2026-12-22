@@ -217,6 +217,7 @@ export interface ManualPaymentOrder {
   status: PaymentOrderStatus;
   receiptImageDataUrl?: string;
   receiptStoragePath?: string;
+  receiptSentToTelegram?: boolean;
   receiptSha256?: string;
   receiptSubmittedAt?: string;
   receiptSource?: 'WEB' | 'TELEGRAM_BOT';
@@ -291,5 +292,26 @@ export interface OrderInquiryItem {
   comment?: string;
   messageText: string;
   status: 'NEW' | 'CONTACTED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  type:
+    | 'BUSINESS_VERIFIED'
+    | 'BUSINESS_REJECTED'
+    | 'BUSINESS_SUSPENDED'
+    | 'PAYMENT_APPROVED'
+    | 'PAYMENT_REJECTED'
+    | 'PRODUCT_APPROVED'
+    | 'PRODUCT_REJECTED'
+    | 'PRODUCT_SUSPENDED'
+    | 'CHAT_MESSAGE'
+    | 'SYSTEM';
+  title: string;
+  body: string;
+  url: string;
+  read: boolean;
   createdAt: string;
 }

@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { NotificationOptInBanner } from './components/NotificationOptInBanner';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
 import { AdminPortal } from './pages/AdminPortal';
@@ -18,6 +19,22 @@ import { ProductPage } from './pages/ProductPage';
 import { SellerPortal } from './pages/SellerPortal';
 import { StorePage } from './pages/StorePage';
 
+function ServiceWorkerNavigator() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | undefined;
+      if (data?.type === 'bazarx:navigate' && typeof data.url === 'string') {
+        navigate(data.url.startsWith('/') ? data.url : `/${data.url}`);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
+  return null;
+}
+
 export default function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
 
@@ -27,6 +44,7 @@ export default function App() {
   return (
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
+        <ServiceWorkerNavigator />
         <ScrollToTop />
         <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
@@ -48,6 +66,7 @@ export default function App() {
             </Routes>
           </div>
           <Footer />
+          <NotificationOptInBanner />
           <MobileBottomNav onOpenCatalog={() => setCatalogOpen(true)} />
         </div>
       </BrowserRouter>

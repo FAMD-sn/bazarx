@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "BAZARX — Маркетплейс Узбекистана и Таджикистана",
+  "short_name": "BAZARX",
+  "description": "Каталог проверенных магазинов UZ и TJ. 0% комиссии с продаж, прямое общение и уведомления в реальном времени.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5F5F7",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

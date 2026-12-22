@@ -1981,15 +1981,27 @@ export function SellerPortal() {
                 className="hidden"
               />
             </label>
+            <p className="text-[11px] text-[#6E737D]">
+              Фото хранятся только на вашем устройстве и загружаются в Storage исключительно после нажатия кнопки создания товара.
+            </p>
             {pImages.length > 0 && (
               <div className="flex gap-2.5 flex-wrap pt-1">
                 {pImages.map((src, i) => (
-                  <img
-                    key={i}
-                    src={src}
-                    alt=""
-                    className="h-18 w-20 rounded-xl object-cover border border-slate-200 "
-                  />
+                  <div key={i} className="relative group">
+                    <img
+                      src={src}
+                      alt=""
+                      className="h-18 w-20 rounded-xl object-cover border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPImages((prev) => prev.filter((_, idx) => idx !== i))}
+                      aria-label="Удалить фото"
+                      className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#111111] text-[11px] font-bold text-white shadow hover:bg-rose-600 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -2597,6 +2609,9 @@ export function SellerPortal() {
                             />
                           </label>
                         </div>
+                        <p className="sm:col-span-12 text-[11px] text-[#6E737D]">
+                          Чек отправляется напрямую модераторам в Telegram и не сохраняется в Firebase Storage.
+                        </p>
                       </div>
                     )}
                   </div>

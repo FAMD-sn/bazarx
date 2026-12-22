@@ -394,7 +394,6 @@ export function AdminPortal() {
     }
     let alive = true;
     let objectUrl: string | null = null;
-    const token = localStorage.getItem('bazarx_token');
     fetch(apiUrl(`/api/admin/payments/${selectedOrder.id}/receipt`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
@@ -411,7 +410,7 @@ export function AdminPortal() {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [selectedOrder]);
+  }, [selectedOrder, token]);
 
   // First-run Admin Setup if no admin account exists yet
   if (meta?.needsAdminSetup && !isAdmin) {
@@ -1094,6 +1093,13 @@ export function AdminPortal() {
                           alt={`${t.receiptAlt} ${selectedOrder.orderCode}`}
                           className="w-full max-h-72 object-contain"
                         />
+                      </div>
+                    ) : selectedOrder.receiptSentToTelegram ? (
+                      <div className="border border-emerald-200 bg-emerald-50 p-5 text-center text-xs text-emerald-900 space-y-1">
+                        <p className="font-semibold">Чек отправлен напрямую в Telegram модераторам</p>
+                        <p className="text-[11px] opacity-80">
+                          Изображение чека не сохраняется в Firebase Storage — хранится только SHA-256 хеш для защиты от дубликатов.
+                        </p>
                       </div>
                     ) : (
                       <div className="border border-neutral-200 bg-neutral-50 p-6 text-center text-xs text-neutral-500">

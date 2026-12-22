@@ -29,12 +29,13 @@ import {
 } from './server/auth.ts';
 import { createId, db, slugify } from './server/db.ts';
 import {
+  deleteProductImagesFromStorage,
   downloadReceiptFromStorage,
   getFirebasePersistenceStatus,
   isFirebaseStorageConfigured,
   uploadProductImageToStorage,
-  uploadReceiptToStorage,
 } from './server/firebase.ts';
+import { getVapidPublicKey, initWebPush, sendWebPushToUser } from './server/push.ts';
 import {
   analyzePaymentReceipt,
   isGeminiConfigured,
@@ -63,6 +64,7 @@ import {
   isAuthorizedTelegramModerator,
   notifyModeratorsOfBusiness,
   notifyModeratorsOfPayment,
+  notifyUserViaTelegram,
   registerTelegramWebhook,
   resolveBotIdentity,
   startTelegramPolling,
@@ -73,10 +75,12 @@ import {
 import type {
   AdBooking,
   AdFormatId,
+  BusinessAccount,
   CountryCode,
   CurrencyCode,
   Locale,
   ManualPaymentOrder,
+  NotificationType,
   Product,
   Store,
   User,
@@ -88,6 +92,128 @@ import { attachChatWebSocket } from './server/ws.ts';
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
 const paymentAdapter = new ModularPaymentAdapter();
+
+let wsHub: ReturnType<typeof attachChatWebSocket> | null = null;
+
+function dispatchUserNotification(params: {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  telegramText?: string;
+  skipInApp?: boolean;
+  skipTelegram?: boolean;
+}) {
+  const targetUser = db.data.users.find((u) => u.id === params.userId);
+  if (!targetUser) return null;
+
+  const notification = params.skipInApp
+    ? null
+    : db.addNotification(params.userId, {
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        url: params.url,
+      });
+
+  if (notification && wsHub) {
+    wsHub.sendToUser(params.userId, { type: 'notification', notification });
+  }
+
+  sendWebPushToUser(params.userId, {
+    title: params.title,
+    body: params.body,
+    url: params.url,
+    tag: params.type,
+  }).catch(() => {});
+
+  if (!params.skipTelegram && targetUser.telegramUserId) {
+    const tgMessage = params.telegramText || `${params.title}\n\n${params.body}`;
+    notifyUserViaTelegram(targetUser.telegramUserId, tgMessage).catch(() => {});
+  }
+
+  return notification;
+}
+
+function finalizeBusinessVerification(
+  business: BusinessAccount,
+  status: 'VERIFIED' | 'REJECTED' | 'SUSPENDED',
+  actor: Pick<User, 'id' | 'email' | 'role'>,
+  channel: 'ADMIN_PANEL' | 'TELEGRAM_BOT',
+  note?: string
+) {
+  const now = new Date().toISOString();
+  business.verificationStatus = status;
+  if (note !== undefined) business.verificationNote = note;
+  business.updatedAt = now;
+  let trialGrantedDays = 0;
+
+  const store = db.data.stores.find((s) => s.businessId === business.id);
+  if (store) {
+    store.verificationStatus = status;
+    store.updatedAt = now;
+    if (status === 'VERIFIED' && !business.trialUsed) {
+      const starter = db.data.plans.find((p) => p.code === 'STARTER');
+      if (starter) {
+        business.trialUsed = true;
+        trialGrantedDays = starter.trialDays;
+        db.data.subscriptions.unshift({
+          id: createId('sub'),
+          businessId: business.id,
+          storeId: store.id,
+          planId: starter.id,
+          status: 'TRIAL',
+          startedAt: now,
+          expiresAt: new Date(Date.now() + starter.trialDays * 86_400_000).toISOString(),
+        });
+      }
+    }
+  }
+
+  db.logAudit(
+    actor,
+    `BUSINESS_${status}`,
+    'BUSINESS',
+    business.id,
+    `${business.legalName} set to ${status} via ${channel}${note ? ` (${note})` : ''}`
+  );
+
+  const storeLabel = store?.name || business.legalName;
+  if (status === 'VERIFIED') {
+    const trialLine = trialGrantedDays > 0 ? ` Активирован бесплатный пробный период (${trialGrantedDays} дн.).` : '';
+    dispatchUserNotification({
+      userId: business.ownerUserId,
+      type: 'BUSINESS_VERIFIED',
+      title: `Магазин «${storeLabel}» подтверждён!`,
+      body: `Аккаунт продавца одобрен — теперь можно добавлять товары на BAZARX.${trialLine}`,
+      url: '/seller',
+      telegramText: `✅ Ваш магазин «${storeLabel}» подтверждён!\n\nТеперь вы можете публиковать товары на BAZARX.${trialLine}`,
+    });
+  } else if (status === 'REJECTED') {
+    const reason = note ? ` Причина: ${note}` : '';
+    dispatchUserNotification({
+      userId: business.ownerUserId,
+      type: 'BUSINESS_REJECTED',
+      title: `Заявка «${storeLabel}» отклонена`,
+      body: `Проверьте данные магазина и отправьте заявку повторно.${reason}`,
+      url: '/seller',
+      telegramText: `❌ Заявка на магазин «${storeLabel}» отклонена.${reason}\n\nИсправьте данные в кабинете продавца и отправьте повторно.`,
+    });
+  } else {
+    const reason = note ? ` Причина: ${note}` : '';
+    dispatchUserNotification({
+      userId: business.ownerUserId,
+      type: 'BUSINESS_SUSPENDED',
+      title: `Магазин «${storeLabel}» приостановлен`,
+      body: `Публикация товаров временно недоступна.${reason}`,
+      url: '/seller',
+      telegramText: `⚠️ Магазин «${storeLabel}» временно приостановлен.${reason}`,
+    });
+  }
+
+  return store;
+}
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
@@ -1660,28 +1786,8 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
   const authoritativeCurrency: CurrencyCode = store.country === 'TJ' ? 'TJS' : 'UZS';
   const productId = createId('prd');
 
-  // Persist base64 product images to Firebase Storage when configured (keeps Firestore docs compact)
-  const storedImages: string[] = [];
-  for (let i = 0; i < validImages.length; i++) {
-    const img = validImages[i];
-    const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
-    if (m && isFirebaseStorageConfigured()) {
-      try {
-        const buf = Buffer.from(m[2], 'base64');
-        if (hasValidImageMagicBytes(buf, m[1])) {
-          const uploadedUrl = await uploadProductImageToStorage(store.id, productId, i, buf, m[1]);
-          storedImages.push(uploadedUrl || img);
-          continue;
-        }
-      } catch {
-        // Fall through to inline data URL
-      }
-    }
-    storedImages.push(img);
-  }
-
   if (parsed.data.submitForReview) {
-    // 1. Always run fast deterministic local moderation first
+    // 1. Always run fast deterministic local moderation BEFORE uploading photos to Storage
     const localVerdict = runLocalProductModeration({
       title: parsed.data.title,
       description: parsed.data.description,
@@ -1689,7 +1795,7 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
       model: parsed.data.model,
       price: parsed.data.price,
       currency: authoritativeCurrency,
-      imagesCount: storedImages.length,
+      imagesCount: validImages.length,
     });
     moderationStatus = localVerdict.decision;
     aiModerationNote = localVerdict.summary;
@@ -1719,6 +1825,27 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
         aiModerationNote = localVerdict.summary;
       }
     }
+  }
+
+  // Upload base64 product images to Firebase Storage ONLY when creating a valid, non-rejected product
+  const storedImages: string[] = [];
+  const shouldUploadToStorage = moderationStatus !== 'REJECTED' && isFirebaseStorageConfigured();
+  for (let i = 0; i < validImages.length; i++) {
+    const img = validImages[i];
+    const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+    if (m && shouldUploadToStorage) {
+      try {
+        const buf = Buffer.from(m[2], 'base64');
+        if (hasValidImageMagicBytes(buf, m[1])) {
+          const uploadedUrl = await uploadProductImageToStorage(store.id, productId, i, buf, m[1]);
+          storedImages.push(uploadedUrl || img);
+          continue;
+        }
+      } catch {
+        // Fall through to inline data URL
+      }
+    }
+    storedImages.push(img);
   }
 
   const product: Product = {
@@ -1810,8 +1937,11 @@ app.delete('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) =
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
-  db.data.products.splice(idx, 1);
+  const [removed] = db.data.products.splice(idx, 1);
   db.save();
+  if (removed?.images?.length) {
+    deleteProductImagesFromStorage(removed.images).catch(() => {});
+  }
   res.json({ ok: true });
 });
 
@@ -2043,21 +2173,11 @@ async function processReceiptSubmission(
     }
   }
 
-  // Store private receipt image in Firebase Storage when configured (never expose publicly or bloat Firestore)
-  let storedPath: string | null = null;
-  if (isFirebaseStorageConfigured()) {
-    try {
-      storedPath = await uploadReceiptToStorage(order.orderCode, hash, buffer, mimeType);
-    } catch (err) {
-      console.warn('Firebase Storage receipt upload failed, keeping inline fallback:', err instanceof Error ? err.message : err);
-    }
-  }
-  if (storedPath) {
-    order.receiptStoragePath = storedPath;
-    order.receiptImageDataUrl = undefined;
-  } else {
-    order.receiptImageDataUrl = imageDataUrl;
-  }
+  // Privacy & Storage cost rule: NEVER save receipt images in Firebase Storage or Firestore.
+  // We keep only the SHA-256 hash for anti-duplicate checks and forward the image straight to Telegram moderators.
+  order.receiptStoragePath = undefined;
+  order.receiptImageDataUrl = undefined;
+  order.receiptSentToTelegram = true;
   order.receiptSha256 = hash;
   order.receiptSubmittedAt = new Date().toISOString();
   order.receiptSource = source;
@@ -2200,6 +2320,28 @@ function finalizePaymentOrderDecision(
     order.id,
     `${order.orderCode} (${order.exactAmountTjs.toFixed(2)} TJS) ${decision} via ${channel}${note ? `: ${note}` : ''}`
   );
+
+  const purposeText = order.purpose === 'SUBSCRIPTION' ? 'Подписка' : 'Реклама';
+  if (decision === 'APPROVED') {
+    dispatchUserNotification({
+      userId: order.userId,
+      type: 'PAYMENT_APPROVED',
+      title: `Оплата ${order.orderCode} подтверждена!`,
+      body: `${purposeText} (${order.exactAmountTjs.toFixed(2)} TJS) активирована.${note ? ` Комментарий: ${note}` : ''}`,
+      url: '/seller',
+      telegramText: `✅ Оплата по заказу ${order.orderCode} (${order.exactAmountTjs.toFixed(2)} TJS) подтверждена!\n\n${purposeText} активирована.${note ? `\nКомментарий: ${note}` : ''}`,
+    });
+  } else {
+    dispatchUserNotification({
+      userId: order.userId,
+      type: 'PAYMENT_REJECTED',
+      title: `Оплата ${order.orderCode} отклонена`,
+      body: `Перевод на ${order.exactAmountTjs.toFixed(2)} TJS не подтверждён.${note ? ` Причина: ${note}` : ' Проверьте чек или напишите в поддержку.'}`,
+      url: '/seller',
+      telegramText: `❌ Оплата по заказу ${order.orderCode} (${order.exactAmountTjs.toFixed(2)} TJS) отклонена.${note ? `\nПричина: ${note}` : '\nПроверьте данные перевода или отправьте новый чек.'}`,
+    });
+  }
+
   return { ok: true };
 }
 
@@ -2486,11 +2628,7 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
         resultMsg = 'Магазин не найден';
       } else {
         const status = verified.action === 'biz_ok' ? 'VERIFIED' : 'REJECTED';
-        biz.verificationStatus = status;
-        biz.updatedAt = new Date().toISOString();
-        const store = db.data.stores.find((s) => s.businessId === biz.id);
-        if (store) store.verificationStatus = status;
-        db.logAudit(actor, `BUSINESS_${status}`, 'BUSINESS', biz.id, `${biz.legalName} ${status} via Telegram`);
+        finalizeBusinessVerification(biz, status, actor, 'TELEGRAM_BOT');
         resultMsg = `Магазин ${biz.legalName}: ${status === 'VERIFIED' ? 'АКТИВИРОВАН' : 'ОТКЛОНЁН'}`;
       }
     }
@@ -3218,35 +3356,12 @@ app.patch(
       res.status(404).json({ error: 'Business not found' });
       return;
     }
-    business.verificationStatus = parsed.data.status;
-    business.verificationNote = parsed.data.note;
-    business.updatedAt = new Date().toISOString();
-    const store = db.data.stores.find((s) => s.businessId === business.id);
-    if (store) {
-      store.verificationStatus = parsed.data.status;
-      store.updatedAt = business.updatedAt;
-      if (parsed.data.status === 'VERIFIED' && !business.trialUsed) {
-        const starter = db.data.plans.find((p) => p.code === 'STARTER');
-        if (starter) {
-          business.trialUsed = true;
-          db.data.subscriptions.unshift({
-            id: createId('sub'),
-            businessId: business.id,
-            storeId: store.id,
-            planId: starter.id,
-            status: 'TRIAL',
-            startedAt: business.updatedAt,
-            expiresAt: new Date(Date.now() + starter.trialDays * 86_400_000).toISOString(),
-          });
-        }
-      }
-    }
-    db.logAudit(
+    const store = finalizeBusinessVerification(
+      business,
+      parsed.data.status,
       req.user!,
-      `BUSINESS_${parsed.data.status}`,
-      'BUSINESS',
-      business.id,
-      `${business.legalName} set to ${parsed.data.status}${parsed.data.note ? ` (${parsed.data.note})` : ''}`
+      'ADMIN_PANEL',
+      parsed.data.note
     );
     res.json({ business, store });
   }
@@ -3282,6 +3397,29 @@ app.patch(
       product.id,
       `SKU ${product.sku} set to ${parsed.data.status}`
     );
+    if (parsed.data.status !== 'PENDING_MANUAL_REVIEW') {
+      const titleRu = product.translations.ru.title || product.sku;
+      const nType: NotificationType =
+        parsed.data.status === 'APPROVED'
+          ? 'PRODUCT_APPROVED'
+          : parsed.data.status === 'REJECTED'
+            ? 'PRODUCT_REJECTED'
+            : 'PRODUCT_SUSPENDED';
+      const statusText =
+        parsed.data.status === 'APPROVED'
+          ? 'одобрен и опубликован'
+          : parsed.data.status === 'REJECTED'
+            ? 'отклонён'
+            : 'временно скрыт';
+      dispatchUserNotification({
+        userId: product.ownerUserId,
+        type: nType,
+        title: `Товар ${product.sku}: ${statusText}`,
+        body: `${titleRu}${parsed.data.note ? ` — ${parsed.data.note}` : ''}`,
+        url: '/seller',
+        telegramText: `${parsed.data.status === 'APPROVED' ? '✅' : '⚠️'} Товар «${titleRu}» (${product.sku}) ${statusText}.${parsed.data.note ? `\nКомментарий: ${parsed.data.note}` : ''}`,
+      });
+    }
     res.json({ product });
   }
 );
@@ -3446,11 +3584,116 @@ app.patch(
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Real-Time In-App Notifications & Background Web Push Endpoints
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/push/public-key', (_req, res) => {
+  const publicKey = getVapidPublicKey();
+  res.json({ enabled: Boolean(publicKey), publicKey });
+});
+
+app.post('/api/push/subscribe', authRequired, rateLimit(20, 60_000, 'push-sub'), (req: AuthedRequest, res) => {
+  const schema = z.object({
+    endpoint: z.string().url().max(2000),
+    keys: z.object({
+      p256dh: z.string().min(10).max(500),
+      auth: z.string().min(5).max(200),
+    }),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid push subscription' });
+    return;
+  }
+  const now = new Date().toISOString();
+  const userId = req.user!.id;
+  const existing = db.data.pushSubscriptions.find(
+    (s) => s.endpoint === parsed.data.endpoint
+  );
+  if (existing) {
+    existing.userId = userId;
+    existing.keys = parsed.data.keys;
+    existing.userAgent = String(req.headers['user-agent'] || '').slice(0, 180);
+    existing.updatedAt = now;
+  } else {
+    db.data.pushSubscriptions.unshift({
+      id: createId('psh'),
+      userId,
+      endpoint: parsed.data.endpoint,
+      keys: parsed.data.keys,
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
+      createdAt: now,
+      updatedAt: now,
+    });
+    // Keep at most 6 active devices per user
+    let userSubs = 0;
+    db.data.pushSubscriptions = db.data.pushSubscriptions.filter((s) => {
+      if (s.userId !== userId) return true;
+      userSubs += 1;
+      return userSubs <= 6;
+    });
+  }
+  db.save();
+  res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', authRequired, (req: AuthedRequest, res) => {
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+  if (endpoint) {
+    db.data.pushSubscriptions = db.data.pushSubscriptions.filter(
+      (s) => !(s.userId === req.user!.id && s.endpoint === endpoint)
+    );
+    db.save();
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/push/test', authRequired, rateLimit(5, 60_000, 'push-test'), async (req: AuthedRequest, res) => {
+  const notification = dispatchUserNotification({
+    userId: req.user!.id,
+    type: 'SYSTEM',
+    title: 'BAZARX уведомления активны',
+    body: 'Вы будете мгновенно узнавать о подтверждении магазина, оплат и новых сообщениях.',
+    url: '/seller',
+  });
+  res.json({ ok: true, notification });
+});
+
+app.get('/api/notifications', authRequired, (req: AuthedRequest, res) => {
+  const items = db.data.notifications.filter((n) => n.userId === req.user!.id).slice(0, 40);
+  const unreadCount = items.filter((n) => !n.read).length;
+  res.json({ items, unreadCount });
+});
+
+app.post('/api/notifications/read-all', authRequired, (req: AuthedRequest, res) => {
+  let changed = false;
+  for (const n of db.data.notifications) {
+    if (n.userId === req.user!.id && !n.read) {
+      n.read = true;
+      changed = true;
+    }
+  }
+  if (changed) db.save();
+  res.json({ ok: true });
+});
+
+app.post('/api/notifications/:id/read', authRequired, (req: AuthedRequest, res) => {
+  const item = db.data.notifications.find(
+    (n) => n.id === req.params.id && n.userId === req.user!.id
+  );
+  if (item && !item.read) {
+    item.read = true;
+    db.save();
+  }
+  res.json({ ok: true });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Boot HTTP + WebSocket + Frankfurter Rate Sync + Vite (dev) / Dist (prod)
 // ─────────────────────────────────────────────────────────────────────────────
 async function startServer() {
   // Hydrate persistent state from Firebase Firestore (doroshop-cfb16) when configured
   await db.init();
+  await initWebPush();
   const fbStatus = getFirebasePersistenceStatus();
   console.log(
     `BAZARX Persistence: ${fbStatus.persistence} | Storage: ${fbStatus.storage}${fbStatus.projectId ? ` (${fbStatus.projectId})` : ''}`
@@ -3501,7 +3744,19 @@ async function startServer() {
   }
 
   const server = http.createServer(app);
-  attachChatWebSocket(server);
+  wsHub = attachChatWebSocket(server, {
+    onChatMessage: ({ recipientId, senderName, preview, conversationId, recipientOnline }) => {
+      dispatchUserNotification({
+        userId: recipientId,
+        type: 'CHAT_MESSAGE',
+        title: `Новое сообщение от ${senderName}`,
+        body: preview,
+        url: `/chat?c=${encodeURIComponent(conversationId)}`,
+        skipTelegram: recipientOnline,
+        telegramText: `💬 Новое сообщение от ${senderName} на BAZARX:\n«${preview}»`,
+      });
+    },
+  });
 
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

@@ -19,9 +19,28 @@ function isAllowedImageDataUrl(value: string): boolean {
   );
 }
 
-export function attachChatWebSocket(server: Server) {
+export interface ChatWsOptions {
+  onChatMessage?: (info: {
+    recipientId: string;
+    senderName: string;
+    preview: string;
+    conversationId: string;
+    recipientOnline: boolean;
+  }) => void;
+}
+
+export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
   const wss = new WebSocketServer({ server, path: '/ws/chat' });
   const clients = new Set<AuthedSocket>();
+
+  function isUserOnline(userId: string): boolean {
+    for (const client of clients) {
+      if (client.readyState === WebSocket.OPEN && client.userId === userId) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   function broadcastToRoom(roomId: string, payload: unknown) {
     const encoded = JSON.stringify(payload);
@@ -170,6 +189,16 @@ export function attachChatWebSocket(server: Server) {
           type: 'conversation_updated',
           conversation: conv,
         });
+        if (opts?.onChatMessage) {
+          const sender = db.data.users.find((u) => u.id === ws.userId);
+          opts.onChatMessage({
+            recipientId,
+            senderName: sender?.name || 'BAZARX',
+            preview: created.text ? created.text.slice(0, 120) : 'Отправлено фото',
+            conversationId: conv.id,
+            recipientOnline: isUserOnline(recipientId),
+          });
+        }
         return;
       }
 

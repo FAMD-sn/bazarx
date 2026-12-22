@@ -15,6 +15,8 @@ import type {
   Category,
   DatabaseSchema,
   Locale,
+  NotificationItem,
+  NotificationType,
   Product,
   RegionInfo,
   StoreSubscription,
@@ -843,6 +845,8 @@ function buildCleanDb(): DatabaseSchema {
     reports: [],
     auditLogs,
     financialLedger: [],
+    notifications: [],
+    pushSubscriptions: [],
     regions: buildRegions(),
     settings: {
       platformCommissionPercent: 0,
@@ -931,7 +935,15 @@ class BazarxDatabase {
       this.data.telegramVerifications = [];
       changed = true;
     }
-    // Prune expired sessions and cap audit logs to keep Firestore reads/storage minimal
+    if (!Array.isArray(this.data.notifications)) {
+      this.data.notifications = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.data.pushSubscriptions)) {
+      this.data.pushSubscriptions = [];
+      changed = true;
+    }
+    // Prune expired sessions and cap audit logs & notifications to keep Firestore reads/storage minimal
     const nowIso = new Date().toISOString();
     const freshSessions = (this.data.sessions || []).filter((s) => s.expiresAt > nowIso);
     if (freshSessions.length !== (this.data.sessions || []).length) {
@@ -940,6 +952,10 @@ class BazarxDatabase {
     }
     if (this.data.auditLogs && this.data.auditLogs.length > 300) {
       this.data.auditLogs = this.data.auditLogs.slice(0, 300);
+      changed = true;
+    }
+    if (this.data.notifications && this.data.notifications.length > 500) {
+      this.data.notifications = this.data.notifications.slice(0, 500);
       changed = true;
     }
     // Keep full TJ/UZ city directory synced for all searchable pickers
@@ -1226,6 +1242,34 @@ class BazarxDatabase {
       this.data.auditLogs = this.data.auditLogs.slice(0, 300);
     }
     this.save();
+  }
+
+  public addNotification(
+    userId: string,
+    payload: { type: NotificationType; title: string; body: string; url: string }
+  ): NotificationItem {
+    const item: NotificationItem = {
+      id: createId('ntf'),
+      userId,
+      type: payload.type,
+      title: payload.title.slice(0, 120),
+      body: payload.body.slice(0, 360),
+      url: payload.url || '/',
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.notifications.unshift(item);
+    // Keep at most 40 notifications per user and 500 globally to minimize Firestore usage
+    let userCount = 0;
+    this.data.notifications = this.data.notifications
+      .filter((n) => {
+        if (n.userId !== userId) return true;
+        userCount += 1;
+        return userCount <= 40;
+      })
+      .slice(0, 500);
+    this.save();
+    return item;
   }
 
   public getStoreQuota(storeId: string): {

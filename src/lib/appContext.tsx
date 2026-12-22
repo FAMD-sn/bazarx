@@ -1,7 +1,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiUrl, isStaticWithoutApi, safeParseJson } from './api';
+import { apiUrl, isStaticWithoutApi, safeParseJson, wsUrl } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
-import type { AppMeta, CountryCode, CurrencyCode, Locale, PublicUser } from './types';
+import {
+  getCurrentPushSubscription,
+  isPushSupported,
+  registerBazarxServiceWorker,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+} from './pushNotifications';
+import type {
+  AppMeta,
+  CountryCode,
+  CurrencyCode,
+  Locale,
+  NotificationItem,
+  PublicUser,
+} from './types';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -30,6 +44,19 @@ interface AppStateContextValue {
   setCartQty: (productId: string, qty: number) => void;
   incrementCart: (productId: string) => void;
   decrementCart: (productId: string) => void;
+  // Real-time notifications & background Web Push
+  notifications: NotificationItem[];
+  unreadNotifications: number;
+  refreshNotifications: () => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  pushSupported: boolean;
+  pushPermission: NotificationPermission | 'unsupported';
+  pushSubscribed: boolean;
+  pushBusy: boolean;
+  enablePushNotifications: () => Promise<boolean>;
+  disablePushNotifications: () => Promise<void>;
+  sendTestPush: () => Promise<void>;
 }
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
@@ -42,6 +69,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Bearer token held strictly in memory (never localStorage) per security policy
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [pushSupported] = useState<boolean>(() => isPushSupported());
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    isPushSupported() ? Notification.permission : 'unsupported'
+  );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const [locale, setLocaleState] = useState<Locale>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('bazarx_locale') : null;
@@ -152,7 +187,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setToastMsg({ text, kind });
     window.setTimeout(() => {
       setToastMsg((prev) => (prev?.text === text ? null : prev));
-    }, 3200);
+    }, 3600);
   }, []);
 
   const apiFetch = useCallback(
@@ -216,6 +251,188 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [apiFetch, token]);
 
+  const refreshNotifications = useCallback(async () => {
+    if (!token || isStaticWithoutApi()) {
+      setNotifications([]);
+      return;
+    }
+    try {
+      const data = await apiFetch<{ items: NotificationItem[] }>('/api/notifications');
+      if (Array.isArray(data.items)) {
+        setNotifications(data.items);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [apiFetch, token]);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!token) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await apiFetch('/api/notifications/read-all', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+  }, [apiFetch, token]);
+
+  const markNotificationRead = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+      try {
+        await apiFetch(`/api/notifications/${id}/read`, { method: 'POST' });
+      } catch {
+        // ignore
+      }
+    },
+    [apiFetch, token]
+  );
+
+  const unreadNotifications = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
+  // Register Service Worker early and sync current browser push state
+  useEffect(() => {
+    if (!pushSupported) return;
+    registerBazarxServiceWorker().then(async () => {
+      setPushPermission(Notification.permission);
+      const sub = await getCurrentPushSubscription();
+      setPushSubscribed(Boolean(sub));
+    });
+  }, [pushSupported]);
+
+  // If browser already granted permission and user logs in, silently ensure server has subscription
+  useEffect(() => {
+    if (!token || !pushSupported || isStaticWithoutApi()) return;
+    refreshNotifications();
+    if (Notification.permission === 'granted') {
+      subscribeToWebPush(token)
+        .then((res) => {
+          setPushPermission(res.permission);
+          if (res.ok) setPushSubscribed(true);
+        })
+        .catch(() => {});
+    }
+  }, [token, pushSupported, refreshNotifications]);
+
+  // Real-time WebSocket notification channel (auto-reconnects with backoff)
+  useEffect(() => {
+    if (!token || isStaticWithoutApi()) return;
+    let alive = true;
+    let ws: WebSocket | null = null;
+    let retryTimer: number | null = null;
+    let attempt = 0;
+
+    const connect = () => {
+      if (!alive) return;
+      try {
+        ws = new WebSocket(wsUrl('/ws/chat'));
+      } catch {
+        return;
+      }
+      ws.onopen = () => {
+        attempt = 0;
+        ws?.send(JSON.stringify({ type: 'auth', token }));
+      };
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data) as {
+            type?: string;
+            notification?: NotificationItem;
+          };
+          if (msg.type === 'notification' && msg.notification) {
+            const incoming = msg.notification;
+            setNotifications((prev) => {
+              if (prev.some((n) => n.id === incoming.id)) return prev;
+              return [incoming, ...prev].slice(0, 40);
+            });
+            const isPositive =
+              incoming.type === 'BUSINESS_VERIFIED' ||
+              incoming.type === 'PAYMENT_APPROVED' ||
+              incoming.type === 'PRODUCT_APPROVED';
+            const isNegative =
+              incoming.type === 'BUSINESS_REJECTED' ||
+              incoming.type === 'BUSINESS_SUSPENDED' ||
+              incoming.type === 'PAYMENT_REJECTED' ||
+              incoming.type === 'PRODUCT_REJECTED' ||
+              incoming.type === 'PRODUCT_SUSPENDED';
+            toast(
+              `${incoming.title}${incoming.body ? ` — ${incoming.body}` : ''}`,
+              isPositive ? 'success' : isNegative ? 'error' : 'info'
+            );
+          }
+        } catch {
+          // Ignore malformed WS frame
+        }
+      };
+      ws.onclose = () => {
+        if (!alive) return;
+        const delay = Math.min(20_000, 1500 * Math.pow(1.6, attempt));
+        attempt += 1;
+        retryTimer = window.setTimeout(connect, delay);
+      };
+    };
+
+    connect();
+    return () => {
+      alive = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      try {
+        ws?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, [token, toast]);
+
+  const enablePushNotifications = useCallback(async (): Promise<boolean> => {
+    if (!token) {
+      toast('Войдите в аккаунт, чтобы включить уведомления.', 'info');
+      return false;
+    }
+    setPushBusy(true);
+    try {
+      const res = await subscribeToWebPush(token);
+      setPushPermission(res.permission);
+      if (res.ok) {
+        setPushSubscribed(true);
+        toast('Фоновые push-уведомления включены!', 'success');
+        return true;
+      }
+      toast(res.error || 'Не удалось включить уведомления.', 'error');
+      return false;
+    } finally {
+      setPushBusy(false);
+    }
+  }, [token, toast]);
+
+  const disablePushNotifications = useCallback(async () => {
+    if (!token) return;
+    setPushBusy(true);
+    try {
+      await unsubscribeFromWebPush(token);
+      setPushSubscribed(false);
+      toast('Push-уведомления отключены для этого устройства.', 'info');
+    } finally {
+      setPushBusy(false);
+    }
+  }, [token, toast]);
+
+  const sendTestPush = useCallback(async () => {
+    if (!token) return;
+    setPushBusy(true);
+    try {
+      await apiFetch('/api/push/test', { method: 'POST' });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Ошибка отправки теста', 'error');
+    } finally {
+      setPushBusy(false);
+    }
+  }, [apiFetch, token, toast]);
+
   useEffect(() => {
     refreshMeta();
   }, [refreshMeta]);
@@ -245,6 +462,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const setSession = useCallback((nextToken: string | null, nextUser: PublicUser | null) => {
     setToken(nextToken);
     setUser(nextUser);
+    if (!nextToken) {
+      setNotifications([]);
+    }
     if (nextUser) {
       setLocaleState(nextUser.preferredLocale);
       setCurrencyPreview(nextUser.preferredCurrency);
@@ -278,13 +498,25 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setCartQty,
         incrementCart,
         decrementCart,
+        notifications,
+        unreadNotifications,
+        refreshNotifications,
+        markAllNotificationsRead,
+        markNotificationRead,
+        pushSupported,
+        pushPermission,
+        pushSubscribed,
+        pushBusy,
+        enablePushNotifications,
+        disablePushNotifications,
+        sendTestPush,
       }}
     >
       {children}
       {toastMsg && (
         <div
           role="status"
-          className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 rounded-xl border px-4 py-3 text-sm font-medium transition-opacity ${
+          className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 rounded-xl border px-4 py-3 text-sm font-medium transition-opacity max-w-md shadow-lg ${
             toastMsg.kind === 'error'
               ? 'border-red-200 bg-red-50 text-red-900'
               : toastMsg.kind === 'success'
