@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCategoryVisual } from '../components/CategoryVisuals';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
+import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
@@ -14,8 +15,12 @@ export function CategoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { meta, locale, countryFilter } = useApp();
   const activeSubSlug = searchParams.get('subcategory') || '';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const PAGE_SIZE = 20;
 
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
 
   const allCategories = meta?.categories || [];
@@ -31,23 +36,37 @@ export function CategoryPage() {
     if (!slug) return;
     if (isStaticWithoutApi()) {
       setProducts([]);
+      setTotal(0);
+      setTotalPages(1);
       setLoading(false);
       return;
     }
     let active = true;
     setLoading(true);
-    const sp = new URLSearchParams({ category: slug, limit: '60' });
+    const sp = new URLSearchParams({
+      category: slug,
+      page: String(page),
+      limit: String(PAGE_SIZE),
+    });
     if (activeSubSlug) sp.set('subcategory', activeSubSlug);
     if (countryFilter !== 'ALL') sp.set('country', countryFilter);
 
     fetch(apiUrl(`/api/products?${sp.toString()}`))
-      .then((r) => safeParseJson<{ items?: ProductItem[] }>(r))
+      .then((r) => safeParseJson<{ items?: ProductItem[]; total?: number; totalPages?: number }>(r))
       .then(({ isJson, data }) => {
         if (!active) return;
         setProducts(isJson && data && Array.isArray(data.items) ? data.items : []);
+        setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
+        setTotalPages(
+          isJson && data && typeof data.totalPages === 'number' ? Math.max(1, data.totalPages) : 1
+        );
       })
       .catch(() => {
-        if (active) setProducts([]);
+        if (active) {
+          setProducts([]);
+          setTotal(0);
+          setTotalPages(1);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -56,7 +75,14 @@ export function CategoryPage() {
     return () => {
       active = false;
     };
-  }, [slug, activeSubSlug, countryFilter]);
+  }, [slug, activeSubSlug, countryFilter, page]);
+
+  const handlePageChange = (nextPage: number) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    else next.delete('page');
+    setSearchParams(next);
+  };
 
   return (
     <main className="mk-container py-4 sm:py-6 space-y-4">
@@ -77,7 +103,7 @@ export function CategoryPage() {
             {category ? pickLocalized(category.name, locale) : slug}
           </h1>
           <p className="text-[13px] text-[#8C919B] tabular-nums">
-            {products.length} {t(locale, 'itemsCount')}
+            {total} {t(locale, 'itemsCount')}
           </p>
         </div>
         <div className="h-20 w-20 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-[16px] bg-[#F0F1F4]">
@@ -131,11 +157,21 @@ export function CategoryPage() {
           ))}
         </div>
       ) : products.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={PAGE_SIZE}
+            locale={locale}
+            onPageChange={handlePageChange}
+          />
+        </>
       ) : (
         <div className="mk-card p-10 text-center flex flex-col items-center border border-black/[0.05]">
           <EmptyStateSvg className="w-20 h-20 mb-3" />

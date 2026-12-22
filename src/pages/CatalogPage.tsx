@@ -3,6 +3,7 @@ import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SearchableCitySelect } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
+import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
 import { useApp } from '../lib/appContext';
@@ -29,6 +30,9 @@ export function CatalogPage() {
 
   const [items, setItems] = useState<ProductItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(Math.max(1, Number(params.get('page')) || 1));
+  const [totalPages, setTotalPages] = useState(1);
+  const PAGE_SIZE = 20;
   const [matchedOrder, setMatchedOrder] = useState<OrderInquiryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiNote, setAiNote] = useState<string | null>(null);
@@ -50,9 +54,10 @@ export function CatalogPage() {
     setQuery(params.get('q') || '');
     setCategory(params.get('category') || '');
     setSubcategory(params.get('subcategory') || '');
+    setPage(Math.max(1, Number(params.get('page')) || 1));
   }, [params]);
 
-  const loadStandard = async () => {
+  const loadStandard = async (targetPage = page) => {
     setLoading(true);
     setAiNote(null);
     setAiError(null);
@@ -66,10 +71,13 @@ export function CatalogPage() {
     if (minPrice) sp.set('minPrice', minPrice);
     if (maxPrice) sp.set('maxPrice', maxPrice);
     if (sort) sp.set('sort', sort);
+    sp.set('page', String(targetPage));
+    sp.set('limit', String(PAGE_SIZE));
 
     if (isStaticWithoutApi()) {
       setItems([]);
       setTotal(0);
+      setTotalPages(1);
       setMatchedOrder(null);
       setLoading(false);
       return;
@@ -80,14 +88,20 @@ export function CatalogPage() {
       const { isJson, data } = await safeParseJson<{
         items?: ProductItem[];
         total?: number;
+        page?: number;
+        totalPages?: number;
         matchedOrder?: OrderInquiryItem | null;
       }>(res);
       setItems(isJson && data && Array.isArray(data.items) ? data.items : []);
       setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
+      setTotalPages(
+        isJson && data && typeof data.totalPages === 'number' ? Math.max(1, data.totalPages) : 1
+      );
       setMatchedOrder(isJson && data && data.matchedOrder ? data.matchedOrder : null);
     } catch {
       setItems([]);
       setTotal(0);
+      setTotalPages(1);
       setMatchedOrder(null);
     } finally {
       setLoading(false);
@@ -99,10 +113,10 @@ export function CatalogPage() {
     if (wantAi) {
       runAiSearch();
     } else {
-      loadStandard();
+      loadStandard(page);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, subcategory, country, city, availability, sort, params]);
+  }, [category, subcategory, country, city, availability, sort, page, params]);
 
   const runAiSearch = async () => {
     if (query.trim().length < 2) return;
@@ -156,8 +170,17 @@ export function CatalogPage() {
     if (query.trim()) next.set('q', query.trim());
     if (category) next.set('category', category);
     if (subcategory) next.set('subcategory', subcategory);
+    setPage(1);
     setParams(next);
-    loadStandard();
+    loadStandard(1);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    const next = new URLSearchParams(params);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    else next.delete('page');
+    setParams(next);
   };
 
   const resetAll = () => {
@@ -170,6 +193,7 @@ export function CatalogPage() {
     setMinPrice('');
     setMaxPrice('');
     setSort('featured');
+    setPage(1);
     setMatchedOrder(null);
     setAiNote(null);
     setAiError(null);
@@ -490,11 +514,21 @@ export function CatalogPage() {
               ))}
             </div>
           ) : items.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3.5">
-              {items.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3.5">
+                {items.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={PAGE_SIZE}
+                locale={locale}
+                onPageChange={handlePageChange}
+              />
+            </>
           ) : (
             <div className="mk-card p-10 text-center flex flex-col items-center border border-black/[0.05]">
               <EmptyStateSvg className="w-20 h-20 mb-3" />

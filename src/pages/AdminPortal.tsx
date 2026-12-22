@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Pagination } from '../components/Pagination';
 import { adminRoleLabel, adminStatusLabel, getAdminStrings } from '../lib/adminI18n';
 import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
@@ -207,6 +208,15 @@ export function AdminPortal() {
   const [reportFilter, setReportFilter] = useState('ALL');
   const [ledgerFilter, setLedgerFilter] = useState('ALL');
   const [auditSearch, setAuditSearch] = useState('');
+
+  // Pagination per admin tab
+  const ADMIN_PAGE_SIZE = 15;
+  const [payPage, setPayPage] = useState(1);
+  const [bizPage, setBizPage] = useState(1);
+  const [prodPage, setProdPage] = useState(1);
+  const [userPage, setUserPage] = useState(1);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
 
   // Shared inline notes for decisions
   const [bizNotes, setBizNotes] = useState<Record<string, string>>({});
@@ -938,14 +948,20 @@ export function AdminPortal() {
                   <Search className="h-3.5 w-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     value={paySearch}
-                    onChange={(e) => setPaySearch(e.target.value)}
+                    onChange={(e) => {
+                      setPaySearch(e.target.value);
+                      setPayPage(1);
+                    }}
                     placeholder={t.searchPayPlaceholder}
                     className="w-full border border-neutral-300 bg-white pl-9 pr-3 py-2 text-xs"
                   />
                 </div>
                 <select
                   value={payFilter}
-                  onChange={(e) => setPayFilter(e.target.value)}
+                  onChange={(e) => {
+                    setPayFilter(e.target.value);
+                    setPayPage(1);
+                  }}
                   className="border border-neutral-300 bg-white px-3 py-2 text-xs font-mono"
                 >
                   <option value="ALL">
@@ -980,7 +996,9 @@ export function AdminPortal() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {filteredOrders.map((o) => {
+                      {filteredOrders
+                        .slice((payPage - 1) * ADMIN_PAGE_SIZE, payPage * ADMIN_PAGE_SIZE)
+                        .map((o) => {
                         const store = storeById.get(o.storeId);
                         const isSelected = o.id === selectedOrderId;
                         return (
@@ -1035,6 +1053,16 @@ export function AdminPortal() {
                       )}
                     </tbody>
                   </table>
+                  <Pagination
+                    page={payPage}
+                    totalPages={Math.max(1, Math.ceil(filteredOrders.length / ADMIN_PAGE_SIZE))}
+                    totalItems={filteredOrders.length}
+                    pageSize={ADMIN_PAGE_SIZE}
+                    locale={locale}
+                    onPageChange={setPayPage}
+                    scrollToTop={false}
+                    className="px-4 pb-4 border-t border-neutral-100"
+                  />
                 </div>
 
                 {selectedOrder && (
@@ -1394,7 +1422,9 @@ export function AdminPortal() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {overview.businesses.map((b) => {
+                  {overview.businesses
+                    .slice((bizPage - 1) * ADMIN_PAGE_SIZE, bizPage * ADMIN_PAGE_SIZE)
+                    .map((b) => {
                     const owner = userById.get(b.ownerUserId);
                     return (
                       <tr key={b.id}>
@@ -1471,6 +1501,16 @@ export function AdminPortal() {
                   )}
                 </tbody>
               </table>
+              <Pagination
+                page={bizPage}
+                totalPages={Math.max(1, Math.ceil(overview.businesses.length / ADMIN_PAGE_SIZE))}
+                totalItems={overview.businesses.length}
+                pageSize={ADMIN_PAGE_SIZE}
+                locale={locale}
+                onPageChange={setBizPage}
+                scrollToTop={false}
+                className="px-4 pb-4 border-t border-neutral-100"
+              />
             </div>
           )}
 
@@ -1482,14 +1522,20 @@ export function AdminPortal() {
                   <Search className="h-3.5 w-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     value={prodSearch}
-                    onChange={(e) => setProdSearch(e.target.value)}
+                    onChange={(e) => {
+                      setProdSearch(e.target.value);
+                      setProdPage(1);
+                    }}
                     placeholder={t.searchProdPlaceholder}
                     className="w-full border border-neutral-300 bg-white pl-9 pr-3 py-2 text-xs"
                   />
                 </div>
                 <select
                   value={prodFilter}
-                  onChange={(e) => setProdFilter(e.target.value)}
+                  onChange={(e) => {
+                    setProdFilter(e.target.value);
+                    setProdPage(1);
+                  }}
                   className="border border-neutral-300 bg-white px-3 py-2 text-xs font-mono"
                 >
                   <option value="ALL">{t.filterAll}</option>
@@ -1538,7 +1584,11 @@ export function AdminPortal() {
                           </tr>
                         );
                       }
-                      return rows.map((p) => (
+                      const pageRows = rows.slice(
+                        (prodPage - 1) * ADMIN_PAGE_SIZE,
+                        prodPage * ADMIN_PAGE_SIZE
+                      );
+                      return pageRows.map((p) => (
                         <tr key={p.id}>
                           <td className="px-4 py-3 font-mono">{p.sku}</td>
                           <td className="px-4 py-3">
@@ -1593,6 +1643,31 @@ export function AdminPortal() {
                     })()}
                   </tbody>
                 </table>
+                {(() => {
+                  const totalFilteredProducts = overview.products
+                    .filter((p) => prodFilter === 'ALL' || p.moderationStatus === prodFilter)
+                    .filter((p) => {
+                      const q = prodSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        p.sku.toLowerCase().includes(q) ||
+                        p.brand.toLowerCase().includes(q) ||
+                        p.translations.ru.title.toLowerCase().includes(q)
+                      );
+                    }).length;
+                  return (
+                    <Pagination
+                      page={prodPage}
+                      totalPages={Math.max(1, Math.ceil(totalFilteredProducts / ADMIN_PAGE_SIZE))}
+                      totalItems={totalFilteredProducts}
+                      pageSize={ADMIN_PAGE_SIZE}
+                      locale={locale}
+                      onPageChange={setProdPage}
+                      scrollToTop={false}
+                      className="px-4 pb-4 border-t border-neutral-100"
+                    />
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -1605,7 +1680,10 @@ export function AdminPortal() {
                   <Search className="h-3.5 w-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     value={userSearch}
-                    onChange={(e) => setUserSearch(e.target.value)}
+                    onChange={(e) => {
+                      setUserSearch(e.target.value);
+                      setUserPage(1);
+                    }}
                     placeholder={t.searchUserPlaceholder}
                     className="w-full border border-neutral-300 bg-white pl-9 pr-3 py-2 text-xs"
                   />
@@ -1647,7 +1725,9 @@ export function AdminPortal() {
                           </tr>
                         );
                       }
-                      return rows.map((u) => (
+                      return rows
+                        .slice((userPage - 1) * ADMIN_PAGE_SIZE, userPage * ADMIN_PAGE_SIZE)
+                        .map((u) => (
                         <tr key={u.id}>
                           <td className="px-4 py-3">
                             <div className="font-medium text-neutral-950">{u.name}</div>
@@ -1688,6 +1768,25 @@ export function AdminPortal() {
                     })()}
                   </tbody>
                 </table>
+                {(() => {
+                  const totalFilteredUsers = overview.users.filter((u) => {
+                    const q = userSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q);
+                  }).length;
+                  return (
+                    <Pagination
+                      page={userPage}
+                      totalPages={Math.max(1, Math.ceil(totalFilteredUsers / ADMIN_PAGE_SIZE))}
+                      totalItems={totalFilteredUsers}
+                      pageSize={ADMIN_PAGE_SIZE}
+                      locale={locale}
+                      onPageChange={setUserPage}
+                      scrollToTop={false}
+                      className="px-4 pb-4 border-t border-neutral-100"
+                    />
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -1994,7 +2093,10 @@ export function AdminPortal() {
                 <div className="flex flex-wrap items-center gap-4">
                   <select
                     value={ledgerFilter}
-                    onChange={(e) => setLedgerFilter(e.target.value)}
+                    onChange={(e) => {
+                      setLedgerFilter(e.target.value);
+                      setLedgerPage(1);
+                    }}
                     className="border border-neutral-300 bg-white px-3 py-2 text-xs font-mono"
                   >
                     <option value="ALL">{t.filterAll}</option>
@@ -2039,7 +2141,9 @@ export function AdminPortal() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
-                    {ledgerFiltered.map((l) => (
+                    {ledgerFiltered
+                      .slice((ledgerPage - 1) * ADMIN_PAGE_SIZE, ledgerPage * ADMIN_PAGE_SIZE)
+                      .map((l) => (
                       <tr key={l.id}>
                         <td className="px-4 py-3 font-mono whitespace-nowrap">
                           {formatDate(l.createdAt, locale)}
@@ -2069,6 +2173,16 @@ export function AdminPortal() {
                     )}
                   </tbody>
                 </table>
+                <Pagination
+                  page={ledgerPage}
+                  totalPages={Math.max(1, Math.ceil(ledgerFiltered.length / ADMIN_PAGE_SIZE))}
+                  totalItems={ledgerFiltered.length}
+                  pageSize={ADMIN_PAGE_SIZE}
+                  locale={locale}
+                  onPageChange={setLedgerPage}
+                  scrollToTop={false}
+                  className="px-4 pb-4 border-t border-neutral-100"
+                />
               </div>
             </div>
           )}
@@ -2192,7 +2306,10 @@ export function AdminPortal() {
                 <Search className="h-3.5 w-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={auditSearch}
-                  onChange={(e) => setAuditSearch(e.target.value)}
+                  onChange={(e) => {
+                    setAuditSearch(e.target.value);
+                    setAuditPage(1);
+                  }}
                   placeholder={t.searchAuditPlaceholder}
                   className="w-full border border-neutral-300 bg-white pl-9 pr-3 py-2 text-xs"
                 />
@@ -2227,7 +2344,9 @@ export function AdminPortal() {
                           </tr>
                         );
                       }
-                      return rows.map((a) => (
+                      return rows
+                        .slice((auditPage - 1) * ADMIN_PAGE_SIZE, auditPage * ADMIN_PAGE_SIZE)
+                        .map((a) => (
                         <tr key={a.id}>
                           <td className="px-4 py-3 font-mono whitespace-nowrap">
                             {formatDate(a.createdAt, locale)}
@@ -2240,6 +2359,29 @@ export function AdminPortal() {
                     })()}
                   </tbody>
                 </table>
+                {(() => {
+                  const totalFilteredAudit = overview.auditLogs.filter((a) => {
+                    const q = auditSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      a.actorEmail.toLowerCase().includes(q) ||
+                      a.action.toLowerCase().includes(q) ||
+                      a.summary.toLowerCase().includes(q)
+                    );
+                  }).length;
+                  return (
+                    <Pagination
+                      page={auditPage}
+                      totalPages={Math.max(1, Math.ceil(totalFilteredAudit / ADMIN_PAGE_SIZE))}
+                      totalItems={totalFilteredAudit}
+                      pageSize={ADMIN_PAGE_SIZE}
+                      locale={locale}
+                      onPageChange={setAuditPage}
+                      scrollToTop={false}
+                      className="px-4 pb-4 border-t border-neutral-100"
+                    />
+                  );
+                })()}
               </div>
             </div>
           )}

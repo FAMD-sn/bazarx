@@ -596,7 +596,8 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
     availability = '',
     sort = 'featured',
     storeSlug = '',
-    limit = '60',
+    page = '1',
+    limit = '20',
   } = req.query as Record<string, string>;
 
   const promotedIds = getActivePromotedProductIds();
@@ -729,10 +730,17 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
     }
   }
 
-  const maxItems = Math.min(Math.max(Number(limit) || 60, 1), 120);
+  const maxItems = Math.min(Math.max(Number(limit) || 20, 1), 60);
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / maxItems));
+  const safePage = Math.min(Math.max(1, Math.floor(Number(page) || 1)), totalPages);
+  const offset = (safePage - 1) * maxItems;
   res.json({
-    total: items.length,
-    items: items.slice(0, maxItems).map((p) => enrichProduct(p, promotedIds)),
+    total,
+    page: safePage,
+    limit: maxItems,
+    totalPages,
+    items: items.slice(offset, offset + maxItems).map((p) => enrichProduct(p, promotedIds)),
     matchedOrder,
   });
 });
@@ -760,7 +768,7 @@ app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
       ...req.user.recentlyViewedIds.filter((id) => id !== product.id),
     ].slice(0, 20);
   }
-  db.save();
+  db.saveLazy();
 
   const promotedIds = getActivePromotedProductIds();
   const similar = db.data.products
@@ -934,12 +942,28 @@ app.get('/api/stores/:slug', (req, res) => {
     return;
   }
   store.viewsCount += 1;
-  db.save();
+  db.saveLazy();
+  const { page = '1', limit = '20' } = req.query as Record<string, string>;
+  const pageSize = Math.min(Math.max(Number(limit) || 20, 1), 60);
   const promotedIds = getActivePromotedProductIds();
-  const products = db.data.products
-    .filter((p) => p.storeId === store.id && p.isActive && p.moderationStatus === 'APPROVED')
+  const allProducts = db.data.products.filter(
+    (p) => p.storeId === store.id && p.isActive && p.moderationStatus === 'APPROVED'
+  );
+  const totalProducts = allProducts.length;
+  const totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+  const safePage = Math.min(Math.max(1, Math.floor(Number(page) || 1)), totalPages);
+  const offset = (safePage - 1) * pageSize;
+  const products = allProducts
+    .slice(offset, offset + pageSize)
     .map((p) => enrichProduct(p, promotedIds));
-  res.json({ store: { ...store, contacts: resolveStoreContacts(store) }, products });
+  res.json({
+    store: { ...store, contacts: resolveStoreContacts(store) },
+    totalProducts,
+    page: safePage,
+    limit: pageSize,
+    totalPages,
+    products,
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

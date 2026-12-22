@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { formatDeliverySummary, getCityLabel } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
+import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
@@ -18,28 +19,48 @@ export function StorePage() {
 
   const [store, setStore] = useState<StoreSummary | null>(null);
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const PAGE_SIZE = 20;
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setPage(1);
+  }, [slug]);
 
   useEffect(() => {
     if (isStaticWithoutApi()) {
       setStore(null);
       setProducts([]);
+      setTotalProducts(0);
+      setTotalPages(1);
       setLoading(false);
       return;
     }
     let alive = true;
     setLoading(true);
-    fetch(apiUrl(`/api/stores/${slug}`))
+    fetch(apiUrl(`/api/stores/${slug}?page=${page}&limit=${PAGE_SIZE}`))
       .then(async (r) => {
         if (!r.ok) throw new Error('Not found');
-        const { isJson, data } = await safeParseJson<{ store?: StoreSummary; products?: ProductItem[] }>(r);
+        const { isJson, data } = await safeParseJson<{
+          store?: StoreSummary;
+          products?: ProductItem[];
+          totalProducts?: number;
+          totalPages?: number;
+        }>(r);
         if (!isJson || !data) throw new Error('Invalid response');
         return data;
       })
       .then((res) => {
         if (!alive) return;
         setStore(res.store || null);
-        setProducts(res.products || []);
+        const list = res.products || [];
+        setProducts(list);
+        setTotalProducts(
+          typeof res.totalProducts === 'number' ? res.totalProducts : list.length
+        );
+        setTotalPages(typeof res.totalPages === 'number' ? Math.max(1, res.totalPages) : 1);
       })
       .catch(() => {
         if (alive) setStore(null);
@@ -50,7 +71,7 @@ export function StorePage() {
     return () => {
       alive = false;
     };
-  }, [slug]);
+  }, [slug, page]);
 
   if (loading) {
     return (
@@ -187,7 +208,7 @@ export function StorePage() {
             {t(locale, 'productsInStore')}
           </h2>
           <span className="text-[13px] text-[#8C919B] tabular-nums">
-            {products.length} {t(locale, 'itemsCount')}
+            {totalProducts} {t(locale, 'itemsCount')}
           </span>
         </div>
 
@@ -197,11 +218,21 @@ export function StorePage() {
             <p className="text-[13px] text-[#6E737D]">{t(locale, 'sellerProductsEmpty')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={totalProducts}
+              pageSize={PAGE_SIZE}
+              locale={locale}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </section>
     </main>

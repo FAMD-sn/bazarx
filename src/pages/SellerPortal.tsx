@@ -25,6 +25,7 @@ import { Link } from 'react-router-dom';
 import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
+import { Pagination } from '../components/Pagination';
 import { useApp } from '../lib/appContext';
 import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
@@ -37,7 +38,12 @@ import type {
   ProductItem,
   StoreSummary,
 } from '../lib/types';
+import { clampText, readDraft, useDraftSaver } from '../lib/usePersistentDraft';
 import { uxStatusLabel, uxT } from '../lib/uxI18n';
+
+const ONBOARDING_DRAFT_KEY = 'bazarx_draft_onboarding_v1';
+const PRODUCT_DRAFT_KEY = 'bazarx_draft_product_v1';
+const SELLER_PAGE_SIZE = 10;
 
 interface CardInfo {
   configured: boolean;
@@ -134,28 +140,75 @@ export function SellerPortal() {
   // Incoming buyer order inquiries
   const [orders, setOrders] = useState<OrderInquiryItem[]>([]);
   const [orderStatusBusyId, setOrderStatusBusyId] = useState<string | null>(null);
+  const [productsPage, setProductsPage] = useState(1);
+  const [ordersPage, setOrdersPage] = useState(1);
+
+  // Saved onboarding draft hydration (survives accidental refresh / battery death)
+  const obDraft = useMemo(() => readDraft<Record<string, unknown>>(ONBOARDING_DRAFT_KEY), []);
+  const prodDraft = useMemo(() => readDraft<Record<string, unknown>>(PRODUCT_DRAFT_KEY), []);
 
   // Onboarding form
-  const [obAccountType, setObAccountType] = useState<'COMPANY' | 'INDIVIDUAL'>('COMPANY');
-  const [obCompanyForm, setObCompanyForm] = useState('IP');
-  const [obLegalName, setObLegalName] = useState('');
-  const [obRegNum, setObRegNum] = useState('');
-  const [obCountry, setObCountry] = useState<CountryCode>('TJ');
-  const [obCity, setObCity] = useState('dushanbe');
-  const [obDeliveryCities, setObDeliveryCities] = useState<string[]>(['dushanbe']);
-  const [obDeliveryNote, setObDeliveryNote] = useState('');
-  const [obPhone, setObPhone] = useState('');
-  const [obStoreName, setObStoreName] = useState('');
-  const [obDesc, setObDesc] = useState('');
-  const [obAddress, setObAddress] = useState('');
-  const [obDocName, setObDocName] = useState('');
-  const [obTelegram, setObTelegram] = useState('');
-  const [obWhatsapp, setObWhatsapp] = useState('');
-  const [obInstagram, setObInstagram] = useState('');
-  const [obTiktok, setObTiktok] = useState('');
-  const [obWebsite, setObWebsite] = useState('');
+  const [obAccountType, setObAccountType] = useState<'COMPANY' | 'INDIVIDUAL'>(
+    obDraft?.accountType === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'COMPANY'
+  );
+  const [obCompanyForm, setObCompanyForm] = useState(
+    typeof obDraft?.companyForm === 'string' ? obDraft.companyForm : 'IP'
+  );
+  const [obLegalName, setObLegalName] = useState(
+    typeof obDraft?.legalName === 'string' ? obDraft.legalName.slice(0, 160) : ''
+  );
+  const [obRegNum, setObRegNum] = useState(
+    typeof obDraft?.regNum === 'string' ? obDraft.regNum.slice(0, 60) : ''
+  );
+  const [obCountry, setObCountry] = useState<CountryCode>(
+    obDraft?.country === 'UZ' ? 'UZ' : 'TJ'
+  );
+  const [obCity, setObCity] = useState(
+    typeof obDraft?.city === 'string' && obDraft.city ? obDraft.city : 'dushanbe'
+  );
+  const [obDeliveryCities, setObDeliveryCities] = useState<string[]>(
+    Array.isArray(obDraft?.deliveryCities) && obDraft.deliveryCities.length > 0
+      ? (obDraft.deliveryCities as string[])
+      : ['dushanbe']
+  );
+  const [obDeliveryNote, setObDeliveryNote] = useState(
+    typeof obDraft?.deliveryNote === 'string' ? obDraft.deliveryNote.slice(0, 200) : ''
+  );
+  const [obPhone, setObPhone] = useState(
+    typeof obDraft?.phone === 'string' ? obDraft.phone.slice(0, 32) : ''
+  );
+  const [obStoreName, setObStoreName] = useState(
+    typeof obDraft?.storeName === 'string' ? obDraft.storeName.slice(0, 80) : ''
+  );
+  const [obDesc, setObDesc] = useState(
+    typeof obDraft?.desc === 'string' ? obDraft.desc.slice(0, 800) : ''
+  );
+  const [obAddress, setObAddress] = useState(
+    typeof obDraft?.address === 'string' ? obDraft.address.slice(0, 160) : ''
+  );
+  const [obDocName, setObDocName] = useState(
+    typeof obDraft?.docName === 'string' ? obDraft.docName.slice(0, 120) : ''
+  );
+  const [obTelegram, setObTelegram] = useState(
+    typeof obDraft?.telegram === 'string' ? obDraft.telegram.slice(0, 160) : ''
+  );
+  const [obWhatsapp, setObWhatsapp] = useState(
+    typeof obDraft?.whatsapp === 'string' ? obDraft.whatsapp.slice(0, 160) : ''
+  );
+  const [obInstagram, setObInstagram] = useState(
+    typeof obDraft?.instagram === 'string' ? obDraft.instagram.slice(0, 160) : ''
+  );
+  const [obTiktok, setObTiktok] = useState(
+    typeof obDraft?.tiktok === 'string' ? obDraft.tiktok.slice(0, 160) : ''
+  );
+  const [obWebsite, setObWebsite] = useState(
+    typeof obDraft?.website === 'string' ? obDraft.website.slice(0, 200) : ''
+  );
   const [obAcceptedTerms, setObAcceptedTerms] = useState(false);
-  const [obShowOptional, setObShowOptional] = useState(false);
+  const [obShowOptional, setObShowOptional] = useState(
+    Boolean(obDraft?.desc || obDraft?.address || obDraft?.deliveryNote || obDraft?.telegram)
+  );
+  const [obDescWarning, setObDescWarning] = useState(false);
   const [obError, setObError] = useState<string | null>(null);
   const [obSubmitting, setObSubmitting] = useState(false);
 
@@ -174,22 +227,83 @@ export function SellerPortal() {
   const [cHours, setCHours] = useState('');
   const [cSaving, setCSaving] = useState(false);
 
-  // Create Product form
-  const [pTitle, setPTitle] = useState('');
-  const [pDesc, setPDesc] = useState('');
-  const [pBrand, setPBrand] = useState('');
-  const [pModel, setPModel] = useState('');
-  const [pPrice, setPPrice] = useState('');
-  const [pCategoryId, setPCategoryId] = useState('cat_electronics');
-  const [pSubcategoryId, setPSubcategoryId] = useState('');
-  const [pAvailability, setPAvailability] = useState<'IN_STOCK' | 'LIMITED' | 'PREORDER'>('IN_STOCK');
+  // Create Product form (restores text draft automatically)
+  const [pTitle, setPTitle] = useState(
+    typeof prodDraft?.title === 'string' ? prodDraft.title.slice(0, 160) : ''
+  );
+  const [pDesc, setPDesc] = useState(
+    typeof prodDraft?.desc === 'string' ? prodDraft.desc.slice(0, 3000) : ''
+  );
+  const [pBrand, setPBrand] = useState(
+    typeof prodDraft?.brand === 'string' ? prodDraft.brand.slice(0, 80) : ''
+  );
+  const [pModel, setPModel] = useState(
+    typeof prodDraft?.model === 'string' ? prodDraft.model.slice(0, 120) : ''
+  );
+  const [pPrice, setPPrice] = useState(
+    typeof prodDraft?.price === 'string' ? prodDraft.price : ''
+  );
+  const [pCategoryId, setPCategoryId] = useState(
+    typeof prodDraft?.categoryId === 'string' && prodDraft.categoryId
+      ? prodDraft.categoryId
+      : 'cat_electronics'
+  );
+  const [pSubcategoryId, setPSubcategoryId] = useState(
+    typeof prodDraft?.subcategoryId === 'string' ? prodDraft.subcategoryId : ''
+  );
+  const [pAvailability, setPAvailability] = useState<'IN_STOCK' | 'LIMITED' | 'PREORDER'>(
+    prodDraft?.availability === 'LIMITED' || prodDraft?.availability === 'PREORDER'
+      ? prodDraft.availability
+      : 'IN_STOCK'
+  );
   const [pImages, setPImages] = useState<string[]>([]);
   const [pSourceLocale, setPSourceLocale] = useState<Locale>(locale);
   const [pTranslations, setPTranslations] = useState<
     Record<string, { title: string; description: string; specs: Array<{ key: string; value: string }>; manualOverride?: boolean }>
   >({});
+  const [pDescWarning, setPDescWarning] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const obDraftSaver = useDraftSaver(
+    ONBOARDING_DRAFT_KEY,
+    {
+      accountType: obAccountType,
+      companyForm: obCompanyForm,
+      legalName: obLegalName,
+      regNum: obRegNum,
+      country: obCountry,
+      city: obCity,
+      deliveryCities: obDeliveryCities,
+      deliveryNote: obDeliveryNote,
+      phone: obPhone,
+      storeName: obStoreName,
+      desc: obDesc,
+      address: obAddress,
+      docName: obDocName,
+      telegram: obTelegram,
+      whatsapp: obWhatsapp,
+      instagram: obInstagram,
+      tiktok: obTiktok,
+      website: obWebsite,
+    },
+    Boolean(user && !overview?.business)
+  );
+
+  const prodDraftSaver = useDraftSaver(
+    PRODUCT_DRAFT_KEY,
+    {
+      title: pTitle,
+      desc: pDesc,
+      brand: pBrand,
+      model: pModel,
+      price: pPrice,
+      categoryId: pCategoryId,
+      subcategoryId: pSubcategoryId,
+      availability: pAvailability,
+    },
+    Boolean(user && overview?.business)
+  );
 
   // Ad Booking form
   const [adFormatId, setAdFormatId] = useState('VIP_PRODUCT');
@@ -482,6 +596,7 @@ export function SellerPortal() {
           acceptedTerms: true,
         }),
       });
+      obDraftSaver.clear();
       toast(t(locale, 'saved'), 'success');
       await loadOverview();
     } catch (err) {
@@ -642,6 +757,8 @@ export function SellerPortal() {
       setPPrice('');
       setPImages([]);
       setPTranslations({});
+      setPDescWarning(false);
+      prodDraftSaver.clear();
       setTab('products');
       await loadOverview();
     } catch (err) {
@@ -962,7 +1079,7 @@ export function SellerPortal() {
                 required
                 value={obStoreName}
                 onChange={(e) => {
-                  setObStoreName(e.target.value);
+                  setObStoreName(clampText(e.target.value, 80).value);
                   if (obError) setObError(null);
                 }}
                 placeholder={obCopy.storePlaceholder}
@@ -998,7 +1115,7 @@ export function SellerPortal() {
                 required
                 value={obLegalName}
                 onChange={(e) => {
-                  setObLegalName(e.target.value);
+                  setObLegalName(clampText(e.target.value, 160).value);
                   if (obError) setObError(null);
                 }}
                 placeholder={
@@ -1017,7 +1134,7 @@ export function SellerPortal() {
                 required
                 value={obRegNum}
                 onChange={(e) => {
-                  setObRegNum(e.target.value);
+                  setObRegNum(clampText(e.target.value, 60).value);
                   if (obError) setObError(null);
                 }}
                 placeholder={
@@ -1108,7 +1225,7 @@ export function SellerPortal() {
                   />
                   <input
                     value={obDeliveryNote}
-                    onChange={(e) => setObDeliveryNote(e.target.value)}
+                    onChange={(e) => setObDeliveryNote(clampText(e.target.value, 200).value)}
                     placeholder={ordT(locale, 'deliveryNotePlaceholder')}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#111111]"
                   />
@@ -1120,23 +1237,45 @@ export function SellerPortal() {
                   </label>
                   <input
                     value={obAddress}
-                    onChange={(e) => setObAddress(e.target.value)}
+                    onChange={(e) => setObAddress(clampText(e.target.value, 160).value)}
                     placeholder="Улица, дом, рынок (или «онлайн»)"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {t(locale, 'sellerStoreDesc')}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {t(locale, 'sellerStoreDesc')}
+                    </label>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        obDesc.length >= 800 ? 'text-amber-600 font-bold' : 'text-[#8C919B]'
+                      }`}
+                    >
+                      {obDesc.length} / 800
+                    </span>
+                  </div>
                   <textarea
-                    rows={2}
+                    rows={3}
                     value={obDesc}
-                    onChange={(e) => setObDesc(e.target.value)}
-                    placeholder="Коротко о ваших товарах"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                    onChange={(e) => {
+                      const next = clampText(e.target.value, 800);
+                      setObDesc(next.value);
+                      setObDescWarning(next.truncated || next.value.length >= 800);
+                    }}
+                    placeholder="Коротко о ваших товарах (до 800 символов)"
+                    className={`w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:bg-white ${
+                      obDescWarning
+                        ? 'border-amber-400 focus:border-amber-500'
+                        : 'border-slate-200 focus:border-[#111111]'
+                    }`}
                   />
+                  {obDescWarning && (
+                    <p className="mt-1 text-[11px] font-medium text-amber-700">
+                      Больше 800 символов нельзя — лишний текст автоматически урезан.
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1200,6 +1339,36 @@ export function SellerPortal() {
               {obCopy.termsTail}
             </span>
           </label>
+
+          {(obDraftSaver.savedAt || obStoreName || obDesc) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8C919B]">
+              <span>Черновик автоматически сохраняется на вашем устройстве.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  obDraftSaver.clear();
+                  setObLegalName('');
+                  setObRegNum('');
+                  setObPhone('');
+                  setObStoreName('');
+                  setObDesc('');
+                  setObAddress('');
+                  setObDeliveryNote('');
+                  setObDocName('');
+                  setObTelegram('');
+                  setObWhatsapp('');
+                  setObInstagram('');
+                  setObTiktok('');
+                  setObWebsite('');
+                  setObDescWarning(false);
+                  setObError(null);
+                }}
+                className="underline hover:text-[#111111] cursor-pointer"
+              >
+                Очистить черновик
+              </button>
+            </div>
+          )}
 
           {obError && (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
@@ -1431,7 +1600,9 @@ export function SellerPortal() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(overview?.products || []).map((p) => (
+                {(overview?.products || [])
+                  .slice((productsPage - 1) * SELLER_PAGE_SIZE, productsPage * SELLER_PAGE_SIZE)
+                  .map((p) => (
                   <tr key={p.id} className="hover:bg-[#F5F5F7] transition">
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.sku}</td>
                     <td className="px-4 py-3">
@@ -1494,6 +1665,17 @@ export function SellerPortal() {
               </tbody>
             </table>
           </div>
+          <div className="px-4 pb-4">
+            <Pagination
+              page={productsPage}
+              totalPages={Math.max(1, Math.ceil((overview?.products.length || 0) / SELLER_PAGE_SIZE))}
+              totalItems={overview?.products.length || 0}
+              pageSize={SELLER_PAGE_SIZE}
+              locale={locale}
+              onPageChange={setProductsPage}
+              scrollToTop={false}
+            />
+          </div>
         </div>
       )}
 
@@ -1515,7 +1697,9 @@ export function SellerPortal() {
             </p>
           ) : (
             <div className="space-y-3">
-              {orders.map((ord) => (
+              {orders
+                .slice((ordersPage - 1) * SELLER_PAGE_SIZE, ordersPage * SELLER_PAGE_SIZE)
+                .map((ord) => (
                 <div
                   key={ord.id}
                   className="rounded-[14px] border border-black/[0.07] bg-[#F5F5F7]/60 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
@@ -1582,6 +1766,15 @@ export function SellerPortal() {
                   </div>
                 </div>
               ))}
+              <Pagination
+                page={ordersPage}
+                totalPages={Math.max(1, Math.ceil(orders.length / SELLER_PAGE_SIZE))}
+                totalItems={orders.length}
+                pageSize={SELLER_PAGE_SIZE}
+                locale={locale}
+                onPageChange={setOrdersPage}
+                scrollToTop={false}
+              />
             </div>
           )}
         </div>
@@ -1637,7 +1830,7 @@ export function SellerPortal() {
               <input
                 required
                 value={pBrand}
-                onChange={(e) => setPBrand(e.target.value)}
+                onChange={(e) => setPBrand(clampText(e.target.value, 80).value)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
               />
             </div>
@@ -1648,7 +1841,7 @@ export function SellerPortal() {
               <input
                 required
                 value={pModel}
-                onChange={(e) => setPModel(e.target.value)}
+                onChange={(e) => setPModel(clampText(e.target.value, 120).value)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
               />
             </div>
@@ -1699,31 +1892,79 @@ export function SellerPortal() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              {t(locale, 'sellerProductTitle')}
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                {t(locale, 'sellerProductTitle')}
+              </label>
+              <span className="font-mono text-[11px] text-[#8C919B] tabular-nums">
+                {pTitle.length} / 160
+              </span>
+            </div>
             <input
               required
               minLength={3}
               value={pTitle}
-              onChange={(e) => setPTitle(e.target.value)}
+              onChange={(e) => setPTitle(clampText(e.target.value, 160).value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              {t(locale, 'sellerProductDesc')}
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                {t(locale, 'sellerProductDesc')}
+              </label>
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  pDesc.length >= 3000 ? 'text-amber-600 font-bold' : 'text-[#8C919B]'
+                }`}
+              >
+                {pDesc.length} / 3000
+              </span>
+            </div>
             <textarea
               required
               minLength={10}
               rows={4}
               value={pDesc}
-              onChange={(e) => setPDesc(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              onChange={(e) => {
+                const next = clampText(e.target.value, 3000);
+                setPDesc(next.value);
+                setPDescWarning(next.truncated || next.value.length >= 3000);
+              }}
+              className={`w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:bg-white ${
+                pDescWarning
+                  ? 'border-amber-400 focus:border-amber-500'
+                  : 'border-slate-200 focus:border-[#111111]'
+              }`}
             />
+            {pDescWarning && (
+              <p className="mt-1 text-[11px] font-medium text-amber-700">
+                Больше 3000 символов нельзя — лишний текст автоматически урезан.
+              </p>
+            )}
           </div>
+
+          {(prodDraftSaver.savedAt || pTitle || pDesc) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8C919B]">
+              <span>Черновик товара сохраняется автоматически (кроме фото).</span>
+              <button
+                type="button"
+                onClick={() => {
+                  prodDraftSaver.clear();
+                  setPTitle('');
+                  setPDesc('');
+                  setPBrand('');
+                  setPModel('');
+                  setPPrice('');
+                  setPDescWarning(false);
+                }}
+                className="underline hover:text-[#111111] cursor-pointer"
+              >
+                Очистить черновик
+              </button>
+            </div>
+          )}
 
           <div className="space-y-2.5">
             <label className="block text-xs font-bold text-slate-700">

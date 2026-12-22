@@ -898,13 +898,13 @@ class BazarxDatabase {
     }
   }
 
-  private scheduleFirestoreSync() {
+  private scheduleFirestoreSync(delayMs = 350) {
     if (!isFirebaseConfigured()) return;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => {
       this.syncTimer = null;
       void syncDatabaseToFirestore(this.data);
-    }, 350);
+    }, delayMs);
   }
 
   public async flushFirestoreSync(): Promise<void> {
@@ -929,6 +929,17 @@ class BazarxDatabase {
     }
     if (!Array.isArray(this.data.telegramVerifications)) {
       this.data.telegramVerifications = [];
+      changed = true;
+    }
+    // Prune expired sessions and cap audit logs to keep Firestore reads/storage minimal
+    const nowIso = new Date().toISOString();
+    const freshSessions = (this.data.sessions || []).filter((s) => s.expiresAt > nowIso);
+    if (freshSessions.length !== (this.data.sessions || []).length) {
+      this.data.sessions = freshSessions;
+      changed = true;
+    }
+    if (this.data.auditLogs && this.data.auditLogs.length > 300) {
+      this.data.auditLogs = this.data.auditLogs.slice(0, 300);
       changed = true;
     }
     // Keep full TJ/UZ city directory synced for all searchable pickers
@@ -1088,7 +1099,18 @@ class BazarxDatabase {
 
   public save() {
     this.persistData(this.data);
-    this.scheduleFirestoreSync();
+    this.scheduleFirestoreSync(350);
+  }
+
+  /**
+   * Coalesces high-frequency non-critical updates (such as view counters)
+   * into at most one Firestore sync per 30 seconds to minimize write bills.
+   */
+  public saveLazy(delayMs = 30_000) {
+    this.persistData(this.data);
+    if (!this.syncTimer) {
+      this.scheduleFirestoreSync(delayMs);
+    }
   }
 
   public backfillSkus() {
@@ -1200,8 +1222,8 @@ class BazarxDatabase {
       summary,
       createdAt: new Date().toISOString(),
     });
-    if (this.data.auditLogs.length > 500) {
-      this.data.auditLogs = this.data.auditLogs.slice(0, 500);
+    if (this.data.auditLogs.length > 300) {
+      this.data.auditLogs = this.data.auditLogs.slice(0, 300);
     }
     this.save();
   }
