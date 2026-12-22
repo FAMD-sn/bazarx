@@ -18,12 +18,21 @@ import {
   Upload,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
 import { useApp } from '../lib/appContext';
 import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
-import type { CountryCode, Locale, ManualPaymentOrder, ProductItem, StoreSummary } from '../lib/types';
+import { ordStatusLabel, ordT } from '../lib/orderI18n';
+import type {
+  CountryCode,
+  Locale,
+  ManualPaymentOrder,
+  OrderInquiryItem,
+  ProductItem,
+  StoreSummary,
+} from '../lib/types';
 import { uxStatusLabel, uxT } from '../lib/uxI18n';
 
 interface CardInfo {
@@ -94,7 +103,7 @@ interface SellerOverview {
   }>;
 }
 
-type SellerTab = 'products' | 'create' | 'contacts' | 'plans' | 'ads' | 'payments' | 'telegram' | 'backup';
+type SellerTab = 'products' | 'orders' | 'create' | 'contacts' | 'plans' | 'ads' | 'payments' | 'telegram' | 'backup';
 
 export function SellerPortal() {
   const { user, meta, locale, apiFetch, refreshUser, toast } = useApp();
@@ -116,11 +125,17 @@ export function SellerPortal() {
   const [txIdDrafts, setTxIdDrafts] = useState<Record<string, string>>({});
   const [uploadingOrderId, setUploadingOrderId] = useState<string | null>(null);
 
+  // Incoming buyer order inquiries
+  const [orders, setOrders] = useState<OrderInquiryItem[]>([]);
+  const [orderStatusBusyId, setOrderStatusBusyId] = useState<string | null>(null);
+
   // Onboarding form
   const [obLegalName, setObLegalName] = useState('');
   const [obRegNum, setObRegNum] = useState('');
   const [obCountry, setObCountry] = useState<CountryCode>('UZ');
   const [obCity, setObCity] = useState('tashkent');
+  const [obDeliveryCities, setObDeliveryCities] = useState<string[]>(['tashkent']);
+  const [obDeliveryNote, setObDeliveryNote] = useState('');
   const [obPhone, setObPhone] = useState('');
   const [obStoreName, setObStoreName] = useState('');
   const [obDesc, setObDesc] = useState('');
@@ -132,7 +147,11 @@ export function SellerPortal() {
   const [obTiktok, setObTiktok] = useState('');
   const [obWebsite, setObWebsite] = useState('');
 
-  // Store contact channels editor
+  // Store contact channels & delivery editor
+  const [cCountry, setCCountry] = useState<CountryCode>('TJ');
+  const [cCity, setCCity] = useState('dushanbe');
+  const [cDeliveryCities, setCDeliveryCities] = useState<string[]>([]);
+  const [cDeliveryNote, setCDeliveryNote] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cTelegram, setCTelegram] = useState('');
   const [cWhatsapp, setCWhatsapp] = useState('');
@@ -195,15 +214,21 @@ export function SellerPortal() {
     if (!user) return;
     setLoading(true);
     try {
-      const [data, payData, tgData] = await Promise.all([
+      const [data, payData, tgData, ordersData] = await Promise.all([
         apiFetch<SellerOverview>('/api/seller/overview'),
         apiFetch<{ orders: ManualPaymentOrder[]; cardInfo: CardInfo | null; botUsername: string | null }>(
           '/api/seller/payments'
         ).catch(() => ({ orders: [], cardInfo: null, botUsername: null })),
         apiFetch<TelegramVerifyStatus>('/api/telegram/verify/status').catch(() => null),
+        apiFetch<{ items: OrderInquiryItem[] }>('/api/seller/orders').catch(() => ({ items: [] })),
       ]);
       setOverview(data);
+      setOrders(ordersData.items || []);
       if (data.store) {
+        setCCountry(data.store.country);
+        setCCity(data.store.city || 'dushanbe');
+        setCDeliveryCities(data.store.deliveryCities || []);
+        setCDeliveryNote(data.store.deliveryNote || '');
         setCPhone(data.store.contacts.phone || '');
         setCTelegram(data.store.contacts.telegram || '');
         setCWhatsapp(data.store.contacts.whatsapp || '');
@@ -387,6 +412,8 @@ export function SellerPortal() {
           registrationNumber: obRegNum,
           country: obCountry,
           city: obCity,
+          deliveryCities: obDeliveryCities.length > 0 ? obDeliveryCities : [obCity],
+          deliveryNote: obDeliveryNote.trim() || undefined,
           contactPhone: obPhone,
           storeName: obStoreName,
           storeDescription: obDesc,
@@ -413,6 +440,10 @@ export function SellerPortal() {
       await apiFetch('/api/seller/store/contacts', {
         method: 'PATCH',
         body: JSON.stringify({
+          country: cCountry,
+          city: cCity,
+          deliveryCities: cDeliveryCities,
+          deliveryNote: cDeliveryNote.trim(),
           phone: cPhone.trim() || undefined,
           telegram: cTelegram.trim(),
           whatsapp: cWhatsapp.trim(),
@@ -429,6 +460,25 @@ export function SellerPortal() {
       toast(err instanceof Error ? err.message : 'Failed to save contacts', 'error');
     } finally {
       setCSaving(false);
+    }
+  };
+
+  const handleUpdateOrderStatus = async (
+    orderId: string,
+    status: OrderInquiryItem['status'],
+  ) => {
+    setOrderStatusBusyId(orderId);
+    try {
+      await apiFetch(`/api/seller/orders/${orderId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+      toast(t(locale, 'saved'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to update status', 'error');
+    } finally {
+      setOrderStatusBusyId(null);
     }
   };
 
@@ -689,9 +739,10 @@ export function SellerPortal() {
                 onChange={(e) => {
                   const c = e.target.value as CountryCode;
                   setObCountry(c);
-                  setObCity(c === 'TJ' ? 'dushanbe' : 'tashkent');
+                  const nextCity = c === 'TJ' ? 'dushanbe' : 'tashkent';
+                  setObCity(nextCity);
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[42px] text-sm outline-none focus:border-[#111111] focus:bg-white"
               >
                 <option value="UZ">UZ (UZS)</option>
                 <option value="TJ">TJ (TJS)</option>
@@ -701,11 +752,13 @@ export function SellerPortal() {
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
                 {t(locale, 'cityLabel')}
               </label>
-              <input
-                required
+              <SearchableCitySelect
+                country={obCountry}
                 value={obCity}
-                onChange={(e) => setObCity(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                onChange={(slug, c) => {
+                  setObCity(slug);
+                  if (c) setObCountry(c);
+                }}
               />
             </div>
             <div>
@@ -717,7 +770,30 @@ export function SellerPortal() {
                 value={obPhone}
                 onChange={(e) => setObPhone(e.target.value)}
                 placeholder="+992 / +998"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 h-[42px] text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-black/[0.06] bg-[#F5F5F7]/70 p-3.5 space-y-3">
+            <div>
+              <p className="text-xs font-bold text-[#111111]">{ordT(locale, 'deliveryTitle')}</p>
+              <p className="text-[11px] text-[#6E737D] mt-0.5">{ordT(locale, 'deliveryDesc')}</p>
+            </div>
+            <DeliveryCitiesPicker
+              value={obDeliveryCities}
+              onChange={setObDeliveryCities}
+              defaultCountry={obCountry}
+            />
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {ordT(locale, 'deliveryNoteLabel')}
+              </label>
+              <input
+                value={obDeliveryNote}
+                onChange={(e) => setObDeliveryNote(e.target.value)}
+                placeholder={ordT(locale, 'deliveryNotePlaceholder')}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#111111]"
               />
             </div>
           </div>
@@ -855,8 +931,14 @@ export function SellerPortal() {
   ).length;
   const tgVerified = Boolean(tgStatus?.telegramVerified || user.telegramVerified);
 
+  const newOrdersCount = orders.filter((o) => o.status === 'NEW').length;
+
   const tabs: Array<{ id: SellerTab; label: string }> = [
     { id: 'products', label: `${t(locale, 'sellerTabProducts')} (${overview?.products.length ?? 0})` },
+    {
+      id: 'orders',
+      label: `${ordT(locale, 'sellerTabOrders')} (${newOrdersCount > 0 ? `${newOrdersCount} / ` : ''}${orders.length})`,
+    },
     { id: 'create', label: t(locale, 'sellerAddProduct') },
     { id: 'contacts', label: uxT(locale, 'sellerTabContacts') },
     { id: 'telegram', label: tgVerified ? `✓ ${t(locale, 'sellerTabTelegram')}` : t(locale, 'sellerTabTelegram') },
@@ -1118,6 +1200,96 @@ export function SellerPortal() {
         </div>
       )}
 
+      {/* TAB: ORDERS */}
+      {tab === 'orders' && (
+        <div className="mk-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-extrabold text-[#111111]">
+              {ordT(locale, 'sellerOrdersTitle')}
+            </h2>
+            <span className="text-xs font-mono text-[#6E737D] tabular-nums">
+              {orders.length}
+            </span>
+          </div>
+
+          {orders.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[#6E737D]">
+              {ordT(locale, 'sellerOrdersEmpty')}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {orders.map((ord) => (
+                <div
+                  key={ord.id}
+                  className="rounded-[14px] border border-black/[0.07] bg-[#F5F5F7]/60 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono font-bold text-[#111111] bg-white border border-black/[0.08] px-2 py-0.5 rounded-[7px]">
+                        {ord.orderCode}
+                      </span>
+                      <span className="font-mono text-[#6E737D]">
+                        {t(locale, 'skuLabel')}: {ord.productSku}
+                      </span>
+                      <span className="rounded-[6px] bg-black/[0.06] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#111111]">
+                        {ord.channel}
+                      </span>
+                      <span className="text-[#8C919B]">
+                        {formatDate(ord.createdAt, locale)}
+                      </span>
+                    </div>
+
+                    <p className="text-[14px] font-bold text-[#111111]">{ord.productTitle}</p>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6E737D]">
+                      <span className="tabular-nums font-semibold text-[#111111]">
+                        {ord.quantity} × {formatMoney(ord.unitPrice, ord.currency, locale)} ={' '}
+                        {formatMoney(ord.totalPrice, ord.currency, locale)}
+                      </span>
+                      {ord.buyerCity && (
+                        <span>
+                          {ordT(locale, 'orderCityLabel')}:{' '}
+                          <strong className="text-[#111111]">
+                            {getCityLabel(meta?.regions || [], ord.buyerCity, locale) || ord.buyerCity}
+                          </strong>
+                        </span>
+                      )}
+                      {ord.buyerName && <span>{ord.buyerName}</span>}
+                    </div>
+
+                    {ord.comment && (
+                      <p className="text-[12px] text-[#374151] italic">«{ord.comment}»</p>
+                    )}
+                  </div>
+
+                  <div className="shrink-0 flex items-center gap-2">
+                    <select
+                      disabled={orderStatusBusyId === ord.id}
+                      value={ord.status}
+                      onChange={(e) =>
+                        handleUpdateOrderStatus(
+                          ord.id,
+                          e.target.value as OrderInquiryItem['status'],
+                        )
+                      }
+                      className="rounded-[10px] border border-black/[0.1] bg-white px-3 h-9 text-[12px] font-semibold text-[#111111] focus:outline-none disabled:opacity-50"
+                    >
+                      {(['NEW', 'CONTACTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] as const).map(
+                        (st) => (
+                          <option key={st} value={st}>
+                            {ordStatusLabel(locale, st)}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAB: CREATE PRODUCT */}
       {tab === 'create' && (
         <form onSubmit={handleCreateProduct} className="mk-card max-w-3xl p-5 sm:p-7 space-y-5">
@@ -1355,6 +1527,70 @@ export function SellerPortal() {
                 <p className="text-[13px] text-[#6E737D] mt-0.5 leading-snug">
                   {uxT(locale, 'sellerContactsDesc')}
                 </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-black/[0.06] bg-[#F5F5F7]/70 p-4 space-y-3">
+              <div>
+                <h3 className="text-xs font-bold text-[#111111]">
+                  {ordT(locale, 'cityAndDeliveryTitle')}
+                </h3>
+                <p className="text-[11px] text-[#6E737D] mt-0.5">
+                  {ordT(locale, 'deliveryDesc')}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    {t(locale, 'countryLabel')}
+                  </label>
+                  <select
+                    value={cCountry}
+                    onChange={(e) => {
+                      const c = e.target.value as CountryCode;
+                      setCCountry(c);
+                      setCCity(c === 'TJ' ? 'dushanbe' : 'tashkent');
+                    }}
+                    className="w-full rounded-[10px] border border-slate-200 bg-white px-3 h-[42px] text-sm outline-none focus:border-[#111111]"
+                  >
+                    <option value="UZ">UZ (UZS)</option>
+                    <option value="TJ">TJ (TJS)</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    {t(locale, 'cityLabel')}
+                  </label>
+                  <SearchableCitySelect
+                    country={cCountry}
+                    value={cCity}
+                    onChange={(slug, c) => {
+                      setCCity(slug);
+                      if (c) setCCountry(c);
+                    }}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  {ordT(locale, 'deliveryTitle')}
+                </label>
+                <DeliveryCitiesPicker
+                  value={cDeliveryCities}
+                  onChange={setCDeliveryCities}
+                  defaultCountry={cCountry}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {ordT(locale, 'deliveryNoteLabel')}
+                </label>
+                <input
+                  value={cDeliveryNote}
+                  onChange={(e) => setCDeliveryNote(e.target.value)}
+                  placeholder={ordT(locale, 'deliveryNotePlaceholder')}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#111111]"
+                />
               </div>
             </div>
 

@@ -3,12 +3,25 @@ import { useState } from 'react';
 import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { buildSafeExternalHref, buildSafeTelHref, extractHandlePreview } from '../lib/contacts';
+import { ordT } from '../lib/orderI18n';
+import { buildPrefilledTelegramUrl, buildPrefilledWhatsAppUrl } from '../lib/orderMessage';
 import type { StoreSummary } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
+
+export type ContactChannelKind =
+  | 'CHAT'
+  | 'TELEGRAM'
+  | 'WHATSAPP'
+  | 'INSTAGRAM'
+  | 'TIKTOK'
+  | 'PHONE'
+  | 'WEBSITE';
 
 interface ContactChannelsProps {
   contacts?: StoreSummary['contacts'];
   productId?: string;
+  prefillText?: string;
+  onChannelClick?: (channel: ContactChannelKind) => void;
   onOpenChat?: () => void;
   compact?: boolean;
   showHeading?: boolean;
@@ -19,6 +32,8 @@ interface ContactChannelsProps {
 export function ContactChannels({
   contacts,
   productId,
+  prefillText,
+  onChannelClick,
   onOpenChat,
   compact = false,
   showHeading = false,
@@ -28,14 +43,30 @@ export function ContactChannels({
   const { locale, toast } = useApp();
   const [copied, setCopied] = useState(false);
 
-  const trackClick = () => {
-    if (!productId) return;
-    fetch(apiUrl(`/api/products/${productId}/contact-click`), { method: 'POST' }).catch(() => {});
+  const trackClick = (channel: ContactChannelKind, copyOrderForSocial = false) => {
+    if (copyOrderForSocial && prefillText) {
+      navigator.clipboard?.writeText(prefillText).catch(() => {});
+      toast(ordT(locale, 'orderSocialCopiedToast'), 'success');
+    }
+    if (onChannelClick) {
+      onChannelClick(channel);
+    } else if (productId) {
+      fetch(apiUrl(`/api/products/${productId}/contact-click`), {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {});
+    }
   };
 
   const telHref = buildSafeTelHref(contacts?.phone);
-  const telegramHref = buildSafeExternalHref(contacts?.telegram);
-  const whatsappHref = buildSafeExternalHref(contacts?.whatsapp);
+  const rawTelegram = buildSafeExternalHref(contacts?.telegram);
+  const rawWhatsapp = buildSafeExternalHref(contacts?.whatsapp);
+  const telegramHref = prefillText
+    ? buildPrefilledTelegramUrl(rawTelegram || undefined, prefillText) || rawTelegram
+    : rawTelegram;
+  const whatsappHref = prefillText
+    ? buildPrefilledWhatsAppUrl(rawWhatsapp || undefined, prefillText) || rawWhatsapp
+    : rawWhatsapp;
   const instagramHref = buildSafeExternalHref(contacts?.instagram);
   const tiktokHref = buildSafeExternalHref(contacts?.tiktok);
   const websiteHref = buildSafeExternalHref(contacts?.website);
@@ -56,7 +87,7 @@ export function ContactChannels({
     }
   };
 
-  const btnSize = compact ? 'h-9 px-3 text-[12px]' : 'h-10 px-3.5 text-[13px]';
+  const btnSize = compact ? 'h-9 px-3 text-[12px]' : 'h-11 px-3.5 text-[13px]';
 
   return (
     <div className="space-y-2.5">
@@ -70,7 +101,9 @@ export function ContactChannels({
         {onOpenChat && (
           <button
             type="button"
-            onClick={onOpenChat}
+            onClick={() => {
+              onOpenChat();
+            }}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#111111] font-semibold text-white hover:bg-[#262626] transition-colors cursor-pointer ${btnSize} ${
               !compact && !telHref ? 'col-span-2' : ''
             }`}
@@ -83,7 +116,7 @@ export function ContactChannels({
         {telHref && contacts?.phone && (
           <a
             href={telHref}
-            onClick={trackClick}
+            onClick={() => trackClick('PHONE', false)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#F0F1F4] font-semibold text-[#111111] hover:bg-[#E5E7EB] transition-colors ${btnSize}`}
           >
             <Phone className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -96,7 +129,7 @@ export function ContactChannels({
             href={telegramHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={trackClick}
+            onClick={() => trackClick('TELEGRAM', false)}
             title={extractHandlePreview(telegramHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#229ED9] font-semibold text-white hover:bg-[#1B8CC2] transition-colors ${btnSize}`}
           >
@@ -110,7 +143,7 @@ export function ContactChannels({
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={trackClick}
+            onClick={() => trackClick('WHATSAPP', false)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#16A34A] font-semibold text-white hover:bg-[#15803D] transition-colors ${btnSize}`}
           >
             <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -123,7 +156,7 @@ export function ContactChannels({
             href={instagramHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={trackClick}
+            onClick={() => trackClick('INSTAGRAM', true)}
             title={extractHandlePreview(instagramHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
@@ -137,7 +170,7 @@ export function ContactChannels({
             href={tiktokHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={trackClick}
+            onClick={() => trackClick('TIKTOK', true)}
             title={extractHandlePreview(tiktokHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
@@ -151,7 +184,7 @@ export function ContactChannels({
             href={websiteHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={trackClick}
+            onClick={() => trackClick('WEBSITE', true)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
             <Globe className="h-4 w-4 shrink-0" strokeWidth={1.75} />

@@ -71,6 +71,7 @@ import type {
   Store,
   User,
   UserRole,
+  OrderInquiry,
 } from './server/types.ts';
 import { attachChatWebSocket } from './server/ws.ts';
 
@@ -173,6 +174,8 @@ const businessOnboardingSchema = z.object({
   instagram: z.string().max(160).optional(),
   tiktok: z.string().max(160).optional(),
   website: z.string().max(200).optional(),
+  deliveryCities: z.array(z.string().min(1).max(60)).max(120).optional(),
+  deliveryNote: z.string().max(200).optional(),
   documentName: z.string().max(120).optional(),
   documentMimeType: z.string().max(60).optional(),
   documentSizeBytes: z.number().int().min(0).max(5_000_000).optional(),
@@ -334,6 +337,8 @@ function enrichProduct(p: Product, promotedIds: Set<string>) {
           country: store.country,
           city: store.city,
           verificationStatus: store.verificationStatus,
+          deliveryCities: store.deliveryCities || (store.city ? [store.city] : []),
+          deliveryNote: store.deliveryNote || '',
           isDemoSeed: store.isDemoSeed,
           contacts: resolveStoreContacts(store),
           workingHours: store.workingHours,
@@ -594,7 +599,16 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
     items = items.filter((p) => p.country === country);
   }
   if (city) {
-    items = items.filter((p) => p.city.toLowerCase() === city.toLowerCase());
+    const cityNorm = city.toLowerCase();
+    items = items.filter((p) => {
+      if (p.city.toLowerCase() === cityNorm) return true;
+      const store = db.data.stores.find((s) => s.id === p.storeId);
+      const zones = store?.deliveryCities || [];
+      if (zones.includes('ALL')) return true;
+      if (zones.includes('ALL_TJ') && db.data.regions.find((r) => r.country === 'TJ')?.cities.some((c) => c.slug === cityNorm)) return true;
+      if (zones.includes('ALL_UZ') && db.data.regions.find((r) => r.country === 'UZ')?.cities.some((c) => c.slug === cityNorm)) return true;
+      return zones.some((z) => z.toLowerCase() === cityNorm);
+    });
   }
   if (currency === 'UZS' || currency === 'TJS') {
     items = items.filter((p) => p.currency === currency);
@@ -607,9 +621,17 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
   if (minPrice && Number.isFinite(minP)) items = items.filter((p) => p.price >= minP);
   if (maxPrice && Number.isFinite(maxP)) items = items.filter((p) => p.price <= maxP);
 
-  // Smart fuzzy multilingual search with transliteration & synonyms
-  if (q.trim()) {
-    const normQuery = normalizeSearchToken(q);
+  // Allow direct lookup by Order Code (e.g. BX-7F3K9M)
+  const trimmedQ = q.trim();
+  const matchedOrder = trimmedQ
+    ? db.data.orderInquiries.find(
+        (o) => o.orderCode.toLowerCase() === trimmedQ.toLowerCase()
+      ) || null
+    : null;
+
+  // Smart fuzzy multilingual search with transliteration, SKU, Order Code & synonyms
+  if (trimmedQ) {
+    const normQuery = normalizeSearchToken(trimmedQ);
     const tokens = normQuery.split(' ').filter((t) => t.length >= 2);
     const expandedTokens = tokens.flatMap((t) => [t, ...(SYNONYMS[t] || [])]);
 
@@ -629,7 +651,8 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
         ].join(' ');
         const haystack = normalizeSearchToken(allText);
         let score = 0;
-        if (p.sku.toLowerCase() === q.trim().toLowerCase()) score += 100;
+        if (matchedOrder && p.id === matchedOrder.productId) score += 200;
+        if (p.sku.toLowerCase() === trimmedQ.toLowerCase()) score += 120;
         if (haystack.includes(normQuery)) score += 30;
         for (const t of tokens) {
           if (haystack.includes(t)) score += 15;
@@ -680,6 +703,7 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
   res.json({
     total: items.length,
     items: items.slice(0, maxItems).map((p) => enrichProduct(p, promotedIds)),
+    matchedOrder,
   });
 });
 
@@ -737,6 +761,119 @@ app.post('/api/products/:id/contact-click', optionalAuth, (req, res) => {
   if (store) store.contactsClickedCount += 1;
   db.save();
   res.json({ ok: true });
+});
+
+// Create a tracked Order Inquiry with unique BX-XXXXXX code and pre-filled message
+app.post('/api/orders/inquiry', optionalAuth, rateLimit(40, 60_000, 'order-inquiry'), (req: AuthedRequest, res) => {
+  const schema = z.object({
+    productId: z.string().min(2).max(80),
+    quantity: z.number().int().min(1).max(999).default(1),
+    buyerCity: z.string().max(80).optional(),
+    comment: z.string().max(300).optional(),
+    channel: z.enum(['CHAT', 'TELEGRAM', 'WHATSAPP', 'INSTAGRAM', 'TIKTOK', 'PHONE', 'COPY']).default('COPY'),
+    locale: localeSchema.default('ru'),
+    productUrl: z.string().max(400).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid inquiry payload' });
+    return;
+  }
+  const product = db.data.products.find((p) => p.id === parsed.data.productId);
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const store = db.data.stores.find((s) => s.id === product.storeId);
+  const title =
+    product.translations[parsed.data.locale]?.title ||
+    product.translations.ru?.title ||
+    product.translations.en?.title ||
+    product.brand;
+  const totalPrice = Number((product.price * parsed.data.quantity).toFixed(2));
+  const orderCode = db.generateOrderCode();
+  const safeCity = parsed.data.buyerCity?.trim() || '';
+  const safeComment = parsed.data.comment?.trim() || '';
+
+  const cityObj = db.data.regions
+    .flatMap((r) => r.cities)
+    .find((c) => c.slug === safeCity.toLowerCase());
+  const cityDisplay = cityObj ? cityObj.name[parsed.data.locale] || cityObj.name.ru : safeCity;
+
+  const lines: string[] =
+    parsed.data.locale === 'en'
+      ? [
+          `Hello! Order inquiry ${orderCode} on BAZARX`,
+          `Product: ${title}`,
+          `SKU: ${product.sku}`,
+          `Qty: ${parsed.data.quantity} × ${product.price.toLocaleString('en-US')} ${product.currency} = ${totalPrice.toLocaleString('en-US')} ${product.currency}`,
+          ...(cityDisplay ? [`Delivery city: ${cityDisplay}`] : []),
+          ...(safeComment ? [`Note: ${safeComment}`] : []),
+          ...(parsed.data.productUrl && isSafeHttpUrl(parsed.data.productUrl) ? [`Link: ${parsed.data.productUrl}`] : []),
+        ]
+      : [
+          `Здравствуйте! Хочу оформить заказ ${orderCode} на BAZARX`,
+          `Товар: ${title}`,
+          `Артикул товара: ${product.sku}`,
+          `Количество: ${parsed.data.quantity} шт. × ${product.price.toLocaleString('ru-RU')} ${product.currency} = ${totalPrice.toLocaleString('ru-RU')} ${product.currency}`,
+          ...(cityDisplay ? [`Город доставки: ${cityDisplay}`] : []),
+          ...(safeComment ? [`Комментарий: ${safeComment}`] : []),
+          ...(parsed.data.productUrl && isSafeHttpUrl(parsed.data.productUrl) ? [`Ссылка: ${parsed.data.productUrl}`] : []),
+        ];
+
+  const messageText = lines.join('\n');
+  const inquiry: OrderInquiry = {
+    id: createId('ord'),
+    orderCode,
+    productId: product.id,
+    productSku: product.sku,
+    productTitle: title,
+    storeId: product.storeId,
+    storeName: store?.name || '',
+    buyerUserId: req.user?.id,
+    buyerName: req.user?.name,
+    buyerCity: safeCity || undefined,
+    quantity: parsed.data.quantity,
+    unitPrice: product.price,
+    totalPrice,
+    currency: product.currency,
+    channel: parsed.data.channel,
+    comment: safeComment || undefined,
+    messageText,
+    status: 'NEW',
+    createdAt: new Date().toISOString(),
+  };
+
+  db.data.orderInquiries.unshift(inquiry);
+  if (db.data.orderInquiries.length > 5000) {
+    db.data.orderInquiries = db.data.orderInquiries.slice(0, 5000);
+  }
+  product.contactClicks += 1;
+  if (store) store.contactsClickedCount += 1;
+  db.save();
+
+  res.status(201).json({ inquiry, messageText });
+});
+
+app.get('/api/orders/lookup/:code', (req, res) => {
+  const code = String(req.params.code || '').trim().toLowerCase();
+  if (!code) {
+    res.status(400).json({ error: 'Code is required' });
+    return;
+  }
+  const promotedIds = getActivePromotedProductIds();
+  const order = db.data.orderInquiries.find((o) => o.orderCode.toLowerCase() === code) || null;
+  const product = order
+    ? db.data.products.find((p) => p.id === order.productId)
+    : db.data.products.find((p) => p.sku.toLowerCase() === code);
+  if (!order && !product) {
+    res.status(404).json({ error: 'Order or SKU not found' });
+    return;
+  }
+  res.json({
+    order,
+    product: product ? enrichProduct(product, promotedIds) : null,
+  });
 });
 
 app.get('/api/stores', (req, res) => {
@@ -1137,6 +1274,37 @@ app.get('/api/seller/overview', authRequired, (req: AuthedRequest, res) => {
   });
 });
 
+app.get('/api/seller/orders', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  if (!store) {
+    res.json({ items: [] });
+    return;
+  }
+  const items = db.data.orderInquiries.filter((o) => o.storeId === store.id);
+  res.json({ items });
+});
+
+app.patch('/api/seller/orders/:id', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  const order = db.data.orderInquiries.find((o) => o.id === req.params.id);
+  if (!store || !order || order.storeId !== store.id) {
+    res.status(404).json({ error: 'Order not found' });
+    return;
+  }
+  const parsed = z
+    .object({ status: z.enum(['NEW', 'CONTACTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED']) })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid status' });
+    return;
+  }
+  order.status = parsed.data.status;
+  db.save();
+  res.json({ order });
+});
+
 app.patch('/api/seller/store/contacts', authRequired, (req: AuthedRequest, res) => {
   const user = req.user!;
   const store = db.data.stores.find((s) => s.ownerUserId === user.id);
@@ -1153,6 +1321,10 @@ app.patch('/api/seller/store/contacts', authRequired, (req: AuthedRequest, res) 
     website: z.string().max(200).optional(),
     workingHours: z.string().max(80).optional(),
     address: z.string().max(160).optional(),
+    country: countrySchema.optional(),
+    city: z.string().min(2).max(60).optional(),
+    deliveryCities: z.array(z.string().min(1).max(60)).max(120).optional(),
+    deliveryNote: z.string().max(200).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -1197,6 +1369,29 @@ app.patch('/api/seller/store/contacts', authRequired, (req: AuthedRequest, res) 
   }
   if (parsed.data.address !== undefined && parsed.data.address.trim().length >= 3) {
     store.address = parsed.data.address.trim();
+  }
+  if (parsed.data.country !== undefined) {
+    store.country = parsed.data.country;
+  }
+  if (parsed.data.city !== undefined && parsed.data.city.trim().length >= 2) {
+    store.city = parsed.data.city.trim().toLowerCase();
+    const regionObj = db.data.regions.find((r) => r.country === store.country);
+    const cityObj = regionObj?.cities.find((c) => c.slug === store.city);
+    if (cityObj) store.region = cityObj.region;
+    // Sync city into existing products of this store
+    for (const p of db.data.products) {
+      if (p.storeId === store.id) {
+        p.country = store.country;
+        p.city = store.city;
+        p.region = store.region;
+      }
+    }
+  }
+  if (parsed.data.deliveryCities !== undefined) {
+    store.deliveryCities = Array.from(new Set(parsed.data.deliveryCities.map((v) => v.trim()).filter(Boolean)));
+  }
+  if (parsed.data.deliveryNote !== undefined) {
+    store.deliveryNote = parsed.data.deliveryNote.trim();
   }
   store.updatedAt = new Date().toISOString();
   db.save();
@@ -1284,6 +1479,11 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
       website: safeWebsite,
     },
     verificationStatus: 'PENDING_VERIFICATION',
+    deliveryCities:
+      parsed.data.deliveryCities && parsed.data.deliveryCities.length > 0
+        ? Array.from(new Set(parsed.data.deliveryCities))
+        : [business.city],
+    deliveryNote: parsed.data.deliveryNote?.trim() || '',
     skuPrefix: generateSkuPrefix(user.email),
     nextSkuNumber: 1,
     isFeatured: false,

@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { SearchableCitySelect } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
 import { useApp } from '../lib/appContext';
-import { pickLocalized, t } from '../lib/i18n';
-import type { ProductItem } from '../lib/types';
+import { formatMoney, pickLocalized, t } from '../lib/i18n';
+import { ordStatusLabel, ordT } from '../lib/orderI18n';
+import type { CountryCode, OrderInquiryItem, ProductItem } from '../lib/types';
 
 export function CatalogPage() {
   const { meta, locale, countryFilter } = useApp();
@@ -27,6 +29,7 @@ export function CatalogPage() {
 
   const [items, setItems] = useState<ProductItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [matchedOrder, setMatchedOrder] = useState<OrderInquiryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -42,10 +45,6 @@ export function CatalogPage() {
         .filter((c) => c.parentId === activeTop.id)
         .sort((a, b) => a.sortOrder - b.sortOrder)
     : [];
-
-  const cities = (meta?.regions || []).flatMap((r) =>
-    !country || r.country === country ? r.cities : []
-  );
 
   useEffect(() => {
     setQuery(params.get('q') || '');
@@ -71,18 +70,25 @@ export function CatalogPage() {
     if (isStaticWithoutApi()) {
       setItems([]);
       setTotal(0);
+      setMatchedOrder(null);
       setLoading(false);
       return;
     }
 
     try {
       const res = await fetch(apiUrl(`/api/products?${sp.toString()}`));
-      const { isJson, data } = await safeParseJson<{ items?: ProductItem[]; total?: number }>(res);
+      const { isJson, data } = await safeParseJson<{
+        items?: ProductItem[];
+        total?: number;
+        matchedOrder?: OrderInquiryItem | null;
+      }>(res);
       setItems(isJson && data && Array.isArray(data.items) ? data.items : []);
       setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
+      setMatchedOrder(isJson && data && data.matchedOrder ? data.matchedOrder : null);
     } catch {
       setItems([]);
       setTotal(0);
+      setMatchedOrder(null);
     } finally {
       setLoading(false);
     }
@@ -103,6 +109,7 @@ export function CatalogPage() {
     setAiBusy(true);
     setLoading(true);
     setAiError(null);
+    setMatchedOrder(null);
     if (isStaticWithoutApi()) {
       setAiError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
       setAiBusy(false);
@@ -163,6 +170,7 @@ export function CatalogPage() {
     setMinPrice('');
     setMaxPrice('');
     setSort('featured');
+    setMatchedOrder(null);
     setAiNote(null);
     setAiError(null);
     setParams({});
@@ -236,14 +244,13 @@ export function CatalogPage() {
         <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
           {t(locale, 'cityLabel')}
         </label>
-        <select value={city} onChange={(e) => setCity(e.target.value)} className={selectClass}>
-          <option value="">{t(locale, 'allCities')}</option>
-          {cities.map((c) => (
-            <option key={c.slug} value={c.slug}>
-              {pickLocalized(c.name, locale)}
-            </option>
-          ))}
-        </select>
+        <SearchableCitySelect
+          value={city}
+          onChange={(slug) => setCity(slug)}
+          country={(country as CountryCode) || ''}
+          allowEmpty
+          emptyLabel={t(locale, 'allCities')}
+        />
       </div>
 
       <div>
@@ -352,32 +359,83 @@ export function CatalogPage() {
       </div>
 
       {/* Inline Search & Instant Chips */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <form onSubmit={handleSubmit} className="flex-1 flex gap-2">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t(locale, 'searchPlaceholder')}
-            className="flex-1 rounded-[12px] bg-white border border-black/[0.06] px-3.5 h-10 text-[14px] text-[#111111] focus:border-[#111111]/30 focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-[12px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white hover:bg-[#262626] cursor-pointer whitespace-nowrap"
-          >
-            {t(locale, 'searchBtn')}
-          </button>
-          <button
-            type="button"
-            onClick={runAiSearch}
-            disabled={aiBusy || query.trim().length < 2}
-            className="inline-flex items-center gap-1.5 rounded-[12px] bg-white border border-black/[0.08] px-3.5 h-10 text-[13px] font-semibold text-[#111111] hover:bg-[#F0F1F4] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-          >
-            <Sparkles className="w-4 h-4" strokeWidth={1.75} />
-            <span className="hidden sm:inline">{t(locale, 'aiSearchLabel')}</span>
-          </button>
-        </form>
+      <div className="space-y-1.5">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <form onSubmit={handleSubmit} className="flex-1 flex gap-2">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t(locale, 'searchPlaceholder')}
+              className="flex-1 rounded-[12px] bg-white border border-black/[0.06] px-3.5 h-10 text-[14px] text-[#111111] focus:border-[#111111]/30 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-[12px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white hover:bg-[#262626] cursor-pointer whitespace-nowrap"
+            >
+              {t(locale, 'searchBtn')}
+            </button>
+            <button
+              type="button"
+              onClick={runAiSearch}
+              disabled={aiBusy || query.trim().length < 2}
+              className="inline-flex items-center gap-1.5 rounded-[12px] bg-white border border-black/[0.08] px-3.5 h-10 text-[13px] font-semibold text-[#111111] hover:bg-[#F0F1F4] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">{t(locale, 'aiSearchLabel')}</span>
+            </button>
+          </form>
+        </div>
+        <p className="text-[11px] text-[#8C919B] px-1">
+          {ordT(locale, 'orderLookupHint')}
+        </p>
       </div>
+
+      {matchedOrder && (
+        <div className="rounded-[16px] bg-white border border-[#0F8A43]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="font-semibold text-[#0F8A43]">
+                {ordT(locale, 'orderMatchedBadge')}
+              </span>
+              <span className="font-mono font-bold text-[#111111]">
+                {matchedOrder.orderCode}
+              </span>
+              <span className="text-[#8C919B]">·</span>
+              <span className="font-mono text-[#6E737D]">
+                {t(locale, 'skuLabel')}: {matchedOrder.productSku}
+              </span>
+            </div>
+            <p className="text-[14px] font-bold text-[#111111] truncate">
+              {matchedOrder.productTitle}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6E737D]">
+              <span className="tabular-nums">
+                {matchedOrder.quantity} × {formatMoney(matchedOrder.unitPrice, matchedOrder.currency, locale)} ={' '}
+                <strong className="text-[#111111]">
+                  {formatMoney(matchedOrder.totalPrice, matchedOrder.currency, locale)}
+                </strong>
+              </span>
+              {matchedOrder.buyerCity && (
+                <span>
+                  {ordT(locale, 'orderCityLabel')}: {matchedOrder.buyerCity}
+                </span>
+              )}
+              {matchedOrder.comment && (
+                <span className="italic">«{matchedOrder.comment}»</span>
+              )}
+            </div>
+          </div>
+          <div className="shrink-0 flex sm:flex-col items-start sm:items-end gap-1.5">
+            <span className="rounded-[8px] bg-[#0F8A43]/[0.08] px-2.5 py-1 text-[12px] font-semibold text-[#0F8A43]">
+              {ordStatusLabel(locale, matchedOrder.status)}
+            </span>
+            <span className="text-[11px] font-mono text-[#8C919B]">
+              {matchedOrder.channel}
+            </span>
+          </div>
+        </div>
+      )}
 
       {aiNote && (
         <div className="rounded-[12px] bg-white border border-black/[0.06] px-4 py-2.5 text-[13px] text-[#111111]">

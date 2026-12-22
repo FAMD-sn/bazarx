@@ -185,6 +185,8 @@ export interface Store {
     website?: string;
   };
   verificationStatus: VerificationStatus;
+  deliveryCities?: string[];
+  deliveryNote?: string;
   skuPrefix: string;
   nextSkuNumber: number;
   isFeatured: boolean;
@@ -382,6 +384,28 @@ export interface SystemSettings {
   defaultLocale: Locale;
 }
 
+export interface OrderInquiry {
+  id: string;
+  orderCode: string;
+  productId: string;
+  productSku: string;
+  productTitle: string;
+  storeId: string;
+  storeName: string;
+  buyerUserId?: string;
+  buyerName?: string;
+  buyerCity?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  currency: CurrencyCode;
+  channel: 'CHAT' | 'TELEGRAM' | 'WHATSAPP' | 'INSTAGRAM' | 'TIKTOK' | 'PHONE' | 'COPY';
+  comment?: string;
+  messageText: string;
+  status: 'NEW' | 'CONTACTED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  createdAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   businesses: BusinessAccount[];
@@ -393,6 +417,7 @@ export interface DatabaseSchema {
   adFormats: AdFormatConfig[];
   adBookings: AdBooking[];
   paymentOrders: ManualPaymentOrder[];
+  orderInquiries: OrderInquiry[];
   telegramVerifications: TelegramVerificationSession[];
   conversations: Conversation[];
   messages: ChatMessage[];

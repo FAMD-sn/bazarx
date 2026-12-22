@@ -82,8 +82,8 @@ export function AuthPage() {
   };
 
   return (
-    <main className="mx-auto max-w-[420px] px-4 py-10 sm:py-16">
-      <div className="mk-card rounded-[18px] p-6 sm:p-7 space-y-5">
+    <main className="mx-auto max-w-[420px] px-3 sm:px-4 pt-4 pb-24 sm:py-14">
+      <div className="mk-card rounded-[18px] p-5 sm:p-7 border border-black/[0.06] space-y-5">
         <div className="flex flex-col items-center text-center space-y-2">
           <BrandMark className="w-10 h-10" />
           <h1 className="text-[22px] font-bold text-[#111111] tracking-tight">

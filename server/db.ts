@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { generateSkuPrefix, hashPassword, hashToken } from './auth.ts';
+import { buildAllRegions } from './cities.ts';
 import type {
   AdFormatConfig,
   AuditLog,
@@ -34,122 +35,7 @@ export function slugify(text: string): string {
 }
 
 function buildRegions(): RegionInfo[] {
-  return [
-    {
-      country: 'UZ',
-      currency: 'UZS',
-      name: {
-        ru: 'Узбекистан',
-        tg: 'Ӯзбекистон',
-        'uz-Latn': "O'zbekiston",
-        'uz-Cyrl': 'Ўзбекистон',
-        en: 'Uzbekistan',
-      },
-      cities: [
-        {
-          slug: 'tashkent',
-          region: 'Tashkent City',
-          name: {
-            ru: 'Ташкент',
-            tg: 'Тошканд',
-            'uz-Latn': 'Toshkent',
-            'uz-Cyrl': 'Тошкент',
-            en: 'Tashkent',
-          },
-        },
-        {
-          slug: 'samarkand',
-          region: 'Samarkand Region',
-          name: {
-            ru: 'Самарканд',
-            tg: 'Самарқанд',
-            'uz-Latn': 'Samarqand',
-            'uz-Cyrl': 'Самарқанд',
-            en: 'Samarkand',
-          },
-        },
-        {
-          slug: 'bukhara',
-          region: 'Bukhara Region',
-          name: {
-            ru: 'Бухара',
-            tg: 'Бухоро',
-            'uz-Latn': 'Buxoro',
-            'uz-Cyrl': 'Бухоро',
-            en: 'Bukhara',
-          },
-        },
-        {
-          slug: 'fergana',
-          region: 'Fergana Region',
-          name: {
-            ru: 'Фергана',
-            tg: 'Фарғона',
-            'uz-Latn': "Farg'ona",
-            'uz-Cyrl': 'Фарғона',
-            en: 'Fergana',
-          },
-        },
-      ],
-    },
-    {
-      country: 'TJ',
-      currency: 'TJS',
-      name: {
-        ru: 'Таджикистан',
-        tg: 'Тоҷикистон',
-        'uz-Latn': 'Tojikiston',
-        'uz-Cyrl': 'Тоҷикистон',
-        en: 'Tajikistan',
-      },
-      cities: [
-        {
-          slug: 'dushanbe',
-          region: 'Dushanbe',
-          name: {
-            ru: 'Душанбе',
-            tg: 'Душанбе',
-            'uz-Latn': 'Dushanbe',
-            'uz-Cyrl': 'Душанбе',
-            en: 'Dushanbe',
-          },
-        },
-        {
-          slug: 'khujand',
-          region: 'Sughd Region',
-          name: {
-            ru: 'Худжанд',
-            tg: 'Хуҷанд',
-            'uz-Latn': 'Xoʻjand',
-            'uz-Cyrl': 'Хўжанд',
-            en: 'Khujand',
-          },
-        },
-        {
-          slug: 'bokhtar',
-          region: 'Khatlon Region',
-          name: {
-            ru: 'Бохтар',
-            tg: 'Бохтар',
-            'uz-Latn': 'Boxtar',
-            'uz-Cyrl': 'Бохтар',
-            en: 'Bokhtar',
-          },
-        },
-        {
-          slug: 'khorog',
-          region: 'GBAO',
-          name: {
-            ru: 'Хорог',
-            tg: 'Хоруғ',
-            'uz-Latn': "Xorug'",
-            'uz-Cyrl': 'Хоруғ',
-            en: 'Khorog',
-          },
-        },
-      ],
-    },
-  ];
+  return buildAllRegions();
 }
 
 // Exact 6 top-level categories requested by BAZARX product spec
@@ -944,6 +830,7 @@ function buildCleanDb(): DatabaseSchema {
     adFormats: buildAdFormats(),
     adBookings: [],
     paymentOrders: [],
+    orderInquiries: [],
     telegramVerifications: [],
     conversations: [],
     messages: [],
@@ -984,9 +871,25 @@ class BazarxDatabase {
       this.data.paymentOrders = [];
       changed = true;
     }
+    if (!Array.isArray(this.data.orderInquiries)) {
+      this.data.orderInquiries = [];
+      changed = true;
+    }
     if (!Array.isArray(this.data.telegramVerifications)) {
       this.data.telegramVerifications = [];
       changed = true;
+    }
+    // Keep full TJ/UZ city directory synced for all searchable pickers
+    const totalCities = this.data.regions.reduce((acc, r) => acc + r.cities.length, 0);
+    if (totalCities < 60) {
+      this.data.regions = buildRegions();
+      changed = true;
+    }
+    for (const s of this.data.stores) {
+      if (!Array.isArray(s.deliveryCities)) {
+        s.deliveryCities = s.city ? [s.city] : [];
+        changed = true;
+      }
     }
     if (this.data.settings.aiReceiptOcrEnabled === undefined) {
       this.data.settings.aiReceiptOcrEnabled = true;
@@ -1175,6 +1078,25 @@ class BazarxDatabase {
     store.nextSkuNumber += 1;
     this.save();
     return sku;
+  }
+
+  public generateOrderCode(): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const bytes = crypto.randomBytes(6);
+      let suffix = '';
+      for (let i = 0; i < 6; i++) {
+        suffix += alphabet[bytes[i] % alphabet.length];
+      }
+      const code = `BX-${suffix}`;
+      if (
+        !this.data.orderInquiries.some((o) => o.orderCode === code) &&
+        !this.data.paymentOrders.some((o) => o.orderCode === code)
+      ) {
+        return code;
+      }
+    }
+    return `BX-${Date.now().toString(36).toUpperCase().slice(-6)}`;
   }
 
   public getUserByToken = (rawToken: string): User | undefined => {

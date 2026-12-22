@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Clock, Heart, MapPin } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, MapPin, Truck } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { formatDeliverySummary, getCityLabel } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
+import { ordT } from '../lib/orderI18n';
 import type { ProductItem, StoreSummary } from '../lib/types';
 
 export function StorePage() {
   const { slug = '' } = useParams();
-  const { locale, user, apiFetch, refreshUser, toast } = useApp();
+  const { locale, meta, user, apiFetch, refreshUser, toast } = useApp();
   const navigate = useNavigate();
 
   const [store, setStore] = useState<StoreSummary | null>(null);
@@ -104,7 +106,7 @@ export function StorePage() {
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#6E737D]">
               <span className="inline-flex items-center gap-1 font-medium text-[#111111]">
                 <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
-                {store.country} · <span className="capitalize">{store.city}</span>
+                {store.country} · {getCityLabel(meta?.regions || [], store.city, locale)}
               </span>
               {store.verificationStatus === 'VERIFIED' && (
                 <>
@@ -126,7 +128,7 @@ export function StorePage() {
             <p className="text-[14px] text-[#6E737D] leading-relaxed">
               {pickLocalized(store.description, locale)}
             </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#6E737D] pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[#6E737D] pt-0.5">
               {store.address && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.address}
@@ -137,7 +139,17 @@ export function StorePage() {
                   <Clock className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.workingHours}
                 </span>
               )}
+              <span className="inline-flex items-center gap-1 text-[#111111]">
+                <Truck className="h-3.5 w-3.5 text-[#0F8A43]" strokeWidth={1.75} />
+                <span className="text-[#6E737D]">{ordT(locale, 'deliveryShownLabel')}:</span>
+                <span className="font-medium">
+                  {formatDeliverySummary(meta?.regions || [], store.deliveryCities, locale)}
+                </span>
+              </span>
             </div>
+            {store.deliveryNote && (
+              <p className="text-[12px] text-[#6E737D]">{store.deliveryNote}</p>
+            )}
           </div>
 
           <button

@@ -36,13 +36,19 @@ export function ChatPage() {
   const { user, token, locale, apiFetch, toast } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeId = searchParams.get('conversation') || '';
+  const initialPrefill = searchParams.get('text') || '';
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialPrefill);
   const [wsConnected, setWsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const incomingText = searchParams.get('text');
+    if (incomingText) setDraft(incomingText);
+  }, [searchParams]);
 
   const quickReplies = [
     t(locale, 'chatQuick1'),

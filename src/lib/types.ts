@@ -80,6 +80,8 @@ export interface StoreSummary {
     website?: string;
   };
   verificationStatus: 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
+  deliveryCities?: string[];
+  deliveryNote?: string;
   skuPrefix?: string;
   isFeatured?: boolean;
   isDemoSeed?: boolean;
@@ -267,4 +269,26 @@ export interface AppMeta {
     websocketChatReady: boolean;
   };
   needsAdminSetup: boolean;
+}
+
+export interface OrderInquiryItem {
+  id: string;
+  orderCode: string;
+  productId: string;
+  productSku: string;
+  productTitle: string;
+  storeId: string;
+  storeName: string;
+  buyerUserId?: string;
+  buyerName?: string;
+  buyerCity?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  currency: CurrencyCode;
+  channel: 'CHAT' | 'TELEGRAM' | 'WHATSAPP' | 'INSTAGRAM' | 'TIKTOK' | 'PHONE' | 'COPY';
+  comment?: string;
+  messageText: string;
+  status: 'NEW' | 'CONTACTED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  createdAt: string;
 }

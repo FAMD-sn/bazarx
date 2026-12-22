@@ -4,6 +4,7 @@ import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
 import { AdminPortal } from './pages/AdminPortal';
 import { AuthPage } from './pages/AuthPage';
@@ -26,6 +27,7 @@ export default function App() {
   return (
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
+        <ScrollToTop />
         <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />

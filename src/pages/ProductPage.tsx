@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Bookmark,
+  Check,
+  ChevronDown,
   ChevronRight,
+  Copy,
   Flag,
   Heart,
   MapPin,
@@ -12,12 +15,14 @@ import {
   Plus,
   Send,
   Share2,
+  Truck,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { formatDeliverySummary, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
-import { apiUrl } from '../lib/api';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { buildSafeExternalHref, buildSafeTelHref } from '../lib/contacts';
 import {
@@ -27,7 +32,9 @@ import {
   pickLocalized,
   t,
 } from '../lib/i18n';
-import type { Locale, ProductItem } from '../lib/types';
+import { ordT } from '../lib/orderI18n';
+import { buildClientOrderDraft, buildPrefilledTelegramUrl } from '../lib/orderMessage';
+import type { Locale, OrderInquiryItem, ProductItem } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
 export function ProductPage() {
@@ -55,9 +62,31 @@ export function ProductPage() {
   const [reportReason, setReportReason] = useState('Inaccurate listing');
   const [reportDetails, setReportDetails] = useState('');
 
+  // Quick Order composer state
+  const [orderQty, setOrderQty] = useState(1);
+  const [orderCity, setOrderCity] = useState(user?.preferredCity || '');
+  const [orderComment, setOrderComment] = useState('');
+  const [generatedOrderCode, setGeneratedOrderCode] = useState<string | null>(null);
+  const [showOrderPreview, setShowOrderPreview] = useState(false);
+  const [skuCopied, setSkuCopied] = useState(false);
+  const [orderCopied, setOrderCopied] = useState(false);
+  const [orderBusy, setOrderBusy] = useState(false);
+
   useEffect(() => {
     setViewLang(locale);
   }, [locale]);
+
+  useEffect(() => {
+    if (!orderCity && user?.preferredCity) {
+      setOrderCity(user.preferredCity);
+    }
+  }, [user?.preferredCity, orderCity]);
+
+  useEffect(() => {
+    if (product && cart[product.id] && cart[product.id] > 0) {
+      setOrderQty(cart[product.id]);
+    }
+  }, [product, cart]);
 
   useEffect(() => {
     let alive = true;
@@ -68,6 +97,8 @@ export function ProductPage() {
         setProduct(res.product);
         setSimilar(res.similar || []);
         setActiveImage(0);
+        setGeneratedOrderCode(null);
+        setOrderQty(1);
         document.title = `${res.product.translations[locale]?.title || res.product.brand} — BAZARX`;
       })
       .catch(() => {
@@ -139,6 +170,89 @@ export function ProductPage() {
         ? t(locale, 'condOpenBox')
         : t(locale, 'condRefurbished');
 
+  const orderCityLabel = getCityLabel(meta?.regions || [], orderCity, locale) || orderCity;
+  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const liveOrderDraft = buildClientOrderDraft({
+    orderCode: generatedOrderCode || undefined,
+    title: text.title,
+    sku: product.sku,
+    quantity: orderQty,
+    unitPrice: product.price,
+    currency: product.currency,
+    cityLabel: orderCityLabel || undefined,
+    comment: orderComment,
+    productUrl: currentUrl,
+    locale,
+  });
+
+  const recordOrderInquiry = async (
+    channel: 'CHAT' | 'TELEGRAM' | 'WHATSAPP' | 'INSTAGRAM' | 'TIKTOK' | 'PHONE' | 'COPY',
+  ): Promise<{ inquiry: OrderInquiryItem | null; messageText: string }> => {
+    if (isStaticWithoutApi()) {
+      return { inquiry: null, messageText: liveOrderDraft };
+    }
+    try {
+      const token =
+        typeof window !== 'undefined' ? localStorage.getItem('bazarx_token') : null;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(apiUrl('/api/orders/inquiry'), {
+        method: 'POST',
+        headers,
+        keepalive: true,
+        body: JSON.stringify({
+          productId: product.id,
+          quantity: orderQty,
+          buyerCity: orderCityLabel || undefined,
+          comment: orderComment.trim() || undefined,
+          channel,
+          locale,
+          productUrl: currentUrl,
+        }),
+      });
+      const { isJson, data } = await safeParseJson<{
+        inquiry?: OrderInquiryItem;
+        messageText?: string;
+      }>(res);
+      if (isJson && data?.inquiry) {
+        setGeneratedOrderCode(data.inquiry.orderCode);
+        return {
+          inquiry: data.inquiry,
+          messageText: data.messageText || data.inquiry.messageText || liveOrderDraft,
+        };
+      }
+    } catch {
+      // Fallback gracefully to live draft
+    }
+    return { inquiry: null, messageText: liveOrderDraft };
+  };
+
+  const handleCopySku = async () => {
+    try {
+      await navigator.clipboard.writeText(product.sku);
+      setSkuCopied(true);
+      toast(ordT(locale, 'skuCopiedToast'), 'success');
+      window.setTimeout(() => setSkuCopied(false), 1800);
+    } catch {
+      toast(product.sku, 'info');
+    }
+  };
+
+  const handleCopyOrderText = async () => {
+    setOrderBusy(true);
+    try {
+      const { messageText } = await recordOrderInquiry('COPY');
+      await navigator.clipboard.writeText(messageText);
+      setOrderCopied(true);
+      toast(ordT(locale, 'orderCopiedToast'), 'success');
+      window.setTimeout(() => setOrderCopied(false), 2000);
+    } catch {
+      toast(ordT(locale, 'orderCopiedToast'), 'info');
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
   const handleOpenChat = async () => {
     if (!user) {
       toast(t(locale, 'signInRequiredTitle'), 'info');
@@ -146,12 +260,14 @@ export function ProductPage() {
       return;
     }
     try {
-      await fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' });
+      const { messageText } = await recordOrderInquiry('CHAT');
       const res = await apiFetch<{ conversation: { id: string } }>('/api/conversations', {
         method: 'POST',
         body: JSON.stringify({ storeId: product.storeId, productId: product.id }),
       });
-      navigate(`/chat?conversation=${res.conversation.id}`);
+      navigate(
+        `/chat?conversation=${res.conversation.id}&text=${encodeURIComponent(messageText)}`,
+      );
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Unable to start chat', 'error');
     }
@@ -209,7 +325,7 @@ export function ProductPage() {
   };
 
   return (
-    <main className="mk-container py-4 sm:py-6 space-y-8 pb-24 lg:pb-8">
+    <main className="mk-container py-4 sm:py-6 space-y-8 pb-36 lg:pb-10">
       <nav className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E737D]">
         <Link to="/" className="hover:text-[#111111]">{t(locale, 'navHome')}</Link>
         <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -323,11 +439,24 @@ export function ProductPage() {
             <h1 className="font-display text-[22px] sm:text-[24px] font-extrabold leading-[1.2] text-[#111111]">
               {text.title}
             </h1>
-            <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#6E737D]">
-              <span className="font-mono">{t(locale, 'skuLabel')}: {product.sku}</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#6E737D]">
+              <button
+                type="button"
+                onClick={handleCopySku}
+                title={ordT(locale, 'skuCopyHint')}
+                className="inline-flex items-center gap-1 rounded-[7px] bg-[#F0F1F4] hover:bg-[#E5E7EB] px-2 py-0.5 font-mono text-[#111111] transition-colors cursor-pointer"
+              >
+                <span>{t(locale, 'skuLabel')}: {product.sku}</span>
+                {skuCopied ? (
+                  <Check className="w-3.5 h-3.5 text-[#0F8A43]" strokeWidth={2} />
+                ) : (
+                  <Copy className="w-3 h-3 text-[#6E737D]" strokeWidth={1.75} />
+                )}
+              </button>
               <span className="font-semibold text-[#0F8A43]">{availabilityLabel}</span>
-              <span className="inline-flex items-center gap-0.5 capitalize">
-                <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} /> {product.country} · {product.city}
+              <span className="inline-flex items-center gap-0.5">
+                <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />{' '}
+                {product.country} · {getCityLabel(meta?.regions || [], product.city, locale)}
               </span>
             </div>
           </div>
@@ -406,27 +535,152 @@ export function ProductPage() {
           </div>
 
           {product.store && (
-            <div className="border-t border-black/[0.06] pt-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  to={`/store/${product.store.slug}`}
-                  className="font-display text-[15px] font-bold text-[#111111] hover:underline truncate"
-                >
-                  {product.store.name}
-                </Link>
-                {product.store.verificationStatus === 'VERIFIED' && (
-                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0F8A43] shrink-0">
-                    <BadgeCheck className="h-4 w-4" strokeWidth={1.75} />
-                    {t(locale, 'verifiedStore')}
-                  </span>
+            <div className="border-t border-black/[0.06] pt-4 space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    to={`/store/${product.store.slug}`}
+                    className="font-display text-[15px] font-bold text-[#111111] hover:underline truncate"
+                  >
+                    {product.store.name}
+                  </Link>
+                  {product.store.verificationStatus === 'VERIFIED' && (
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0F8A43] shrink-0">
+                      <BadgeCheck className="h-4 w-4" strokeWidth={1.75} />
+                      {t(locale, 'verifiedStore')}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12px] text-[#6E737D]">
+                  {product.store.address} · {product.store.workingHours}
+                </p>
+                <div className="flex items-start gap-1.5 text-[12px] text-[#111111] pt-0.5">
+                  <Truck className="w-4 h-4 text-[#0F8A43] shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <div className="min-w-0">
+                    <span className="text-[#6E737D]">{ordT(locale, 'deliveryShownLabel')}: </span>
+                    <span className="font-medium">
+                      {formatDeliverySummary(meta?.regions || [], product.store.deliveryCities, locale)}
+                    </span>
+                    {product.store.deliveryNote && (
+                      <p className="text-[11px] text-[#6E737D] mt-0.5">{product.store.deliveryNote}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Order Composer */}
+              <div className="rounded-[14px] bg-[#F5F5F7] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-bold text-[#111111]">
+                    {ordT(locale, 'orderBoxTitle')}
+                  </h3>
+                  {generatedOrderCode && (
+                    <span className="rounded-[7px] bg-[#0F8A43]/[0.1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F8A43]">
+                      {generatedOrderCode}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 rounded-[10px] bg-white border border-black/[0.08] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setOrderQty((q) => Math.max(1, q - 1))}
+                      className="flex h-7 w-7 items-center justify-center rounded-[7px] hover:bg-[#F0F1F4] text-[#111111] cursor-pointer"
+                      aria-label="-"
+                    >
+                      <Minus className="w-3.5 h-3.5" strokeWidth={2} />
+                    </button>
+                    <span className="min-w-[26px] text-center text-[14px] font-bold text-[#111111] tabular-nums">
+                      {orderQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOrderQty((q) => Math.min(999, q + 1))}
+                      className="flex h-7 w-7 items-center justify-center rounded-[7px] hover:bg-[#F0F1F4] text-[#111111] cursor-pointer"
+                      aria-label="+"
+                    >
+                      <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+                    </button>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] text-[#8C919B]">{ordT(locale, 'orderTotalLabel')}</p>
+                    <p className="font-display text-[16px] font-extrabold text-[#111111] tabular-nums leading-tight">
+                      {formatMoney(product.price * orderQty, product.currency, locale)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold text-[#6E737D]">
+                    {ordT(locale, 'orderCityLabel')}
+                  </label>
+                  <SearchableCitySelect
+                    value={orderCity}
+                    onChange={(slug) => setOrderCity(slug)}
+                    placeholder={ordT(locale, 'citySelectPlaceholder')}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#6E737D]">
+                    {ordT(locale, 'orderCommentLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={orderComment}
+                    onChange={(e) => setOrderComment(e.target.value)}
+                    placeholder={ordT(locale, 'orderCommentPlaceholder')}
+                    className="w-full rounded-[10px] border border-black/[0.08] bg-white px-3 h-10 text-[13px] text-[#111111] placeholder:text-[#8C919B] focus:border-[#111111]/40 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={orderBusy}
+                    onClick={handleCopyOrderText}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-white border border-black/[0.1] hover:bg-[#ECEEF2] h-9 px-3 text-[12px] font-semibold text-[#111111] cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {orderCopied ? (
+                      <Check className="w-3.5 h-3.5 text-[#0F8A43]" strokeWidth={2} />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    )}
+                    <span>{orderCopied ? ordT(locale, 'orderCopiedToast') : ordT(locale, 'orderCopyBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowOrderPreview((v) => !v)}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white border border-black/[0.1] text-[#6E737D] hover:text-[#111111] cursor-pointer"
+                    aria-label={ordT(locale, 'orderPreviewToggle')}
+                    title={ordT(locale, 'orderPreviewToggle')}
+                  >
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform ${showOrderPreview ? 'rotate-180' : ''}`}
+                      strokeWidth={1.75}
+                    />
+                  </button>
+                </div>
+
+                {showOrderPreview && (
+                  <pre className="rounded-[10px] bg-white border border-black/[0.06] p-2.5 text-[11px] leading-relaxed text-[#374151] whitespace-pre-wrap font-sans">
+                    {liveOrderDraft}
+                  </pre>
                 )}
               </div>
-              <p className="text-[12px] text-[#6E737D]">
-                {product.store.address} · {product.store.workingHours}
-              </p>
+
               <ContactChannels
                 contacts={product.store.contacts}
                 productId={product.id}
+                prefillText={liveOrderDraft}
+                onChannelClick={(ch) => {
+                  if (ch !== 'WEBSITE') {
+                    void recordOrderInquiry(ch);
+                  } else {
+                    void recordOrderInquiry('COPY');
+                  }
+                }}
                 onOpenChat={handleOpenChat}
                 showHeading
                 showNote
@@ -492,14 +746,19 @@ export function ProductPage() {
       {/* Mobile Sticky CTA Bar */}
       {(() => {
         const mobileTel = buildSafeTelHref(product.store?.contacts.phone);
-        const mobileTg = buildSafeExternalHref(product.store?.contacts.telegram);
+        const rawMobileTg = buildSafeExternalHref(product.store?.contacts.telegram);
+        const mobileTg = rawMobileTg
+          ? buildPrefilledTelegramUrl(rawMobileTg, liveOrderDraft) || rawMobileTg
+          : null;
         return (
           <div className="fixed bottom-[54px] inset-x-0 z-30 lg:hidden bg-white/[0.94] backdrop-blur-xl border-t border-black/[0.06] px-3 py-2 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-display text-[17px] font-extrabold text-[#111111] tabular-nums truncate">
-                {formatMoney(product.price, product.currency, locale)}
+                {formatMoney(product.price * orderQty, product.currency, locale)}
               </div>
-              <div className="text-[11px] text-[#8C919B] truncate">{approx.label}</div>
+              <div className="text-[11px] text-[#8C919B] truncate">
+                {orderQty > 1 ? `${orderQty} × ${formatMoney(product.price, product.currency, locale)}` : approx.label}
+              </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {mobileTg && (
@@ -507,7 +766,9 @@ export function ProductPage() {
                   href={mobileTg}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' }).catch(() => {})}
+                  onClick={() => {
+                    void recordOrderInquiry('TELEGRAM');
+                  }}
                   aria-label="Telegram"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#229ED9] text-white"
                 >
@@ -517,7 +778,9 @@ export function ProductPage() {
               {mobileTel && (
                 <a
                   href={mobileTel}
-                  onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' }).catch(() => {})}
+                  onClick={() => {
+                    void recordOrderInquiry('PHONE');
+                  }}
                   aria-label={uxT(locale, 'chCall')}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#F0F1F4] text-[#111111]"
                 >
