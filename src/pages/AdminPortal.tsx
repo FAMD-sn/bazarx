@@ -1124,7 +1124,7 @@ export function AdminPortal() {
                           className="text-neutral-700 truncate max-w-[180px]"
                           title={selectedOrder.receiptSha256}
                         >
-                          {selectedOrder.receiptSha256
+                          {typeof selectedOrder.receiptSha256 === 'string' && selectedOrder.receiptSha256
                             ? `${selectedOrder.receiptSha256.slice(0, 16)}…`
                             : '—'}
                         </span>

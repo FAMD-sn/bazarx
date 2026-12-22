@@ -1568,15 +1568,44 @@ export function formatApproxConversion(
   };
 }
 
-export function formatDate(iso: string, locale: Locale): string {
+export function formatDate(
+  iso:
+    | string
+    | number
+    | Date
+    | { _seconds?: number; seconds?: number; toDate?: () => Date }
+    | null
+    | undefined,
+  locale: Locale
+): string {
+  if (iso === null || iso === undefined || iso === '') return '—';
+  let date: Date;
+  if (iso instanceof Date) {
+    date = iso;
+  } else if (typeof iso === 'object') {
+    if (typeof iso.toDate === 'function') {
+      date = iso.toDate();
+    } else if (typeof iso._seconds === 'number') {
+      date = new Date(iso._seconds * 1000);
+    } else if (typeof iso.seconds === 'number') {
+      date = new Date(iso.seconds * 1000);
+    } else {
+      return '—';
+    }
+  } else {
+    date = new Date(iso);
+  }
+  if (Number.isNaN(date.getTime())) {
+    return typeof iso === 'string' ? iso.slice(0, 10) : '—';
+  }
   try {
     const intlLocale = locale === 'en' ? 'en-US' : 'ru-RU';
     return new Intl.DateTimeFormat(intlLocale, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-    }).format(new Date(iso));
+    }).format(date);
   } catch {
-    return iso.slice(0, 10);
+    return date.toISOString().slice(0, 10);
   }
 }

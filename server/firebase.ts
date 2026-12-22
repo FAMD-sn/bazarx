@@ -155,6 +155,39 @@ function sanitizeDocId(raw: string): string {
   return cleaned || `doc_${crypto.randomBytes(4).toString('hex')}`;
 }
 
+function normalizeFirestoreValue<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (value instanceof Date) return value.toISOString() as unknown as T;
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeFirestoreValue(item)) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.toDate === 'function') {
+      try {
+        return (obj.toDate() as Date).toISOString() as unknown as T;
+      } catch {
+        return '' as unknown as T;
+      }
+    }
+    const keys = Object.keys(obj);
+    if (
+      keys.length === 2 &&
+      ((typeof obj._seconds === 'number' && typeof obj._nanoseconds === 'number') ||
+        (typeof obj.seconds === 'number' && typeof obj.nanoseconds === 'number'))
+    ) {
+      const secs = (typeof obj._seconds === 'number' ? obj._seconds : obj.seconds) as number;
+      return new Date(secs * 1000).toISOString() as unknown as T;
+    }
+    const normalized: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      normalized[k] = normalizeFirestoreValue(v);
+    }
+    return normalized as T;
+  }
+  return value;
+}
+
 export async function loadDatabaseFromFirestore(): Promise<DatabaseSchema | null> {
   if (!firestoreDb) return null;
 
@@ -166,7 +199,7 @@ export async function loadDatabaseFromFirestore(): Promise<DatabaseSchema | null
   const out: Record<string, unknown> = {};
   const nextHashes = new Map<string, string>();
 
-  const settings = metaSnap.data() as DatabaseSchema['settings'];
+  const settings = normalizeFirestoreValue(metaSnap.data()) as DatabaseSchema['settings'];
   out.settings = settings;
   nextHashes.set('meta:settings', docHash(settings));
 
@@ -180,7 +213,7 @@ export async function loadDatabaseFromFirestore(): Promise<DatabaseSchema | null
   for (const { col, snap } of results) {
     const items: Array<Record<string, unknown>> = [];
     for (const d of snap.docs) {
-      const payload = d.data();
+      const payload = normalizeFirestoreValue(d.data());
       items.push(payload);
       nextHashes.set(`${col}:${d.id}`, docHash(payload));
     }
@@ -191,7 +224,7 @@ export async function loadDatabaseFromFirestore(): Promise<DatabaseSchema | null
   const regionsSnap = await firestoreDb.collection('regions').get();
   const regions: RegionInfo[] = [];
   for (const d of regionsSnap.docs) {
-    const payload = d.data() as RegionInfo;
+    const payload = normalizeFirestoreValue(d.data()) as RegionInfo;
     regions.push(payload);
     nextHashes.set(`regions:${d.id}`, docHash(payload));
   }
@@ -201,7 +234,11 @@ export async function loadDatabaseFromFirestore(): Promise<DatabaseSchema | null
   const sessionsSnap = await firestoreDb.collection('sessions').get();
   const sessions: Array<{ tokenHash: string; userId: string; expiresAt: string }> = [];
   for (const d of sessionsSnap.docs) {
-    const payload = d.data() as { tokenHash: string; userId: string; expiresAt: string };
+    const payload = normalizeFirestoreValue(d.data()) as {
+      tokenHash: string;
+      userId: string;
+      expiresAt: string;
+    };
     sessions.push(payload);
     nextHashes.set(`sessions:${d.id}`, docHash(payload));
   }

@@ -286,7 +286,7 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
 
       {value.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {value.slice(0, 8).map((slug) => (
+          {(Array.isArray(value) ? value : []).slice(0, 8).map((slug) => (
             <button
               key={slug}
               type="button"

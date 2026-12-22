@@ -403,7 +403,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
               >
                 <div className="flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#111111] text-white font-display font-bold text-[13px] shrink-0">
-                    {store.name.slice(0, 2).toUpperCase()}
+                    {String(store.name || '').slice(0, 2).toUpperCase()}
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1 font-semibold text-[14px] text-[#111111] truncate">
