@@ -485,11 +485,41 @@ export async function downloadTelegramPhotoAsBuffer(
   return { buffer, mimeType };
 }
 
+export async function telegramSendPhoto(
+  chatId: string,
+  buffer: Buffer,
+  mimeType: string,
+  caption: string,
+  replyMarkup?: Record<string, unknown>,
+  filename = 'receipt.jpg'
+): Promise<{ ok: boolean; result?: unknown; description?: string }> {
+  const token = getBotToken();
+  if (!token) {
+    return { ok: false, description: 'TELEGRAM_BOT_TOKEN not configured' };
+  }
+  const url = `https://api.telegram.org/bot${token}/sendPhoto`;
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  form.append('caption', caption.slice(0, 1020));
+  if (replyMarkup) {
+    form.append('reply_markup', JSON.stringify(replyMarkup));
+  }
+  const blob = new Blob([new Uint8Array(buffer)], { type: mimeType });
+  form.append('photo', blob, filename);
+
+  const res = await fetch(url, {
+    method: 'POST',
+    body: form,
+  });
+  return (await res.json()) as { ok: boolean; result?: unknown; description?: string };
+}
+
 export async function notifyModeratorsOfPayment(
   order: ManualPaymentOrder,
   storeName: string,
   userEmail: string,
-  userPhone?: string
+  userPhone?: string,
+  receipt?: { buffer: Buffer; mimeType: string; filename?: string }
 ) {
   const mods = getModeratorChatIds();
   if (mods.length === 0 || !getBotToken()) return;
@@ -509,9 +539,12 @@ export async function notifyModeratorsOfPayment(
     `Expected: ${order.exactAmountTjs.toFixed(2)} TJS (~$${order.amountUsd})`,
     `Claimed TxID: ${order.claimedTxId || '—'}`,
     `Hash: ${(order.receiptSha256 || '').slice(0, 14)}…`,
+    order.receiptStoragePath ? `Storage: ✅ Firebase` : `Storage: local`,
     ocrLine,
     `Flags: ${flagsLine}`,
-  ].join('\n');
+  ]
+    .join('\n')
+    .slice(0, 1020);
 
   const replyMarkup = {
     inline_keyboard: [
@@ -530,6 +563,18 @@ export async function notifyModeratorsOfPayment(
 
   for (const chatId of mods) {
     try {
+      if (receipt && receipt.buffer.length > 0 && receipt.buffer.length <= 9_500_000) {
+        const photoRes = await telegramSendPhoto(
+          chatId,
+          receipt.buffer,
+          receipt.mimeType,
+          caption,
+          replyMarkup,
+          receipt.filename || `${order.orderCode}.${receipt.mimeType === 'image/png' ? 'png' : receipt.mimeType === 'image/webp' ? 'webp' : 'jpg'}`
+        );
+        if (photoRes.ok) continue;
+        console.warn('Telegram sendPhoto failed, falling back to sendMessage:', photoRes.description);
+      }
       await telegramApiCall('sendMessage', {
         chat_id: chatId,
         text: caption,

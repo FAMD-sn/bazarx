@@ -7,6 +7,8 @@ import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import {
   attachOptionalAuth,
+  computeOrderInquirySeal,
+  computePaymentOrderSeal,
   createSessionToken,
   generateSkuPrefix,
   hasValidImageMagicBytes,
@@ -22,9 +24,17 @@ import {
   sha256Hex,
   timingSafeStringEqual,
   verifyPassword,
+  verifyPaymentOrderSeal,
   type AuthedRequest,
 } from './server/auth.ts';
 import { createId, db, slugify } from './server/db.ts';
+import {
+  downloadReceiptFromStorage,
+  getFirebasePersistenceStatus,
+  isFirebaseStorageConfigured,
+  uploadProductImageToStorage,
+  uploadReceiptToStorage,
+} from './server/firebase.ts';
 import {
   analyzePaymentReceipt,
   isGeminiConfigured,
@@ -120,11 +130,22 @@ app.use((req, res, next) => {
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'bazarx-api', timestamp: new Date().toISOString() });
+  const fb = getFirebasePersistenceStatus();
+  res.json({
+    ok: true,
+    service: 'bazarx-api',
+    persistence: fb.persistence,
+    storage: fb.storage,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 const authRequired = requireAuth(db.getUserByToken);
@@ -779,9 +800,11 @@ app.post('/api/orders/inquiry', optionalAuth, rateLimit(40, 60_000, 'order-inqui
     res.status(400).json({ error: 'Invalid inquiry payload' });
     return;
   }
-  const product = db.data.products.find((p) => p.id === parsed.data.productId);
+  const product = db.data.products.find(
+    (p) => p.id === parsed.data.productId && p.isActive && p.moderationStatus === 'APPROVED'
+  );
   if (!product) {
-    res.status(404).json({ error: 'Product not found' });
+    res.status(404).json({ error: 'Product not found or unavailable' });
     return;
   }
   const store = db.data.stores.find((s) => s.id === product.storeId);
@@ -843,6 +866,7 @@ app.post('/api/orders/inquiry', optionalAuth, rateLimit(40, 60_000, 'order-inqui
     status: 'NEW',
     createdAt: new Date().toISOString(),
   };
+  inquiry.integrityHash = computeOrderInquirySeal(inquiry);
 
   db.data.orderInquiries.unshift(inquiry);
   if (db.data.orderInquiries.length > 5000) {
@@ -1586,6 +1610,30 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
   let moderationStatus: Product['moderationStatus'] = 'DRAFT';
   let aiModerationNote: string | undefined;
 
+  // Strictly derive currency from the verified store's country (prevents forged cross-currency offers)
+  const authoritativeCurrency: CurrencyCode = store.country === 'TJ' ? 'TJS' : 'UZS';
+  const productId = createId('prd');
+
+  // Persist base64 product images to Firebase Storage when configured (keeps Firestore docs compact)
+  const storedImages: string[] = [];
+  for (let i = 0; i < validImages.length; i++) {
+    const img = validImages[i];
+    const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+    if (m && isFirebaseStorageConfigured()) {
+      try {
+        const buf = Buffer.from(m[2], 'base64');
+        if (hasValidImageMagicBytes(buf, m[1])) {
+          const uploadedUrl = await uploadProductImageToStorage(store.id, productId, i, buf, m[1]);
+          storedImages.push(uploadedUrl || img);
+          continue;
+        }
+      } catch {
+        // Fall through to inline data URL
+      }
+    }
+    storedImages.push(img);
+  }
+
   if (parsed.data.submitForReview) {
     // 1. Always run fast deterministic local moderation first
     const localVerdict = runLocalProductModeration({
@@ -1594,8 +1642,8 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
       brand: parsed.data.brand,
       model: parsed.data.model,
       price: parsed.data.price,
-      currency: parsed.data.currency,
-      imagesCount: validImages.length,
+      currency: authoritativeCurrency,
+      imagesCount: storedImages.length,
     });
     moderationStatus = localVerdict.decision;
     aiModerationNote = localVerdict.summary;
@@ -1610,7 +1658,7 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
           brand: parsed.data.brand,
           categoryName: cat?.name.en || parsed.data.categoryId,
           price: parsed.data.price,
-          currency: parsed.data.currency,
+          currency: authoritativeCurrency,
         });
         if (verdict.decision === 'REJECTED') {
           moderationStatus = 'REJECTED';
@@ -1628,7 +1676,7 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
   }
 
   const product: Product = {
-    id: createId('prd'),
+    id: productId,
     storeId: store.id,
     ownerUserId: user.id,
     slug: `${slugify(parsed.data.title)}-${sku}`,
@@ -1640,11 +1688,11 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
     condition: parsed.data.condition,
     availability: parsed.data.availability,
     price: parsed.data.price,
-    currency: parsed.data.currency,
+    currency: authoritativeCurrency,
     country: store.country,
     region: store.region,
     city: store.city,
-    images: validImages,
+    images: storedImages,
     originalLocale: parsed.data.originalLocale,
     translations,
     moderationStatus,
@@ -1687,6 +1735,15 @@ app.patch('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) =>
   if (parsed.data.isActive === true && product.moderationStatus !== 'APPROVED') {
     res.status(403).json({ error: 'Only APPROVED products can be activated' });
     return;
+  }
+  if (parsed.data.isActive === true && !product.isActive && !isAdminRole(user.role)) {
+    const quota = db.getStoreQuota(product.storeId);
+    if (!quota.canPublishMore) {
+      res.status(403).json({
+        error: `Active product limit reached (${quota.activeCount}/${quota.maxActive}). Upgrade your plan first.`,
+      });
+      return;
+    }
   }
   if (parsed.data.price !== undefined) product.price = parsed.data.price;
   if (parsed.data.availability) product.availability = parsed.data.availability;
@@ -1738,14 +1795,19 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
   const rawProducts = Array.isArray(req.body?.products) ? req.body.products : [];
   let restored = 0;
   const now = new Date().toISOString();
-  for (const item of rawProducts.slice(0, 50)) {
-    if (!item || typeof item.brand !== 'string' || typeof item.price !== 'number' || item.price <= 0) {
+  const quota = db.getStoreQuota(store.id);
+  const remainingSlots = Math.max(0, quota.maxActive - quota.activeCount);
+  for (const item of rawProducts.slice(0, Math.min(50, remainingSlots))) {
+    if (!item || typeof item.brand !== 'string' || typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0) {
       continue;
     }
     const sku = db.allocateNextSku(store.id);
     const title = String(item.translations?.ru?.title || item.model || 'Restored item').slice(0, 160);
     const desc = String(item.translations?.ru?.description || 'Restored from backup.').slice(0, 3000);
     const base = { title, description: desc, specs: [], updatedAt: now };
+    const safeImgs = Array.isArray(item.images)
+      ? item.images.filter((u: unknown): u is string => typeof u === 'string' && isValidImageOrDataUrl(u)).slice(0, 4)
+      : [];
     const localVerdict = runLocalProductModeration({
       title,
       description: desc,
@@ -1753,7 +1815,7 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
       model: String(item.model || item.brand).slice(0, 120),
       price: item.price,
       currency: store.country === 'TJ' ? 'TJS' : 'UZS',
-      imagesCount: 1,
+      imagesCount: Math.max(1, safeImgs.length),
     });
     db.data.products.unshift({
       id: createId('prd'),
@@ -1763,7 +1825,7 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
       sku,
       categoryId: db.data.categories.some((c) => c.id === item.categoryId)
         ? item.categoryId
-        : 'cat_elec',
+        : 'cat_electronics',
       brand: item.brand.slice(0, 80),
       model: String(item.model || item.brand).slice(0, 120),
       condition: 'NEW',
@@ -1773,7 +1835,7 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
       country: store.country,
       region: store.region,
       city: store.city,
-      images: ['/src/assets/images/prod_smartphone_pro_1797804347415.jpg'],
+      images: safeImgs.length > 0 ? safeImgs : ['/src/assets/images/prod_smartphone_pro_1797804347415.jpg'],
       originalLocale: 'ru',
       translations: {
         ru: item.translations?.ru || base,
@@ -1860,6 +1922,7 @@ function createManualPaymentOrder(input: {
     createdAt: now,
     updatedAt: now,
   };
+  order.integrityHash = computePaymentOrderSeal(order);
 
   db.data.paymentOrders.unshift(order);
   db.data.financialLedger.unshift({
@@ -1894,6 +1957,9 @@ async function processReceiptSubmission(
     return { ok: false, error: 'Receipt image too large. Compress under 650 KB.' };
   }
   const buffer = Buffer.from(b64, 'base64');
+  if (buffer.length < 1024) {
+    return { ok: false, error: 'Receipt image is too small or corrupted.' };
+  }
   if (!hasValidImageMagicBytes(buffer, mimeType)) {
     return { ok: false, error: 'File contents do not match a valid image header.' };
   }
@@ -1931,7 +1997,21 @@ async function processReceiptSubmission(
     }
   }
 
-  order.receiptImageDataUrl = imageDataUrl;
+  // Store private receipt image in Firebase Storage when configured (never expose publicly or bloat Firestore)
+  let storedPath: string | null = null;
+  if (isFirebaseStorageConfigured()) {
+    try {
+      storedPath = await uploadReceiptToStorage(order.orderCode, hash, buffer, mimeType);
+    } catch (err) {
+      console.warn('Firebase Storage receipt upload failed, keeping inline fallback:', err instanceof Error ? err.message : err);
+    }
+  }
+  if (storedPath) {
+    order.receiptStoragePath = storedPath;
+    order.receiptImageDataUrl = undefined;
+  } else {
+    order.receiptImageDataUrl = imageDataUrl;
+  }
   order.receiptSha256 = hash;
   order.receiptSubmittedAt = new Date().toISOString();
   order.receiptSource = source;
@@ -1992,7 +2072,11 @@ async function processReceiptSubmission(
   const store = db.data.stores.find((s) => s.id === order.storeId);
   const owner = db.data.users.find((u) => u.id === order.userId);
   if (store && owner) {
-    notifyModeratorsOfPayment(order, store.name, owner.email, owner.telegramPhone).catch(() => {});
+    notifyModeratorsOfPayment(order, store.name, owner.email, owner.telegramPhone, {
+      buffer,
+      mimeType,
+      filename: `${order.orderCode}.${mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'}`,
+    }).catch(() => {});
   }
 
   return { ok: true, order };
@@ -2005,8 +2089,16 @@ function finalizePaymentOrderDecision(
   channel: 'ADMIN_PANEL' | 'TELEGRAM_BOT',
   note?: string
 ): { ok: boolean; error?: string } {
-  if (order.status === 'APPROVED' || order.status === 'REJECTED') {
+  if (order.status === 'APPROVED' || order.status === 'REJECTED' || order.status === 'CANCELLED') {
     return { ok: false, error: `Order already finalized as ${order.status}` };
+  }
+  if (!verifyPaymentOrderSeal(order)) {
+    if (!order.fraudFlags.includes('INTEGRITY_MISMATCH')) {
+      order.fraudFlags.push('INTEGRITY_MISMATCH');
+      order.fraudScore = 100;
+      db.save();
+    }
+    return { ok: false, error: 'Order integrity check failed (record may have been tampered with).' };
   }
 
   const now = new Date().toISOString();
@@ -2031,7 +2123,9 @@ function finalizePaymentOrderDecision(
         sub.expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
       }
     } else if (order.purpose === 'AD_BOOKING') {
-      const booking = db.data.adBookings.find((b) => b.id === order.referenceId);
+      const booking = db.data.adBookings.find(
+        (b) => b.id === order.referenceId && b.storeId === order.storeId
+      );
       if (booking) {
         booking.status = 'ACTIVE';
         booking.moderationNote = note || 'Payment confirmed & activated';
@@ -2289,7 +2383,13 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
       id: string;
       data?: string;
       from?: { id?: number; username?: string };
-      message?: { chat?: { id?: number; type?: string }; message_id?: number; text?: string };
+      message?: {
+        chat?: { id?: number; type?: string };
+        message_id?: number;
+        text?: string;
+        caption?: string;
+        photo?: unknown[];
+      };
     };
     const fromId = String(cq.from?.id || '');
     const chatId = cq.message?.chat?.id !== undefined ? String(cq.message.chat.id) : undefined;
@@ -2354,11 +2454,21 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
       text: resultMsg,
     });
     if (cq.message?.chat?.id && cq.message?.message_id) {
-      await telegramApiCall('editMessageText', {
-        chat_id: cq.message.chat.id,
-        message_id: cq.message.message_id,
-        text: `${cq.message.text || ''}\n\n— ${resultMsg} (${actor.email})`,
-      });
+      const isPhotoMsg = Boolean(cq.message.photo && cq.message.photo.length > 0);
+      if (isPhotoMsg) {
+        const nextCaption = `${cq.message.caption || ''}\n\n— ${resultMsg} (${actor.email})`.slice(0, 1020);
+        await telegramApiCall('editMessageCaption', {
+          chat_id: cq.message.chat.id,
+          message_id: cq.message.message_id,
+          caption: nextCaption,
+        });
+      } else {
+        await telegramApiCall('editMessageText', {
+          chat_id: cq.message.chat.id,
+          message_id: cq.message.message_id,
+          text: `${cq.message.text || ''}\n\n— ${resultMsg} (${actor.email})`,
+        });
+      }
     }
     return;
   }
@@ -2476,6 +2586,15 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
     if (matchCode) {
       const order = db.data.paymentOrders.find((o) => o.orderCode === matchCode[0]);
       if (order && (order.status === 'AWAITING_TRANSFER' || order.status === 'AWAITING_REVIEW')) {
+        const owner = db.data.users.find((u) => u.id === order.userId);
+        // Prevent third parties from overwriting another seller's payment receipt via Telegram
+        if (owner?.telegramVerified && owner.telegramUserId && owner.telegramUserId !== fromId) {
+          await telegramApiCall('sendMessage', {
+            chat_id: chatId,
+            text: 'Отказано: отправить чек по этому заказу может только владелец подтверждённого аккаунта Telegram.',
+          });
+          return;
+        }
         const bestPhoto = msg.photo[msg.photo.length - 1];
         const dl = await downloadTelegramPhotoAsBuffer(bestPhoto.file_id);
         if (dl) {
@@ -2577,6 +2696,41 @@ app.post(
     res.json({ order: result.order });
   }
 );
+
+// Authorized private receipt image fetch (Firebase Storage or legacy inline data URL)
+app.get('/api/admin/payments/:id/receipt', authRequired, async (req: AuthedRequest, res) => {
+  const order = db.data.paymentOrders.find((o) => o.id === req.params.id);
+  if (!order) {
+    res.status(404).json({ error: 'Payment order not found' });
+    return;
+  }
+  const user = req.user!;
+  const isAuthorizedStaff = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE'].includes(user.role);
+  if (order.userId !== user.id && !isAuthorizedStaff) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  if (order.receiptStoragePath) {
+    const file = await downloadReceiptFromStorage(order.receiptStoragePath);
+    if (file) {
+      res.setHeader('Content-Type', file.mimeType);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(file.buffer);
+      return;
+    }
+  }
+  if (order.receiptImageDataUrl) {
+    const match = order.receiptImageDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+    if (match) {
+      const buf = Buffer.from(match[2], 'base64');
+      res.setHeader('Content-Type', match[1]);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(buf);
+      return;
+    }
+  }
+  res.status(404).json({ error: 'Receipt image not found' });
+});
 
 // Subscriptions (BAZARX revenue — 0% goods commission)
 app.post('/api/seller/subscriptions/subscribe', authRequired, (req: AuthedRequest, res) => {
@@ -2681,6 +2835,32 @@ app.post('/api/seller/ads/book', authRequired, (req: AuthedRequest, res) => {
   const fmt = db.data.adFormats.find((f) => f.id === parsed.data.formatId && f.isActive);
   if (!fmt) {
     res.status(404).json({ error: 'Ad format unavailable' });
+    return;
+  }
+  if (parsed.data.productId) {
+    const ownsProduct = db.data.products.some(
+      (p) => p.id === parsed.data.productId && p.storeId === store.id
+    );
+    if (!ownsProduct) {
+      res.status(403).json({ error: 'Product does not belong to your store' });
+      return;
+    }
+  }
+  const openPayCount = db.data.paymentOrders.filter(
+    (o) =>
+      o.storeId === store.id &&
+      (o.status === 'AWAITING_TRANSFER' || o.status === 'AWAITING_REVIEW') &&
+      new Date(o.expiresAt).getTime() > Date.now()
+  ).length;
+  if (openPayCount >= 2) {
+    res.status(429).json({
+      error: 'You already have 2 open payment orders. Complete or wait for review before creating another.',
+    });
+    return;
+  }
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (parsed.data.startDate < todayStr || parsed.data.endDate < parsed.data.startDate) {
+    res.status(400).json({ error: 'Invalid campaign dates' });
     return;
   }
   const days = daysBetweenInclusive(parsed.data.startDate, parsed.data.endDate);
@@ -3223,6 +3403,16 @@ app.patch(
 // Boot HTTP + WebSocket + Frankfurter Rate Sync + Vite (dev) / Dist (prod)
 // ─────────────────────────────────────────────────────────────────────────────
 async function startServer() {
+  // Hydrate persistent state from Firebase Firestore (doroshop-cfb16) when configured
+  await db.init();
+  const fbStatus = getFirebasePersistenceStatus();
+  console.log(
+    `BAZARX Persistence: ${fbStatus.persistence} | Storage: ${fbStatus.storage}${fbStatus.projectId ? ` (${fbStatus.projectId})` : ''}`
+  );
+  if (fbStatus.error) {
+    console.warn(`Firebase init warning: ${fbStatus.error}`);
+  }
+
   // Initial non-blocking live exchange rate sync from Frankfurter v2
   syncLiveRates()
     .then((r) =>
@@ -3287,6 +3477,20 @@ async function startServer() {
       });
     }
   }
+
+  const gracefulShutdown = async () => {
+    try {
+      await db.flushFirestoreSync();
+    } finally {
+      process.exit(0);
+    }
+  };
+  process.once('SIGTERM', () => {
+    void gracefulShutdown();
+  });
+  process.once('SIGINT', () => {
+    void gracefulShutdown();
+  });
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`BAZARX server running on http://localhost:${PORT} (ws://localhost:${PORT}/ws/chat)`);

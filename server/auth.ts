@@ -52,6 +52,94 @@ export function timingSafeStringEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+export function computePaymentOrderSeal(order: {
+  id: string;
+  orderCode: string;
+  userId: string;
+  storeId: string;
+  purpose: string;
+  referenceId: string;
+  amountUsd: number;
+  exactAmountTjs: number;
+  createdAt: string;
+}): string {
+  return hmacHex(
+    [
+      'PAY',
+      order.id,
+      order.orderCode,
+      order.userId,
+      order.storeId,
+      order.purpose,
+      order.referenceId,
+      order.amountUsd.toFixed(2),
+      order.exactAmountTjs.toFixed(2),
+      order.createdAt,
+    ].join('|')
+  );
+}
+
+export function verifyPaymentOrderSeal(order: {
+  id: string;
+  orderCode: string;
+  userId: string;
+  storeId: string;
+  purpose: string;
+  referenceId: string;
+  amountUsd: number;
+  exactAmountTjs: number;
+  createdAt: string;
+  integrityHash?: string;
+}): boolean {
+  if (!order.integrityHash) return true; // Legacy pre-seal record
+  const expected = computePaymentOrderSeal(order);
+  return timingSafeStringEqual(expected, order.integrityHash);
+}
+
+export function computeOrderInquirySeal(inquiry: {
+  id: string;
+  orderCode: string;
+  productId: string;
+  storeId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  currency: string;
+  createdAt: string;
+}): string {
+  return hmacHex(
+    [
+      'ORD',
+      inquiry.id,
+      inquiry.orderCode,
+      inquiry.productId,
+      inquiry.storeId,
+      String(inquiry.quantity),
+      inquiry.unitPrice.toFixed(2),
+      inquiry.totalPrice.toFixed(2),
+      inquiry.currency,
+      inquiry.createdAt,
+    ].join('|')
+  );
+}
+
+export function verifyOrderInquirySeal(inquiry: {
+  id: string;
+  orderCode: string;
+  productId: string;
+  storeId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  currency: string;
+  createdAt: string;
+  integrityHash?: string;
+}): boolean {
+  if (!inquiry.integrityHash) return true;
+  const expected = computeOrderInquirySeal(inquiry);
+  return timingSafeStringEqual(expected, inquiry.integrityHash);
+}
+
 export function createSessionToken(): { rawToken: string; tokenHash: string } {
   const rawToken = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(rawToken);

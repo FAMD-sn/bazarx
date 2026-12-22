@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Zero-Trust Firestore Security Rules for BAZARX (doroshop-cfb16)
+// Architecture: ALL reads and writes go through the hardened BAZARX backend API
+// using Firebase Admin SDK (which verifies sessions, RBAC, prices, quotas,
+// HMAC integrity hashes, SHA-256 duplicate receipts, and Telegram signatures).
+//
+// Blocking all direct client SDK / REST API access makes it IMPOSSIBLE for anyone
+// to forge orders, alter prices, grant themselves ADMIN/VERIFIED roles, read other
+// users' phone numbers/emails/receipts, or bypass payment verification via DevTools.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public read-only catalog metadata (optional — app reads via backend API)
+    // Even public collections remain write-locked to the server only.
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /plans/{planId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /adFormats/{formatId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /regions/{regionId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Everything else (users, sessions, businesses, stores, products, orders,
+    // paymentOrders, telegramVerifications, conversations, messages, reports,
+    // auditLogs, financialLedger, settings) is strictly server-only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

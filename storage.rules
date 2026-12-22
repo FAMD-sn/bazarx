@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Zero-Trust Firebase Storage Security Rules for BAZARX (doroshop-cfb16.firebasestorage.app)
+// All uploads and private reads go strictly through the hardened BAZARX backend API
+// (which validates file magic bytes, size limits, SHA-256 hashes, and ownership).
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Payment receipts contain sensitive financial info — strictly private (server Admin SDK only).
+    match /receipts/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Verification documents (business licenses, IDs) — strictly private (server Admin SDK only).
+    match /documents/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Product photos uploaded & validated by backend — public read only, zero direct client writes.
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Default deny for everything else.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

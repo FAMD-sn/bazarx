@@ -195,6 +195,7 @@ export function AdminPortal() {
   const [payFilter, setPayFilter] = useState('ALL');
   const [paySearch, setPaySearch] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [payNote, setPayNote] = useState('');
 
   const [prodFilter, setProdFilter] = useState('ALL');
@@ -364,6 +365,40 @@ export function AdminPortal() {
     () => (overview?.paymentOrders || []).find((o) => o.id === selectedOrderId) || null,
     [overview?.paymentOrders, selectedOrderId]
   );
+
+  useEffect(() => {
+    if (!selectedOrder) {
+      setReceiptPreviewUrl(null);
+      return;
+    }
+    if (selectedOrder.receiptImageDataUrl) {
+      setReceiptPreviewUrl(selectedOrder.receiptImageDataUrl);
+      return;
+    }
+    if (!selectedOrder.receiptStoragePath) {
+      setReceiptPreviewUrl(null);
+      return;
+    }
+    let alive = true;
+    let objectUrl: string | null = null;
+    const token = localStorage.getItem('bazarx_token');
+    fetch(apiUrl(`/api/admin/payments/${selectedOrder.id}/receipt`), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!alive || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setReceiptPreviewUrl(objectUrl);
+      })
+      .catch(() => {
+        if (alive) setReceiptPreviewUrl(null);
+      });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedOrder]);
 
   // First-run Admin Setup if no admin account exists yet
   if (meta?.needsAdminSetup && !isAdmin) {
@@ -1021,10 +1056,10 @@ export function AdminPortal() {
                       </button>
                     </div>
 
-                    {selectedOrder.receiptImageDataUrl ? (
+                    {receiptPreviewUrl ? (
                       <div className="border border-neutral-200 bg-neutral-50 p-2">
                         <img
-                          src={selectedOrder.receiptImageDataUrl}
+                          src={receiptPreviewUrl}
                           alt={`${t.receiptAlt} ${selectedOrder.orderCode}`}
                           className="w-full max-h-72 object-contain"
                         />

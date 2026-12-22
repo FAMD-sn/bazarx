@@ -122,6 +122,7 @@ export interface ManualPaymentOrder {
   cardMask: string;
   status: PaymentOrderStatus;
   receiptImageDataUrl?: string;
+  receiptStoragePath?: string;
   receiptSha256?: string;
   receiptSubmittedAt?: string;
   receiptSource?: 'WEB' | 'TELEGRAM_BOT';
@@ -130,6 +131,7 @@ export interface ManualPaymentOrder {
   ocrAnalysis?: ReceiptOcrAnalysis;
   fraudScore: number; // 0-100
   fraudFlags: string[];
+  integrityHash?: string;
   reviewedBy?: string;
   reviewedByChannel?: 'ADMIN_PANEL' | 'TELEGRAM_BOT';
   reviewNote?: string;
@@ -403,6 +405,7 @@ export interface OrderInquiry {
   comment?: string;
   messageText: string;
   status: 'NEW' | 'CONTACTED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  integrityHash?: string;
   createdAt: string;
 }
 

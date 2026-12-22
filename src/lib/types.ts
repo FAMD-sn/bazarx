@@ -216,6 +216,7 @@ export interface ManualPaymentOrder {
   cardMask: string;
   status: PaymentOrderStatus;
   receiptImageDataUrl?: string;
+  receiptStoragePath?: string;
   receiptSha256?: string;
   receiptSubmittedAt?: string;
   receiptSource?: 'WEB' | 'TELEGRAM_BOT';

@@ -3,6 +3,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { generateSkuPrefix, hashPassword, hashToken } from './auth.ts';
 import { buildAllRegions } from './cities.ts';
+import {
+  initFirebaseAdmin,
+  isFirebaseConfigured,
+  loadDatabaseFromFirestore,
+  syncDatabaseToFirestore,
+} from './firebase.ts';
 import type {
   AdFormatConfig,
   AuditLog,
@@ -857,12 +863,58 @@ function buildCleanDb(): DatabaseSchema {
 
 class BazarxDatabase {
   public data: DatabaseSchema;
+  private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private initDone = false;
 
   constructor() {
     this.data = this.loadOrSeed();
     this.migrateDefaults();
     this.syncAdminFromEnv();
     this.backfillSkus();
+  }
+
+  public async init(): Promise<void> {
+    if (this.initDone) return;
+    this.initDone = true;
+    const enabled = initFirebaseAdmin();
+    if (!enabled) {
+      return;
+    }
+    try {
+      const remote = await loadDatabaseFromFirestore();
+      if (remote && Array.isArray(remote.products) && Array.isArray(remote.stores)) {
+        this.data = remote;
+        this.migrateDefaults();
+        this.syncAdminFromEnv();
+        this.backfillSkus();
+        this.persistData(this.data);
+        await syncDatabaseToFirestore(this.data);
+      } else {
+        // First boot on empty Firestore: upload clean schema + existing real records
+        await syncDatabaseToFirestore(this.data);
+      }
+    } catch (err) {
+      console.error('Firebase Firestore init load error (falling back to local snapshot):', err instanceof Error ? err.message : err);
+    }
+  }
+
+  private scheduleFirestoreSync() {
+    if (!isFirebaseConfigured()) return;
+    if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.syncTimer = setTimeout(() => {
+      this.syncTimer = null;
+      void syncDatabaseToFirestore(this.data);
+    }, 350);
+  }
+
+  public async flushFirestoreSync(): Promise<void> {
+    if (this.syncTimer) {
+      clearTimeout(this.syncTimer);
+      this.syncTimer = null;
+    }
+    if (isFirebaseConfigured()) {
+      await syncDatabaseToFirestore(this.data);
+    }
   }
 
   private migrateDefaults() {
@@ -1036,6 +1088,7 @@ class BazarxDatabase {
 
   public save() {
     this.persistData(this.data);
+    this.scheduleFirestoreSync();
   }
 
   public backfillSkus() {

@@ -1,0 +1,108 @@
+{
+  "projectId": "doroshop-cfb16",
+  "storageBucket": "doroshop-cfb16.firebasestorage.app",
+  "accessModel": "SERVER_AUTHORITATIVE_ADMIN_SDK",
+  "note": "All client mutations pass through the Express API (server.ts). Direct Firestore/Storage client writes are denied in firestore.rules and storage.rules.",
+  "entities": {
+    "meta": {
+      "description": "Singleton system configuration (settings, version marker)",
+      "path": "meta/{docId}",
+      "clientAccess": "deny"
+    },
+    "users": {
+      "description": "User accounts (scrypt password hashes, RBAC role, Telegram verification)",
+      "path": "users/{userId}",
+      "clientAccess": "deny"
+    },
+    "sessions": {
+      "description": "Hashed bearer session tokens with TTL expiry",
+      "path": "sessions/{tokenHash}",
+      "clientAccess": "deny"
+    },
+    "businesses": {
+      "description": "Seller legal entity verification records",
+      "path": "businesses/{businessId}",
+      "clientAccess": "deny"
+    },
+    "stores": {
+      "description": "Storefronts, contact channels, city, deliveryCities, deliveryNote, SKU counters",
+      "path": "stores/{storeId}",
+      "clientAccess": "deny"
+    },
+    "categories": {
+      "description": "6 top-level categories and localized subcategories",
+      "path": "categories/{categoryId}",
+      "clientAccess": "read-only"
+    },
+    "products": {
+      "description": "Marketplace products (images stored in Firebase Storage when configured)",
+      "path": "products/{productId}",
+      "clientAccess": "deny (served via API)"
+    },
+    "plans": {
+      "description": "Subscription plans (0% sales commission model)",
+      "path": "plans/{planId}",
+      "clientAccess": "read-only"
+    },
+    "subscriptions": {
+      "description": "Store subscriptions and 7-day trial state",
+      "path": "subscriptions/{subscriptionId}",
+      "clientAccess": "deny"
+    },
+    "adFormats": {
+      "description": "Advertising format configs & slot limits",
+      "path": "adFormats/{formatId}",
+      "clientAccess": "read-only"
+    },
+    "adBookings": {
+      "description": "Time-slot ad reservations",
+      "path": "adBookings/{bookingId}",
+      "clientAccess": "deny"
+    },
+    "paymentOrders": {
+      "description": "HMAC-sealed Alif transfer orders with Storage receipt path & SHA-256 hash (no raw base64 blobs in Firestore)",
+      "path": "paymentOrders/{orderId}",
+      "clientAccess": "deny"
+    },
+    "orderInquiries": {
+      "description": "HMAC-sealed buyer quick-order inquiries with unique BX-XXXXXX code",
+      "path": "orderInquiries/{inquiryId}",
+      "clientAccess": "deny"
+    },
+    "telegramVerifications": {
+      "description": "Short-lived OTP & nonce sessions for +992/+998 Telegram verification",
+      "path": "telegramVerifications/{sessionId}",
+      "clientAccess": "deny"
+    },
+    "conversations": {
+      "description": "Buyer-seller chat threads",
+      "path": "conversations/{conversationId}",
+      "clientAccess": "deny"
+    },
+    "messages": {
+      "description": "Chat messages",
+      "path": "messages/{messageId}",
+      "clientAccess": "deny"
+    },
+    "reports": {
+      "description": "User reports on listings/stores/messages",
+      "path": "reports/{reportId}",
+      "clientAccess": "deny"
+    },
+    "auditLogs": {
+      "description": "Immutable admin/security audit trail",
+      "path": "auditLogs/{logId}",
+      "clientAccess": "deny"
+    },
+    "financialLedger": {
+      "description": "Financial ledger entries for subscriptions and ads",
+      "path": "financialLedger/{entryId}",
+      "clientAccess": "deny"
+    },
+    "regions": {
+      "description": "Localized TJ and UZ city directory (100+ cities)",
+      "path": "regions/{countryCode}",
+      "clientAccess": "read-only"
+    }
+  }
+}

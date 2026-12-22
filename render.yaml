@@ -36,3 +36,9 @@ services:
         sync: false
       - key: ALIF_CARD_HOLDER
         sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: doroshop-cfb16
+      - key: FIREBASE_STORAGE_BUCKET
+        value: doroshop-cfb16.firebasestorage.app
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
