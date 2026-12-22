@@ -40,9 +40,9 @@ import {
   generateOrderCode,
   generateOtpCode,
   getAlifCardDetailsForActiveOrder,
-  getModeratorChatIds,
   getTelegramConfig,
   getTelegramDiagnostics,
+  isAuthorizedTelegramModerator,
   notifyModeratorsOfBusiness,
   notifyModeratorsOfPayment,
   registerTelegramWebhook,
@@ -1942,14 +1942,20 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
       id: string;
       data?: string;
       from?: { id?: number; username?: string };
-      message?: { chat?: { id?: number }; message_id?: number; text?: string };
+      message?: { chat?: { id?: number; type?: string }; message_id?: number; text?: string };
     };
     const fromId = String(cq.from?.id || '');
-    const mods = getModeratorChatIds();
-    if (!mods.includes(fromId)) {
+    const chatId = cq.message?.chat?.id !== undefined ? String(cq.message.chat.id) : undefined;
+    const chatType = cq.message?.chat?.type;
+    const auth = await isAuthorizedTelegramModerator(fromId, chatId, chatType);
+    if (!auth.authorized) {
+      const denyText =
+        auth.reason === 'not_group_admin'
+          ? `Доступ запрещён: подтверждать заявки в группе может только администратор группы (ваш ID: ${fromId || '?'}).`
+          : `Доступ запрещён: ваш Telegram ID (${fromId || '?'}) не указан в списке модераторов.`;
       await telegramApiCall('answerCallbackQuery', {
         callback_query_id: cq.id,
-        text: 'Access denied: not an authorized moderator.',
+        text: denyText,
         show_alert: true,
       });
       return;
@@ -1958,7 +1964,7 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
     if (!verified.valid || !verified.action || !verified.targetId) {
       await telegramApiCall('answerCallbackQuery', {
         callback_query_id: cq.id,
-        text: 'Invalid or tampered action signature.',
+        text: 'Недействительная или повреждённая подпись кнопки.',
         show_alert: true,
       });
       return;
@@ -1973,16 +1979,18 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
     if (verified.action === 'pay_ok' || verified.action === 'pay_no') {
       const order = db.data.paymentOrders.find((o) => o.id === verified.targetId);
       if (!order) {
-        resultMsg = 'Order not found';
+        resultMsg = 'Заказ не найден';
       } else {
         const dec = verified.action === 'pay_ok' ? 'APPROVED' : 'REJECTED';
         const r = finalizePaymentOrderDecision(order, dec, actor, 'TELEGRAM_BOT');
-        resultMsg = r.ok ? `Order ${order.orderCode}: ${dec}` : r.error || 'Already processed';
+        resultMsg = r.ok
+          ? `Заказ ${order.orderCode}: ${dec === 'APPROVED' ? 'ОДОБРЕН' : 'ОТКЛОНЁН'}`
+          : r.error || 'Уже обработан';
       }
     } else if (verified.action === 'biz_ok' || verified.action === 'biz_no') {
       const biz = db.data.businesses.find((b) => b.id === verified.targetId);
       if (!biz) {
-        resultMsg = 'Business not found';
+        resultMsg = 'Магазин не найден';
       } else {
         const status = verified.action === 'biz_ok' ? 'VERIFIED' : 'REJECTED';
         biz.verificationStatus = status;
@@ -1990,7 +1998,7 @@ async function handleTelegramUpdate(update: Record<string, unknown>) {
         const store = db.data.stores.find((s) => s.businessId === biz.id);
         if (store) store.verificationStatus = status;
         db.logAudit(actor, `BUSINESS_${status}`, 'BUSINESS', biz.id, `${biz.legalName} ${status} via Telegram`);
-        resultMsg = `Business ${biz.legalName}: ${status}`;
+        resultMsg = `Магазин ${biz.legalName}: ${status === 'VERIFIED' ? 'АКТИВИРОВАН' : 'ОТКЛОНЁН'}`;
       }
     }
 
@@ -2457,13 +2465,26 @@ app.post(
   }
 );
 
+function resolvePublicBaseUrl(req: express.Request): string {
+  const envUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl && /^https?:\/\//i.test(envUrl)) {
+    return envUrl;
+  }
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const host = forwardedHost || String(req.get('host') || '').trim();
+  if (!host) return '';
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = isLocal ? (forwardedProto || req.protocol || 'http') : 'https';
+  return `${proto}://${host}`;
+}
+
 app.get(
   '/api/admin/telegram/status',
   authRequired,
   requireRoles(['SUPER_ADMIN', 'ADMIN', 'MODERATOR']),
   async (req, res) => {
-    const publicBase = `${req.protocol}://${req.get('host')}`;
-    const diagnostics = await getTelegramDiagnostics(process.env.APP_URL || publicBase);
+    const diagnostics = await getTelegramDiagnostics(resolvePublicBaseUrl(req));
     res.json(diagnostics);
   }
 );
@@ -2478,10 +2499,10 @@ app.post(
     const targetUrl =
       parsed.success && parsed.data.publicUrl
         ? parsed.data.publicUrl
-        : process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+        : resolvePublicBaseUrl(req);
     const result = await registerTelegramWebhook(targetUrl);
     if (!result.ok) {
-      res.status(400).json({ error: result.description || 'Webhook registration failed' });
+      res.status(400).json({ error: result.description || 'Webhook registration failed', targetUrl });
       return;
     }
     db.logAudit(
@@ -2867,14 +2888,29 @@ async function startServer() {
     syncLiveRates().catch(() => {});
   }, 6 * 3_600_000).unref();
 
-  // Resolve Telegram bot username and start polling fallback if webhook is unset
+  // Resolve Telegram bot username; in production auto-register HTTPS webhook if configured, otherwise poll
   if (process.env.TELEGRAM_BOT_TOKEN?.trim()) {
     resolveBotIdentity()
-      .then((me) => {
+      .then(async (me) => {
         if (me.ok) {
           console.log(`Telegram bot ready: @${me.username || 'unknown'}`);
         } else {
           console.warn('Telegram getMe failed:', me.error);
+        }
+        const autoWebhook =
+          process.env.TELEGRAM_WEBHOOK_AUTO === 'true' ||
+          (process.env.NODE_ENV === 'production' && process.env.TELEGRAM_WEBHOOK_AUTO !== 'false');
+        const publicBase = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '')
+          .trim()
+          .replace(/\/+$/, '');
+        const secret = (process.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
+        if (autoWebhook && publicBase.startsWith('https://') && secret.length >= 12) {
+          const whRes = await registerTelegramWebhook(publicBase);
+          if (whRes.ok) {
+            console.log(`Telegram webhook auto-registered: ${whRes.webhookUrl}`);
+            return;
+          }
+          console.warn('Telegram webhook auto-register failed, falling back to polling:', whRes.description);
         }
         return startTelegramPolling(handleTelegramUpdate);
       })

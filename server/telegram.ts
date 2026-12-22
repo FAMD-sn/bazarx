@@ -115,6 +115,36 @@ export function getModeratorChatIds(): string[] {
     .filter((s) => /^-?\d+$/.test(s));
 }
 
+export async function isAuthorizedTelegramModerator(
+  fromId: string,
+  chatId?: string,
+  chatType?: string
+): Promise<{ authorized: boolean; reason?: 'not_in_list' | 'not_group_admin' }> {
+  const mods = getModeratorChatIds();
+  if (fromId && mods.includes(fromId)) {
+    return { authorized: true };
+  }
+  const isGroup = chatType === 'group' || chatType === 'supergroup';
+  if (isGroup && chatId && mods.includes(chatId) && /^\d+$/.test(fromId)) {
+    try {
+      const memberRes = await telegramApiCall('getChatMember', {
+        chat_id: chatId,
+        user_id: Number(fromId),
+      });
+      if (memberRes.ok && memberRes.result && typeof memberRes.result === 'object') {
+        const status = (memberRes.result as { status?: string }).status || '';
+        if (status === 'creator' || status === 'administrator') {
+          return { authorized: true };
+        }
+      }
+    } catch {
+      // Fall through to denial on network error to fail closed
+    }
+    return { authorized: false, reason: 'not_group_admin' };
+  }
+  return { authorized: false, reason: 'not_in_list' };
+}
+
 export function verifyTelegramWebhookSecret(headerValue?: string): boolean {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || '';
   if (!expected || !headerValue) return false;
@@ -280,19 +310,34 @@ export async function registerTelegramWebhook(publicUrl: string): Promise<{
 }> {
   const token = getBotToken();
   if (!token) {
-    return { ok: false, description: 'TELEGRAM_BOT_TOKEN is not configured.' };
+    return { ok: false, description: 'TELEGRAM_BOT_TOKEN не задан в переменных окружения сервера.' };
   }
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || '';
   if (secret.length < 12) {
     return {
       ok: false,
-      description: 'TELEGRAM_WEBHOOK_SECRET (min 12 chars) must be set in Secrets before registering webhook.',
+      description: 'TELEGRAM_WEBHOOK_SECRET (минимум 12 символов) должен быть задан в переменных окружения сервера.',
     };
   }
-  const cleaned = publicUrl.replace(/\/$/, '');
+  const cleaned = publicUrl.trim().replace(/\/+$/, '');
   if (!cleaned.startsWith('https://')) {
-    return { ok: false, description: 'Telegram requires an HTTPS public URL for webhooks.' };
+    return {
+      ok: false,
+      description: `Telegram требует HTTPS URL для webhook (получено: ${cleaned || 'пусто'}). Укажите APP_URL=https://... в настройках сервера.`,
+    };
   }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      return {
+        ok: false,
+        description: 'Telegram не может отправлять webhook на localhost. Используйте публичный HTTPS домен сервера.',
+      };
+    }
+  } catch {
+    return { ok: false, description: `Некорректный URL для webhook: ${cleaned}` };
+  }
+
   const webhookUrl = `${cleaned}/api/telegram/webhook`;
   const res = await telegramApiCall('setWebhook', {
     url: webhookUrl,
@@ -301,11 +346,12 @@ export async function registerTelegramWebhook(publicUrl: string): Promise<{
   });
   if (res.ok) {
     webhookActiveUrl = webhookUrl;
+    lastPollError = null;
     pollingAbort = true;
     pollingActive = false;
     return { ok: true, webhookUrl };
   }
-  return { ok: false, description: res.description || 'Telegram rejected setWebhook request.' };
+  return { ok: false, description: res.description || 'Telegram отклонил запрос setWebhook.' };
 }
 
 export function stopTelegramPolling() {
@@ -329,6 +375,7 @@ export async function startTelegramPolling(
       const info = wh.result as { url?: string };
       if (info.url && info.url.trim().length > 0) {
         webhookActiveUrl = info.url.trim();
+        lastPollError = null;
         console.log(`Telegram bot using active webhook: ${webhookActiveUrl}`);
         return;
       }
@@ -342,6 +389,8 @@ export async function startTelegramPolling(
   lastPollError = null;
   console.log('Telegram bot getUpdates polling started (no active webhook configured).');
 
+  let conflictRetries = 0;
+
   const loop = async () => {
     while (!pollingAbort && getBotToken()) {
       try {
@@ -351,15 +400,41 @@ export async function startTelegramPolling(
           allowed_updates: ['message', 'callback_query'],
         });
         if (!res.ok) {
-          lastPollError = res.description || 'getUpdates failed';
-          // 409 means webhook was registered elsewhere — stop polling cleanly
-          if (res.description && /conflict|webhook/i.test(res.description)) {
+          const desc = res.description || 'getUpdates failed';
+          if (/conflict|webhook/i.test(desc)) {
+            // Re-check whether a webhook took over before declaring conflict
+            try {
+              const wh = await telegramApiCall('getWebhookInfo');
+              const url =
+                wh.ok && wh.result && typeof wh.result === 'object'
+                  ? ((wh.result as { url?: string }).url || '').trim()
+                  : '';
+              if (url) {
+                webhookActiveUrl = url;
+                lastPollError = null;
+                pollingActive = false;
+                console.log(`Telegram webhook detected (${url}); stopped polling cleanly.`);
+                return;
+              }
+            } catch {
+              // ignore probe error
+            }
+            if (conflictRetries < 2 && !pollingAbort) {
+              conflictRetries += 1;
+              lastPollError = `Конфликт getUpdates (попытка ${conflictRetries}/2): ожидаю завершения предыдущего процесса…`;
+              await new Promise((r) => setTimeout(r, 12_000));
+              continue;
+            }
+            lastPollError =
+              '409 Conflict: другой экземпляр сервера (например, превью или второй контейнер) опрашивает этого же бота. Зарегистрируйте HTTPS Webhook в разделе Telegram или установите TELEGRAM_POLLING=false на втором сервере.';
             pollingActive = false;
             return;
           }
+          lastPollError = desc;
           await new Promise((r) => setTimeout(r, 4000));
           continue;
         }
+        conflictRetries = 0;
         lastPollError = null;
         const updates = Array.isArray(res.result)
           ? (res.result as Array<Record<string, unknown>>)
