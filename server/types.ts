@@ -181,6 +181,7 @@ export interface Store {
     whatsapp?: string;
     telegram?: string;
     instagram?: string;
+    tiktok?: string;
     website?: string;
   };
   verificationStatus: VerificationStatus;

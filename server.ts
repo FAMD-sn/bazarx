@@ -33,6 +33,14 @@ import {
   runCatalogAssistant,
   translateProductFields,
 } from './server/gemini.ts';
+import {
+  normalizeInstagramUrl,
+  normalizeTelegramUrl,
+  normalizeTikTokUrl,
+  normalizeWebsiteUrl,
+  normalizeWhatsAppUrl,
+  runLocalProductModeration,
+} from './server/localModeration.ts';
 import { ModularPaymentAdapter } from './server/payments.ts';
 import { fetchFrankfurterRates } from './server/rates.ts';
 import {
@@ -163,6 +171,8 @@ const businessOnboardingSchema = z.object({
   whatsapp: z.string().max(160).optional(),
   telegram: z.string().max(160).optional(),
   instagram: z.string().max(160).optional(),
+  tiktok: z.string().max(160).optional(),
+  website: z.string().max(200).optional(),
   documentName: z.string().max(120).optional(),
   documentMimeType: z.string().max(60).optional(),
   documentSizeBytes: z.number().int().min(0).max(5_000_000).optional(),
@@ -288,6 +298,24 @@ function getActivePromotedProductIds(): Set<string> {
   return ids;
 }
 
+function resolveStoreContacts(store: Store): Store['contacts'] {
+  const owner = db.data.users.find((u) => u.id === store.ownerUserId);
+  const autoPhone = store.contacts.phone || owner?.telegramPhone || owner?.phone || '';
+  const autoTelegram =
+    store.contacts.telegram ||
+    (owner?.telegramVerified
+      ? normalizeTelegramUrl(owner.telegramUsername || owner.telegramPhone)
+      : undefined);
+  return {
+    phone: autoPhone,
+    telegram: autoTelegram,
+    whatsapp: store.contacts.whatsapp,
+    instagram: store.contacts.instagram,
+    tiktok: store.contacts.tiktok,
+    website: store.contacts.website,
+  };
+}
+
 function enrichProduct(p: Product, promotedIds: Set<string>) {
   const store = db.data.stores.find((s) => s.id === p.storeId);
   const category = db.data.categories.find((c) => c.id === p.categoryId);
@@ -307,7 +335,7 @@ function enrichProduct(p: Product, promotedIds: Set<string>) {
           city: store.city,
           verificationStatus: store.verificationStatus,
           isDemoSeed: store.isDemoSeed,
-          contacts: store.contacts,
+          contacts: resolveStoreContacts(store),
           workingHours: store.workingHours,
           address: store.address,
         }
@@ -719,6 +747,7 @@ app.get('/api/stores', (req, res) => {
   }
   const items = stores.map((s) => ({
     ...s,
+    contacts: resolveStoreContacts(s),
     productCount: db.data.products.filter(
       (p) => p.storeId === s.id && p.isActive && p.moderationStatus === 'APPROVED'
     ).length,
@@ -740,7 +769,7 @@ app.get('/api/stores/:slug', (req, res) => {
   const products = db.data.products
     .filter((p) => p.storeId === store.id && p.isActive && p.moderationStatus === 'APPROVED')
     .map((p) => enrichProduct(p, promotedIds));
-  res.json({ store, products });
+  res.json({ store: { ...store, contacts: resolveStoreContacts(store) }, products });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1098,7 +1127,80 @@ app.get('/api/seller/overview', authRequired, (req: AuthedRequest, res) => {
   const adBookings = db.data.adBookings.filter((b) => b.storeId === store.id);
   const ledger = db.data.financialLedger.filter((l) => l.storeId === store.id);
   const quota = db.getStoreQuota(store.id);
-  res.json({ business, store, quota, products, adBookings, ledger });
+  res.json({
+    business,
+    store: { ...store, contacts: resolveStoreContacts(store) },
+    quota,
+    products,
+    adBookings,
+    ledger,
+  });
+});
+
+app.patch('/api/seller/store/contacts', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const store = db.data.stores.find((s) => s.ownerUserId === user.id);
+  if (!store) {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+  const schema = z.object({
+    phone: z.string().min(5).max(32).optional(),
+    telegram: z.string().max(160).optional(),
+    whatsapp: z.string().max(160).optional(),
+    instagram: z.string().max(160).optional(),
+    tiktok: z.string().max(160).optional(),
+    website: z.string().max(200).optional(),
+    workingHours: z.string().max(80).optional(),
+    address: z.string().max(160).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Некорректные контактные данные', issues: parsed.error.issues });
+    return;
+  }
+
+  const nextPhone =
+    parsed.data.phone !== undefined
+      ? parsed.data.phone.trim()
+      : store.contacts.phone || user.telegramPhone || '';
+
+  const autoTgFallback = user.telegramVerified
+    ? normalizeTelegramUrl(user.telegramUsername || user.telegramPhone)
+    : undefined;
+
+  store.contacts = {
+    phone: nextPhone,
+    telegram:
+      parsed.data.telegram !== undefined
+        ? normalizeTelegramUrl(parsed.data.telegram) || autoTgFallback
+        : store.contacts.telegram || autoTgFallback,
+    whatsapp:
+      parsed.data.whatsapp !== undefined
+        ? normalizeWhatsAppUrl(parsed.data.whatsapp)
+        : store.contacts.whatsapp,
+    instagram:
+      parsed.data.instagram !== undefined
+        ? normalizeInstagramUrl(parsed.data.instagram)
+        : store.contacts.instagram,
+    tiktok:
+      parsed.data.tiktok !== undefined
+        ? normalizeTikTokUrl(parsed.data.tiktok)
+        : store.contacts.tiktok,
+    website:
+      parsed.data.website !== undefined
+        ? normalizeWebsiteUrl(parsed.data.website)
+        : store.contacts.website,
+  };
+  if (parsed.data.workingHours !== undefined) {
+    store.workingHours = parsed.data.workingHours.trim() || store.workingHours;
+  }
+  if (parsed.data.address !== undefined && parsed.data.address.trim().length >= 3) {
+    store.address = parsed.data.address.trim();
+  }
+  store.updatedAt = new Date().toISOString();
+  db.save();
+  res.json({ store: { ...store, contacts: resolveStoreContacts(store) } });
 });
 
 app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
@@ -1144,9 +1246,15 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
   const regionObj = db.data.regions.find((r) => r.country === parsed.data.country);
   const cityObj = regionObj?.cities.find((c) => c.slug === business.city);
 
-  const safeWhatsapp = parsed.data.whatsapp && isSafeHttpUrl(parsed.data.whatsapp) ? parsed.data.whatsapp : undefined;
-  const safeTelegram = parsed.data.telegram && isSafeHttpUrl(parsed.data.telegram) ? parsed.data.telegram : undefined;
-  const safeInstagram = parsed.data.instagram && isSafeHttpUrl(parsed.data.instagram) ? parsed.data.instagram : undefined;
+  const safeWhatsapp = normalizeWhatsAppUrl(parsed.data.whatsapp);
+  const autoVerifiedTg = user.telegramVerified
+    ? normalizeTelegramUrl(user.telegramUsername || user.telegramPhone)
+    : undefined;
+  const safeTelegram = normalizeTelegramUrl(parsed.data.telegram) || autoVerifiedTg;
+  const safeInstagram = normalizeInstagramUrl(parsed.data.instagram);
+  const safeTikTok = normalizeTikTokUrl(parsed.data.tiktok);
+  const safeWebsite = normalizeWebsiteUrl(parsed.data.website);
+  const resolvedPhone = parsed.data.contactPhone.trim() || user.telegramPhone || '';
 
   const storeSlug = `${slugify(parsed.data.storeName)}-${createId('').slice(1, 5)}`;
   const store: Store = {
@@ -1168,10 +1276,12 @@ app.post('/api/seller/onboarding', authRequired, (req: AuthedRequest, res) => {
     address: parsed.data.address.trim(),
     workingHours: parsed.data.workingHours.trim(),
     contacts: {
-      phone: parsed.data.contactPhone.trim(),
+      phone: resolvedPhone,
       whatsapp: safeWhatsapp,
       telegram: safeTelegram,
       instagram: safeInstagram,
+      tiktok: safeTikTok,
+      website: safeWebsite,
     },
     verificationStatus: 'PENDING_VERIFICATION',
     skuPrefix: generateSkuPrefix(user.email),
@@ -1277,7 +1387,21 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
   let aiModerationNote: string | undefined;
 
   if (parsed.data.submitForReview) {
-    if (db.data.settings.aiModerationEnabled && isGeminiConfigured()) {
+    // 1. Always run fast deterministic local moderation first
+    const localVerdict = runLocalProductModeration({
+      title: parsed.data.title,
+      description: parsed.data.description,
+      brand: parsed.data.brand,
+      model: parsed.data.model,
+      price: parsed.data.price,
+      currency: parsed.data.currency,
+      imagesCount: validImages.length,
+    });
+    moderationStatus = localVerdict.decision;
+    aiModerationNote = localVerdict.summary;
+
+    // 2. If local passed and AI moderation is enabled + available, enrich screening (never block publishing into manual queue on API outage)
+    if (localVerdict.decision === 'APPROVED' && db.data.settings.aiModerationEnabled && isGeminiConfigured()) {
       try {
         const cat = db.data.categories.find((c) => c.id === parsed.data.categoryId);
         const verdict = await moderateProductListing({
@@ -1288,16 +1412,18 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
           price: parsed.data.price,
           currency: parsed.data.currency,
         });
-        moderationStatus = verdict.decision;
-        aiModerationNote = `Risk ${verdict.riskScore}/100: ${verdict.reasons.join('; ')}`;
+        if (verdict.decision === 'REJECTED') {
+          moderationStatus = 'REJECTED';
+          aiModerationNote = `Отклонено AI-проверкой (${verdict.riskScore}/100): ${verdict.reasons.join('; ')}`;
+        } else {
+          moderationStatus = 'APPROVED';
+          aiModerationNote = `Одобрено автоматически (локальная проверка + AI, риск ${verdict.riskScore}/100)`;
+        }
       } catch {
-        // Honest fallback: never bypass moderation when AI fails
-        moderationStatus = 'PENDING_MANUAL_REVIEW';
-        aiModerationNote = 'AI moderation unavailable; queued for manual review.';
+        // Keep local APPROVED verdict so sellers are never blocked waiting for manual admin review
+        moderationStatus = 'APPROVED';
+        aiModerationNote = localVerdict.summary;
       }
-    } else {
-      moderationStatus = 'PENDING_MANUAL_REVIEW';
-      aiModerationNote = 'AI moderation unconfigured; queued for manual review.';
     }
   }
 
@@ -1420,6 +1546,15 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
     const title = String(item.translations?.ru?.title || item.model || 'Restored item').slice(0, 160);
     const desc = String(item.translations?.ru?.description || 'Restored from backup.').slice(0, 3000);
     const base = { title, description: desc, specs: [], updatedAt: now };
+    const localVerdict = runLocalProductModeration({
+      title,
+      description: desc,
+      brand: item.brand.slice(0, 80),
+      model: String(item.model || item.brand).slice(0, 120),
+      price: item.price,
+      currency: store.country === 'TJ' ? 'TJS' : 'UZS',
+      imagesCount: 1,
+    });
     db.data.products.unshift({
       id: createId('prd'),
       storeId: store.id,
@@ -1447,10 +1582,9 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
         'uz-Cyrl': item.translations?.['uz-Cyrl'] || base,
         en: item.translations?.en || base,
       },
-      // Restored items ALWAYS re-enter moderation
-      moderationStatus: 'PENDING_MANUAL_REVIEW',
-      aiModerationNote: 'Restored from JSON backup — awaiting moderation.',
-      isActive: false,
+      moderationStatus: localVerdict.decision,
+      aiModerationNote: localVerdict.summary,
+      isActive: localVerdict.decision === 'APPROVED',
       isDemoSeed: false,
       viewsCount: 0,
       contactClicks: 0,
@@ -1461,7 +1595,7 @@ app.post('/api/seller/restore', authRequired, (req: AuthedRequest, res) => {
     restored += 1;
   }
   db.save();
-  res.json({ restored, note: 'All restored products entered PENDING_MANUAL_REVIEW.' });
+  res.json({ restored, note: 'Восстановленные товары прошли автоматическую проверку системы.' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1924,6 +2058,19 @@ app.post(
     user.telegramCountry = session.country;
     user.telegramUserId = session.telegramUserId;
     user.telegramVerifiedAt = now;
+
+    // Auto-sync verified Telegram and phone into the seller's store contacts if not set yet
+    const sellerStore = db.data.stores.find((s) => s.ownerUserId === user.id);
+    if (sellerStore) {
+      if (!sellerStore.contacts.phone) {
+        sellerStore.contacts.phone = session.phone;
+      }
+      if (!sellerStore.contacts.telegram) {
+        sellerStore.contacts.telegram = normalizeTelegramUrl(session.username || session.phone);
+      }
+      sellerStore.updatedAt = now;
+    }
+
     db.logAudit(
       user,
       'TELEGRAM_VERIFIED',

@@ -8,6 +8,7 @@ import {
   ExternalLink,
   ImagePlus,
   Loader2,
+  Phone,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -17,11 +18,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ContactChannels } from '../components/ContactChannels';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
 import { useApp } from '../lib/appContext';
 import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
 import type { CountryCode, Locale, ManualPaymentOrder, ProductItem, StoreSummary } from '../lib/types';
+import { uxStatusLabel, uxT } from '../lib/uxI18n';
 
 interface CardInfo {
   configured: boolean;
@@ -91,7 +94,7 @@ interface SellerOverview {
   }>;
 }
 
-type SellerTab = 'products' | 'create' | 'plans' | 'ads' | 'payments' | 'telegram' | 'backup';
+type SellerTab = 'products' | 'create' | 'contacts' | 'plans' | 'ads' | 'payments' | 'telegram' | 'backup';
 
 export function SellerPortal() {
   const { user, meta, locale, apiFetch, refreshUser, toast } = useApp();
@@ -123,6 +126,22 @@ export function SellerPortal() {
   const [obDesc, setObDesc] = useState('');
   const [obAddress, setObAddress] = useState('');
   const [obDocName, setObDocName] = useState('');
+  const [obTelegram, setObTelegram] = useState('');
+  const [obWhatsapp, setObWhatsapp] = useState('');
+  const [obInstagram, setObInstagram] = useState('');
+  const [obTiktok, setObTiktok] = useState('');
+  const [obWebsite, setObWebsite] = useState('');
+
+  // Store contact channels editor
+  const [cPhone, setCPhone] = useState('');
+  const [cTelegram, setCTelegram] = useState('');
+  const [cWhatsapp, setCWhatsapp] = useState('');
+  const [cInstagram, setCInstagram] = useState('');
+  const [cTiktok, setCTiktok] = useState('');
+  const [cWebsite, setCWebsite] = useState('');
+  const [cAddress, setCAddress] = useState('');
+  const [cHours, setCHours] = useState('');
+  const [cSaving, setCSaving] = useState(false);
 
   // Create Product form
   const [pTitle, setPTitle] = useState('');
@@ -184,12 +203,24 @@ export function SellerPortal() {
         apiFetch<TelegramVerifyStatus>('/api/telegram/verify/status').catch(() => null),
       ]);
       setOverview(data);
+      if (data.store) {
+        setCPhone(data.store.contacts.phone || '');
+        setCTelegram(data.store.contacts.telegram || '');
+        setCWhatsapp(data.store.contacts.whatsapp || '');
+        setCInstagram(data.store.contacts.instagram || '');
+        setCTiktok(data.store.contacts.tiktok || '');
+        setCWebsite(data.store.contacts.website || '');
+        setCAddress(data.store.address || '');
+        setCHours(data.store.workingHours || '');
+      }
       setPaymentOrders(payData.orders || []);
       setCardInfo(payData.cardInfo || null);
       setPayBotUsername(payData.botUsername || null);
       if (tgData) {
         setTgStatus(tgData);
         if (!tgPhone && tgData.latestSession?.phone) setTgPhone(tgData.latestSession.phone);
+        if (!obPhone && tgData.telegramPhone) setObPhone(tgData.telegramPhone);
+        if (!obTelegram && tgData.telegramUsername) setObTelegram(`@${tgData.telegramUsername.replace(/^@/, '')}`);
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Failed to load', 'error');
@@ -360,6 +391,11 @@ export function SellerPortal() {
           storeName: obStoreName,
           storeDescription: obDesc,
           address: obAddress,
+          telegram: obTelegram.trim() || undefined,
+          whatsapp: obWhatsapp.trim() || undefined,
+          instagram: obInstagram.trim() || undefined,
+          tiktok: obTiktok.trim() || undefined,
+          website: obWebsite.trim() || undefined,
           documentName: obDocName || undefined,
         }),
       });
@@ -367,6 +403,32 @@ export function SellerPortal() {
       await loadOverview();
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Onboarding failed', 'error');
+    }
+  };
+
+  const handleSaveContacts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCSaving(true);
+    try {
+      await apiFetch('/api/seller/store/contacts', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          phone: cPhone.trim() || undefined,
+          telegram: cTelegram.trim(),
+          whatsapp: cWhatsapp.trim(),
+          instagram: cInstagram.trim(),
+          tiktok: cTiktok.trim(),
+          website: cWebsite.trim(),
+          address: cAddress.trim() || undefined,
+          workingHours: cHours.trim() || undefined,
+        }),
+      });
+      toast(uxT(locale, 'sellerContactsSaved'), 'success');
+      await loadOverview();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to save contacts', 'error');
+    } finally {
+      setCSaving(false);
     }
   };
 
@@ -434,7 +496,7 @@ export function SellerPortal() {
     }
     setSubmitting(true);
     try {
-      await apiFetch('/api/seller/products', {
+      const res = await apiFetch<{ product: ProductItem }>('/api/seller/products', {
         method: 'POST',
         body: JSON.stringify({
           categoryId: pCategoryId,
@@ -453,7 +515,16 @@ export function SellerPortal() {
           manualTranslations: Object.keys(pTranslations).length > 0 ? pTranslations : undefined,
         }),
       });
-      toast(t(locale, 'saved'), 'success');
+      if (res.product.moderationStatus === 'APPROVED') {
+        toast(uxT(locale, 'autoModApprovedToast'), 'success');
+      } else if (res.product.moderationStatus === 'REJECTED') {
+        toast(
+          `${uxT(locale, 'autoModRejectedToast')}${res.product.aiModerationNote || ''}`,
+          'error',
+        );
+      } else {
+        toast(t(locale, 'saved'), 'success');
+      }
       setPTitle('');
       setPDesc('');
       setPBrand('');
@@ -690,6 +761,70 @@ export function SellerPortal() {
             />
           </div>
 
+          <div className="border-t border-black/[0.06] pt-4 space-y-3">
+            <div>
+              <p className="text-xs font-bold text-[#111111]">{uxT(locale, 'sellerContactsTitle')}</p>
+              <p className="text-[11px] text-[#6E737D] mt-0.5">{uxT(locale, 'sellerAutoFillHint')}</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {uxT(locale, 'sellerTelegramLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerAutoTag')})</span>
+                </label>
+                <input
+                  value={obTelegram}
+                  onChange={(e) => setObTelegram(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {uxT(locale, 'sellerWhatsappLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={obWhatsapp}
+                  onChange={(e) => setObWhatsapp(e.target.value)}
+                  placeholder="+992900112233"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {uxT(locale, 'sellerInstagramLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={obInstagram}
+                  onChange={(e) => setObInstagram(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  {uxT(locale, 'sellerTiktokLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={obTiktok}
+                  onChange={(e) => setObTiktok(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {uxT(locale, 'sellerWebsiteLabel')} <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+              </label>
+              <input
+                value={obWebsite}
+                onChange={(e) => setObWebsite(e.target.value)}
+                placeholder="https://example.com"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#111111] focus:bg-white"
+              />
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
               PDF / Doc ref
@@ -723,6 +858,7 @@ export function SellerPortal() {
   const tabs: Array<{ id: SellerTab; label: string }> = [
     { id: 'products', label: `${t(locale, 'sellerTabProducts')} (${overview?.products.length ?? 0})` },
     { id: 'create', label: t(locale, 'sellerAddProduct') },
+    { id: 'contacts', label: uxT(locale, 'sellerTabContacts') },
     { id: 'telegram', label: tgVerified ? `✓ ${t(locale, 'sellerTabTelegram')}` : t(locale, 'sellerTabTelegram') },
     { id: 'payments', label: `${t(locale, 'sellerTabPayments')} (${openPaymentCount})` },
     { id: 'plans', label: t(locale, 'sellerTabSubscription') },
@@ -818,9 +954,9 @@ export function SellerPortal() {
       )}
 
       {!tgVerified && tab !== 'telegram' && (
-        <div className="mk-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-[#229ED9]">
+        <div className="mk-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-black/[0.08]">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#229ED9]/[0.08] text-[#229ED9]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#229ED9]/[0.1] text-[#229ED9]">
               <TelegramPlaneIcon className="h-5 w-5" />
             </div>
             <div className="text-xs sm:text-sm text-slate-700">
@@ -836,6 +972,50 @@ export function SellerPortal() {
             {t(locale, 'sellerTabTelegram')}
           </button>
         </div>
+      )}
+
+      {(overview?.products.length ?? 0) === 0 && (
+        <section className="mk-card p-4 sm:p-5 border border-black/[0.06] space-y-3">
+          <h2 className="text-[13px] font-bold text-[#111111]">{uxT(locale, 'quickStartTitle')}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {[
+              {
+                done: tgVerified,
+                title: uxT(locale, 'qsStep1Title'),
+                desc: uxT(locale, 'qsStep1Desc'),
+                target: 'telegram' as SellerTab,
+              },
+              {
+                done: Boolean(cPhone || cTelegram || cWhatsapp || cInstagram || cTiktok),
+                title: uxT(locale, 'qsStep2Title'),
+                desc: uxT(locale, 'qsStep2Desc'),
+                target: 'contacts' as SellerTab,
+              },
+              {
+                done: (overview?.products.length ?? 0) > 0,
+                title: uxT(locale, 'qsStep3Title'),
+                desc: uxT(locale, 'qsStep3Desc'),
+                target: 'create' as SellerTab,
+              },
+            ].map((step, i) => (
+              <button
+                key={step.target}
+                type="button"
+                onClick={() => setTab(step.target)}
+                className="text-left rounded-[14px] border border-black/[0.07] bg-[#F5F5F7]/70 hover:bg-[#F0F1F4] p-3.5 transition-colors cursor-pointer space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                  <span className="font-mono text-[#8C919B]">0{i + 1}</span>
+                  <span className={step.done ? 'text-[#0F8A43]' : 'text-[#6E737D]'}>
+                    {step.done ? `✓ ${uxT(locale, 'qsDone')}` : uxT(locale, 'qsGo')}
+                  </span>
+                </div>
+                <p className="text-[13px] font-bold text-[#111111]">{step.title}</p>
+                <p className="text-[12px] text-[#6E737D] leading-snug">{step.desc}</p>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Horizontal Scrollable Pill Tabs (Mobile-First) */}
@@ -882,13 +1062,24 @@ export function SellerPortal() {
                       >
                         {p.translations[locale]?.title || p.translations.ru.title}
                       </Link>
+                      {p.moderationStatus === 'REJECTED' && p.aiModerationNote && (
+                        <p className="text-[11px] text-red-600 mt-0.5">{p.aiModerationNote}</p>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-[#111111]">
                       {formatMoney(p.price, p.currency, locale)}
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono">
-                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
-                        {p.moderationStatus}
+                    <td className="px-4 py-3 text-xs">
+                      <span
+                        className={`font-semibold ${
+                          p.moderationStatus === 'APPROVED'
+                            ? 'text-[#0F8A43]'
+                            : p.moderationStatus === 'REJECTED'
+                              ? 'text-[#DC2626]'
+                              : 'text-[#6E737D]'
+                        }`}
+                      >
+                        {uxStatusLabel(locale, p.moderationStatus)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
@@ -1134,6 +1325,10 @@ export function SellerPortal() {
             )}
           </div>
 
+          <p className="text-[12px] text-[#0F8A43] font-medium bg-[#0F8A43]/[0.07] rounded-xl px-3.5 py-2.5">
+            {uxT(locale, 'autoModNote')}
+          </p>
+
           <button
             type="submit"
             disabled={!isVerified || submitting}
@@ -1143,6 +1338,171 @@ export function SellerPortal() {
             {submitting ? t(locale, 'loading') : t(locale, 'sellerPublishBtn')}
           </button>
         </form>
+      )}
+
+      {/* TAB: CONTACT CHANNELS & SOCIALS */}
+      {tab === 'contacts' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <form onSubmit={handleSaveContacts} className="lg:col-span-7 mk-card p-5 sm:p-7 space-y-5">
+            <div className="flex items-start gap-3 border-b border-black/[0.06] pb-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white">
+                <Phone className="h-5 w-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-[#111111]">
+                  {uxT(locale, 'sellerContactsTitle')}
+                </h2>
+                <p className="text-[13px] text-[#6E737D] mt-0.5 leading-snug">
+                  {uxT(locale, 'sellerContactsDesc')}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerPhoneLabel')}{' '}
+                  <span className="font-normal text-[#0F8A43]">({uxT(locale, 'sellerAutoTag')})</span>
+                </label>
+                <input
+                  value={cPhone}
+                  onChange={(e) => setCPhone(e.target.value)}
+                  placeholder="+992900112233"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerTelegramLabel')}{' '}
+                  <span className="font-normal text-[#0F8A43]">({uxT(locale, 'sellerAutoTag')})</span>
+                </label>
+                <input
+                  value={cTelegram}
+                  onChange={(e) => setCTelegram(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerWhatsappLabel')}{' '}
+                  <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={cWhatsapp}
+                  onChange={(e) => setCWhatsapp(e.target.value)}
+                  placeholder="+992900112233"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerInstagramLabel')}{' '}
+                  <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={cInstagram}
+                  onChange={(e) => setCInstagram(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerTiktokLabel')}{' '}
+                  <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={cTiktok}
+                  onChange={(e) => setCTiktok(e.target.value)}
+                  placeholder="@shop_name"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerWebsiteLabel')}{' '}
+                  <span className="font-normal text-[#8C919B]">({uxT(locale, 'sellerOptionalTag')})</span>
+                </label>
+                <input
+                  value={cWebsite}
+                  onChange={(e) => setCWebsite(e.target.value)}
+                  placeholder="https://example.com"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerAddressLabel')}
+                </label>
+                <input
+                  value={cAddress}
+                  onChange={(e) => setCAddress(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  {uxT(locale, 'sellerHoursLabel')}
+                </label>
+                <input
+                  value={cHours}
+                  onChange={(e) => setCHours(e.target.value)}
+                  placeholder="09:00 – 20:00"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={cSaving}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-6 py-3 text-sm font-bold text-white disabled:opacity-40 cursor-pointer transition"
+            >
+              {cSaving ? t(locale, 'loading') : uxT(locale, 'sellerSaveContacts')}
+            </button>
+          </form>
+
+          <div className="lg:col-span-5 mk-card p-5 sm:p-6 space-y-4">
+            <h3 className="text-[14px] font-bold text-[#111111]">
+              {uxT(locale, 'sellerPreviewTitle')}
+            </h3>
+            <ContactChannels
+              contacts={{
+                phone: cPhone,
+                telegram: cTelegram.startsWith('http')
+                  ? cTelegram
+                  : cTelegram.trim()
+                    ? `https://t.me/${cTelegram.trim().replace(/^@/, '')}`
+                    : undefined,
+                whatsapp: cWhatsapp.startsWith('http')
+                  ? cWhatsapp
+                  : cWhatsapp.replace(/\D/g, '').length >= 7
+                    ? `https://wa.me/${cWhatsapp.replace(/\D/g, '')}`
+                    : undefined,
+                instagram: cInstagram.startsWith('http')
+                  ? cInstagram
+                  : cInstagram.trim()
+                    ? `https://instagram.com/${cInstagram.trim().replace(/^@/, '')}`
+                    : undefined,
+                tiktok: cTiktok.startsWith('http')
+                  ? cTiktok
+                  : cTiktok.trim()
+                    ? `https://www.tiktok.com/@${cTiktok.trim().replace(/^@/, '')}`
+                    : undefined,
+                website: cWebsite.startsWith('http')
+                  ? cWebsite
+                  : cWebsite.trim()
+                    ? `https://${cWebsite.trim()}`
+                    : undefined,
+              }}
+              onOpenChat={() => {}}
+              showHeading
+              showNote
+              showPhoneCopy={false}
+            />
+          </div>
+        </div>
       )}
 
       {/* TAB: TELEGRAM VERIFICATION (Strictly +992 TJ & +998 UZ) */}

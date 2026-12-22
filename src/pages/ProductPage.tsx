@@ -3,7 +3,6 @@ import {
   BadgeCheck,
   Bookmark,
   ChevronRight,
-  ExternalLink,
   Flag,
   Heart,
   MapPin,
@@ -11,13 +10,16 @@ import {
   Minus,
   Phone,
   Plus,
+  Send,
   Share2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
+import { buildSafeExternalHref, buildSafeTelHref } from '../lib/contacts';
 import {
   formatApproxConversion,
   formatMoney,
@@ -25,8 +27,8 @@ import {
   pickLocalized,
   t,
 } from '../lib/i18n';
-import { isSafeExternalUrl } from '../lib/media';
 import type { Locale, ProductItem } from '../lib/types';
+import { uxT } from '../lib/uxI18n';
 
 export function ProductPage() {
   const { slug = '' } = useParams();
@@ -375,15 +377,6 @@ export function ProductPage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleOpenChat}
-              className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#F0F1F4] h-11 text-[14px] font-semibold text-[#111111] hover:bg-[#E5E7EB] cursor-pointer"
-            >
-              <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
-              {t(locale, 'writeInChat')}
-            </button>
-
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -413,16 +406,16 @@ export function ProductPage() {
           </div>
 
           {product.store && (
-            <div className="border-t border-black/[0.06] pt-4 space-y-2.5">
+            <div className="border-t border-black/[0.06] pt-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <Link
                   to={`/store/${product.store.slug}`}
-                  className="font-display text-[15px] font-bold text-[#111111] hover:underline"
+                  className="font-display text-[15px] font-bold text-[#111111] hover:underline truncate"
                 >
                   {product.store.name}
                 </Link>
                 {product.store.verificationStatus === 'VERIFIED' && (
-                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0F8A43]">
+                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0F8A43] shrink-0">
                     <BadgeCheck className="h-4 w-4" strokeWidth={1.75} />
                     {t(locale, 'verifiedStore')}
                   </span>
@@ -431,38 +424,13 @@ export function ProductPage() {
               <p className="text-[12px] text-[#6E737D]">
                 {product.store.address} · {product.store.workingHours}
               </p>
-              <div className="flex flex-wrap gap-2 text-[12px]">
-                {product.store.contacts.phone && (
-                  <a
-                    href={`tel:${product.store.contacts.phone.replace(/\s+/g, '')}`}
-                    onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' })}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F0F1F4] px-3 py-2 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
-                  >
-                    <Phone className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {product.store.contacts.phone}
-                  </a>
-                )}
-                {isSafeExternalUrl(product.store.contacts.telegram) && (
-                  <a
-                    href={product.store.contacts.telegram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[10px] bg-[#F0F1F4] px-3 py-2 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
-                  >
-                    Telegram <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-                  </a>
-                )}
-                {isSafeExternalUrl(product.store.contacts.whatsapp) && (
-                  <a
-                    href={product.store.contacts.whatsapp}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[10px] bg-[#F0F1F4] px-3 py-2 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
-                  >
-                    WhatsApp <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-                  </a>
-                )}
-              </div>
+              <ContactChannels
+                contacts={product.store.contacts}
+                productId={product.id}
+                onOpenChat={handleOpenChat}
+                showHeading
+                showNote
+              />
             </div>
           )}
 
@@ -522,22 +490,52 @@ export function ProductPage() {
       )}
 
       {/* Mobile Sticky CTA Bar */}
-      <div className="fixed bottom-[54px] inset-x-0 z-30 lg:hidden bg-white/[0.94] backdrop-blur-xl border-t border-black/[0.06] px-3 py-2 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-display text-[17px] font-extrabold text-[#111111] tabular-nums truncate">
-            {formatMoney(product.price, product.currency, locale)}
+      {(() => {
+        const mobileTel = buildSafeTelHref(product.store?.contacts.phone);
+        const mobileTg = buildSafeExternalHref(product.store?.contacts.telegram);
+        return (
+          <div className="fixed bottom-[54px] inset-x-0 z-30 lg:hidden bg-white/[0.94] backdrop-blur-xl border-t border-black/[0.06] px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-display text-[17px] font-extrabold text-[#111111] tabular-nums truncate">
+                {formatMoney(product.price, product.currency, locale)}
+              </div>
+              <div className="text-[11px] text-[#8C919B] truncate">{approx.label}</div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {mobileTg && (
+                <a
+                  href={mobileTg}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' }).catch(() => {})}
+                  aria-label="Telegram"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#229ED9] text-white"
+                >
+                  <Send className="w-4 h-4" strokeWidth={1.75} />
+                </a>
+              )}
+              {mobileTel && (
+                <a
+                  href={mobileTel}
+                  onClick={() => fetch(apiUrl(`/api/products/${product.id}/contact-click`), { method: 'POST' }).catch(() => {})}
+                  aria-label={uxT(locale, 'chCall')}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#F0F1F4] text-[#111111]"
+                >
+                  <Phone className="w-4 h-4" strokeWidth={1.75} />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handleOpenChat}
+                className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" strokeWidth={1.75} />
+                {uxT(locale, 'chChat')}
+              </button>
+            </div>
           </div>
-          <div className="text-[11px] text-[#8C919B] truncate">{approx.label}</div>
-        </div>
-        <button
-          type="button"
-          onClick={handleOpenChat}
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-[10px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white"
-        >
-          <MessageSquare className="w-4 h-4" strokeWidth={1.75} />
-          {t(locale, 'writeInChat')}
-        </button>
-      </div>
+        );
+      })()}
     </main>
   );
 }

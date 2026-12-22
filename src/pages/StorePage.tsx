@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Clock, ExternalLink, Heart, MapPin, MessageSquare, Phone } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, MapPin } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
-import { isSafeExternalUrl } from '../lib/media';
 import type { ProductItem, StoreSummary } from '../lib/types';
 
 export function StorePage() {
@@ -98,81 +98,74 @@ export function StorePage() {
 
   return (
     <main className="mk-container py-4 sm:py-6 space-y-6">
-      <section className="rounded-[20px] bg-white border border-black/[0.05] p-5 sm:p-7 flex flex-col md:flex-row md:items-start justify-between gap-5">
-        <div className="space-y-2.5 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#F0F1F4] px-2.5 py-1 font-semibold text-[#111111]">
-              <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
-              {store.country} · <span className="capitalize">{store.city}</span>
-            </span>
-            {store.verificationStatus === 'VERIFIED' && (
-              <span className="inline-flex items-center gap-1 rounded-[8px] bg-emerald-50 px-2.5 py-1 font-semibold text-[#0F8A43]">
-                <BadgeCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t(locale, 'verifiedStore')}
+      <section className="rounded-[20px] bg-white border border-black/[0.06] p-5 sm:p-7 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#6E737D]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#111111]">
+                <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
+                {store.country} · <span className="capitalize">{store.city}</span>
               </span>
-            )}
+              {store.verificationStatus === 'VERIFIED' && (
+                <>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#0F8A43]">
+                    <BadgeCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {t(locale, 'verifiedStore')}
+                  </span>
+                </>
+              )}
+              <span>·</span>
+              <span className="tabular-nums">
+                {products.length} {t(locale, 'itemsCount')}
+              </span>
+            </div>
+            <h1 className="font-display text-[26px] sm:text-[32px] font-extrabold text-[#111111] leading-tight">
+              {store.name}
+            </h1>
+            <p className="text-[14px] text-[#6E737D] leading-relaxed">
+              {pickLocalized(store.description, locale)}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#6E737D] pt-0.5">
+              {store.address && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.address}
+                </span>
+              )}
+              {store.workingHours && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.workingHours}
+                </span>
+              )}
+            </div>
           </div>
-          <h1 className="font-display text-[26px] sm:text-[32px] font-extrabold text-[#111111]">
-            {store.name}
-          </h1>
-          <p className="text-[14px] text-[#6E737D] leading-relaxed">
-            {pickLocalized(store.description, locale)}
-          </p>
-          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#6E737D]">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.address}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.workingHours}
-            </span>
-            <span className="inline-flex items-center gap-1 font-semibold text-[#111111]">
-              <Phone className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.contacts.phone}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2 pt-1 text-[12px]">
-            {isSafeExternalUrl(store.contacts.telegram) && (
-              <a
-                href={store.contacts.telegram}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#F0F1F4] px-3 py-1.5 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
-              >
-                Telegram <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-              </a>
-            )}
-            {isSafeExternalUrl(store.contacts.whatsapp) && (
-              <a
-                href={store.contacts.whatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#F0F1F4] px-3 py-1.5 font-semibold text-[#111111] hover:bg-[#E5E7EB]"
-              >
-                WhatsApp <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-              </a>
-            )}
-          </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleOpenChat}
-            className="inline-flex items-center gap-2 rounded-[12px] bg-[#111111] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#262626] cursor-pointer"
-          >
-            <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
-            {t(locale, 'writeInChat')}
-          </button>
           <button
             type="button"
             onClick={handleFavStore}
             aria-label={t(locale, 'addToFavorites')}
-            className="inline-flex items-center justify-center rounded-[12px] bg-[#F0F1F4] h-11 w-11 text-[#111111] hover:bg-[#E5E7EB] cursor-pointer"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-[12px] px-4 h-11 text-[13px] font-semibold cursor-pointer shrink-0 transition-colors border ${
+              isFavStore
+                ? 'border-[#FF2E4C]/35 bg-[#FF2E4C]/5 text-[#FF2E4C]'
+                : 'border-black/[0.08] bg-[#F5F5F7] text-[#111111] hover:bg-[#ECEEF2]'
+            }`}
           >
             <Heart
-              className={`h-5 w-5 ${isFavStore ? 'fill-[#FF2E4C] text-[#FF2E4C]' : ''}`}
+              className={`h-4 w-4 ${isFavStore ? 'fill-[#FF2E4C] text-[#FF2E4C]' : ''}`}
               strokeWidth={1.75}
             />
+            <span>{isFavStore ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}</span>
           </button>
+        </div>
+
+        <div className="border-t border-black/[0.06] pt-4 space-y-2">
+          <ContactChannels
+            contacts={store.contacts}
+            onOpenChat={handleOpenChat}
+            compact
+            showHeading
+            showNote
+          />
         </div>
       </section>
 

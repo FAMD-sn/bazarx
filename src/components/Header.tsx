@@ -58,11 +58,6 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     navigate(`/catalog${params.toString() ? `?${params.toString()}` : ''}`);
   };
 
-  const quickTag = (tag: string) => {
-    setQuery(tag);
-    navigate(`/catalog?q=${encodeURIComponent(tag)}`);
-  };
-
   return (
     <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/[0.88] backdrop-blur-xl">
       {/* Slim Utility Bar: Country + Language */}
@@ -193,18 +188,6 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               placeholder={t(locale, 'searchPlaceholder')}
               className="w-full bg-transparent text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none min-w-0"
             />
-            <div className="hidden xl:flex items-center gap-1 shrink-0">
-              {['iPhone', 'Samsung', 'Dyson'].map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => quickTag(tag)}
-                  className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-[#6E737D] hover:text-[#111111] border border-black/[0.06] cursor-pointer transition-colors"
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
             <button
               type="button"
               onClick={() => setAiMode((v) => !v)}

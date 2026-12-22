@@ -76,6 +76,7 @@ export interface StoreSummary {
     whatsapp?: string;
     telegram?: string;
     instagram?: string;
+    tiktok?: string;
     website?: string;
   };
   verificationStatus: 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
