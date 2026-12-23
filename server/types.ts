@@ -324,6 +324,8 @@ export interface ChatMessage {
   clientTempId?: string;
   text: string;
   imageDataUrl?: string;
+  deliveredToBuyer?: boolean;
+  deliveredToSeller?: boolean;
   createdAt: string;
 }
 

@@ -226,7 +226,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full bg-transparent text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none min-w-0"
+              className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none min-w-0"
             />
             <button
               type="button"

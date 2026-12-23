@@ -163,7 +163,7 @@ export function AuthPage() {
                   minLength={2}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+                  className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
                 />
               </div>
 
@@ -175,7 +175,7 @@ export function AuthPage() {
                   <select
                     value={country}
                     onChange={(e) => setCountry(e.target.value as CountryCode)}
-                    className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+                    className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
                   >
                     <option value="TJ">TJ · TJS</option>
                     <option value="UZ">UZ · UZS</option>
@@ -194,7 +194,7 @@ export function AuthPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
             />
           </div>
 
@@ -208,7 +208,7 @@ export function AuthPage() {
               minLength={mode === 'register' || needsAdminSetup ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
             />
           </div>
 

@@ -263,6 +263,13 @@ export function ProductPage() {
     }
     try {
       const { messageText } = await recordOrderInquiry('CHAT');
+      if (!user.telegramVerified && user.id !== product.ownerUserId) {
+        toast('Сначала подтвердите Telegram через бота — это займёт 20 секунд.', 'info');
+        navigate(
+          `/chat?store=${encodeURIComponent(product.storeId)}&product=${encodeURIComponent(product.id)}&text=${encodeURIComponent(messageText)}`
+        );
+        return;
+      }
       const res = await apiFetch<{ conversation: { id: string } }>('/api/conversations', {
         method: 'POST',
         body: JSON.stringify({ storeId: product.storeId, productId: product.id }),

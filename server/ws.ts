@@ -2,7 +2,8 @@ import type { Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { checkChatRateLimit } from './auth.ts';
 import { createId, db } from './db.ts';
-import type { ChatMessage } from './types.ts';
+import { normalizeTelegramUrl } from './localModeration.ts';
+import type { ChatMessage, Conversation } from './types.ts';
 
 interface AuthedSocket extends WebSocket {
   userId?: string;
@@ -17,6 +18,48 @@ function isAllowedImageDataUrl(value: string): boolean {
     value.startsWith('data:image/png;base64,') ||
     value.startsWith('data:image/webp;base64,')
   );
+}
+
+export function serializeConversationPayload(c: Conversation, viewerUserId: string) {
+  const store = db.data.stores.find((s) => s.id === c.storeId);
+  const product = c.productId
+    ? db.data.products.find((p) => p.id === c.productId)
+    : undefined;
+  const buyer = db.data.users.find((u) => u.id === c.buyerId);
+  const seller = db.data.users.find((u) => u.id === c.sellerId);
+  const isSellerViewer = viewerUserId === c.sellerId;
+
+  const buyerPhone = buyer?.telegramPhone || buyer?.phone || null;
+  const buyerUsername = buyer?.telegramUsername || null;
+
+  return {
+    ...c,
+    store: store
+      ? { id: store.id, name: store.name, slug: store.slug, contacts: store.contacts }
+      : null,
+    product: product
+      ? {
+          id: product.id,
+          slug: product.slug,
+          sku: product.sku,
+          titles: product.translations,
+          image: product.images?.[0] || null,
+          price: product.price,
+          currency: product.currency,
+        }
+      : null,
+    buyerName: buyer?.name || 'Покупатель',
+    sellerName: seller?.name || store?.name || 'Продавец',
+    buyerContact: isSellerViewer
+      ? {
+          verified: Boolean(buyer?.telegramVerified),
+          phone: buyerPhone,
+          username: buyerUsername,
+          country: buyer?.telegramCountry || null,
+          telegramUrl: normalizeTelegramUrl(buyerUsername || buyerPhone || undefined) || null,
+        }
+      : undefined,
+  };
 }
 
 export interface ChatWsOptions {
@@ -57,6 +100,46 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
       if (client.readyState === WebSocket.OPEN && client.userId === userId) {
         client.send(encoded);
       }
+    }
+  }
+
+  function purgeAckedMessages(conversationId: string, messageIds: string[], ackUserId: string) {
+    const conv = db.data.conversations.find((c) => c.id === conversationId);
+    if (!conv || (conv.buyerId !== ackUserId && conv.sellerId !== ackUserId)) return;
+    if (!Array.isArray(messageIds) || messageIds.length === 0) return;
+
+    const idSet = new Set(messageIds.slice(0, 200).map((x) => String(x)));
+    const isBuyer = conv.buyerId === ackUserId;
+    const purgedIds: string[] = [];
+    let modified = false;
+
+    for (const m of db.data.messages) {
+      if (m.conversationId !== conversationId || !idSet.has(m.id)) continue;
+      if (isBuyer && !m.deliveredToBuyer) {
+        m.deliveredToBuyer = true;
+        modified = true;
+      } else if (!isBuyer && !m.deliveredToSeller) {
+        m.deliveredToSeller = true;
+        modified = true;
+      }
+      if (m.deliveredToBuyer && m.deliveredToSeller) {
+        purgedIds.push(m.id);
+      }
+    }
+
+    if (purgedIds.length > 0) {
+      const purgeSet = new Set(purgedIds);
+      db.data.messages = db.data.messages.filter((m) => !purgeSet.has(m.id));
+      modified = true;
+      broadcastToRoom(conversationId, {
+        type: 'messages_purged',
+        conversationId,
+        messageIds: purgedIds,
+      });
+    }
+
+    if (modified) {
+      db.saveLazy(2000);
     }
   }
 
@@ -112,9 +195,18 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
         return;
       }
 
+      if (type === 'ack_delivered') {
+        const conversationId = String(msg.conversationId || '');
+        const ids = Array.isArray(msg.messageIds)
+          ? msg.messageIds.map((v) => String(v)).filter(Boolean)
+          : [];
+        purgeAckedMessages(conversationId, ids, ws.userId);
+        return;
+      }
+
       if (type === 'send_message') {
         if (!checkChatRateLimit(ws.userId)) {
-          ws.send(JSON.stringify({ type: 'error', error: 'Rate limit exceeded' }));
+          ws.send(JSON.stringify({ type: 'error', error: 'Слишком много сообщений. Подождите минуту.' }));
           return;
         }
         const conversationId = String(msg.conversationId || '');
@@ -141,10 +233,23 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
           return;
         }
 
+        const sender = db.data.users.find((u) => u.id === ws.userId);
+        // Require Telegram bot verification for buyers before sending messages
+        if (conv.buyerId === ws.userId && !sender?.telegramVerified) {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              code: 'TELEGRAM_VERIFICATION_REQUIRED',
+              error: 'Для отправки сообщений подтвердите свой Telegram через бота.',
+            })
+          );
+          return;
+        }
+
         const recipientId = conv.buyerId === ws.userId ? conv.sellerId : conv.buyerId;
         const recipient = db.data.users.find((u) => u.id === recipientId);
         if (recipient?.blockedUserIds.includes(ws.userId)) {
-          ws.send(JSON.stringify({ type: 'error', error: 'You cannot message this user' }));
+          ws.send(JSON.stringify({ type: 'error', error: 'Вы не можете писать этому пользователю.' }));
           return;
         }
 
@@ -166,31 +271,34 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
           clientTempId,
           text,
           imageDataUrl,
+          deliveredToBuyer: conv.buyerId === ws.userId,
+          deliveredToSeller: conv.sellerId === ws.userId,
           createdAt: new Date().toISOString(),
         };
 
         db.data.messages.push(created);
         conv.lastMessageAt = created.createdAt;
-        conv.lastMessagePreview = text ? text.slice(0, 80) : '[Image]';
+        conv.lastMessagePreview = text ? text.slice(0, 80) : '[Фото]';
         if (conv.buyerId === ws.userId) {
           conv.sellerUnread += 1;
         } else {
           conv.buyerUnread += 1;
         }
-        db.save();
+        // Delay Firestore write slightly: if the recipient is online right now,
+        // both sides will ack & purge this message within ~100ms (zero DB bloat!)
+        db.saveLazy(3000);
 
         ws.rooms.add(conv.id);
         broadcastToRoom(conv.id, { type: 'new_message', message: created });
         sendToUser(recipientId, {
           type: 'conversation_updated',
-          conversation: conv,
+          conversation: serializeConversationPayload(conv, recipientId),
         });
         sendToUser(ws.userId, {
           type: 'conversation_updated',
-          conversation: conv,
+          conversation: serializeConversationPayload(conv, ws.userId),
         });
         if (opts?.onChatMessage) {
-          const sender = db.data.users.find((u) => u.id === ws.userId);
           opts.onChatMessage({
             recipientId,
             senderName: sender?.name || 'BAZARX',
@@ -208,8 +316,11 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
         if (!conv || (conv.buyerId !== ws.userId && conv.sellerId !== ws.userId)) return;
         if (conv.buyerId === ws.userId) conv.buyerUnread = 0;
         else conv.sellerUnread = 0;
-        db.save();
-        sendToUser(ws.userId, { type: 'conversation_updated', conversation: conv });
+        db.saveLazy(2000);
+        sendToUser(ws.userId, {
+          type: 'conversation_updated',
+          conversation: serializeConversationPayload(conv, ws.userId),
+        });
       }
     });
 

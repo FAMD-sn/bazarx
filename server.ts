@@ -91,7 +91,7 @@ import type {
   UserRole,
   OrderInquiry,
 } from './server/types.ts';
-import { attachChatWebSocket } from './server/ws.ts';
+import { attachChatWebSocket, serializeConversationPayload } from './server/ws.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -1520,29 +1520,23 @@ app.get('/api/conversations', authRequired, (req: AuthedRequest, res) => {
   const list = db.data.conversations
     .filter((c) => c.buyerId === userId || c.sellerId === userId)
     .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))
-    .map((c) => {
-      const store = db.data.stores.find((s) => s.id === c.storeId);
-      const product = c.productId
-        ? db.data.products.find((p) => p.id === c.productId)
-        : undefined;
-      const buyer = db.data.users.find((u) => u.id === c.buyerId);
-      const seller = db.data.users.find((u) => u.id === c.sellerId);
-      return {
-        ...c,
-        store: store
-          ? { id: store.id, name: store.name, slug: store.slug, contacts: store.contacts }
-          : null,
-        product: product
-          ? { id: product.id, slug: product.slug, sku: product.sku, titles: product.translations }
-          : null,
-        buyerName: buyer?.name || 'Buyer',
-        sellerName: seller?.name || store?.name || 'Seller',
-      };
-    });
-  res.json({ items: list });
+    .map((c) => serializeConversationPayload(c, userId));
+  const unreadTotal = list.reduce(
+    (sum, c) => sum + (c.buyerId === userId ? c.buyerUnread : c.sellerUnread),
+    0
+  );
+  res.json({ items: list, unreadTotal });
 });
 
 app.post('/api/conversations', authRequired, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  if (!user.telegramVerified) {
+    res.status(403).json({
+      error: 'Для начала чата с продавцом подтвердите свой Telegram через бота.',
+      code: 'TELEGRAM_VERIFICATION_REQUIRED',
+    });
+    return;
+  }
   const schema = z.object({
     storeId: z.string().min(2).max(80),
     productId: z.string().max(80).optional(),
@@ -1557,9 +1551,9 @@ app.post('/api/conversations', authRequired, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Store not found' });
     return;
   }
-  const buyerId = req.user!.id;
+  const buyerId = user.id;
   if (buyerId === store.ownerUserId) {
-    res.status(400).json({ error: 'You cannot open a buyer chat with your own store' });
+    res.status(400).json({ error: 'Вы не можете открыть чат со своим же магазином.' });
     return;
   }
   let conv = db.data.conversations.find(
@@ -1585,23 +1579,91 @@ app.post('/api/conversations', authRequired, (req: AuthedRequest, res) => {
     db.data.conversations.unshift(conv);
     db.save();
   }
-  res.status(201).json({ conversation: conv });
+  res.status(201).json({ conversation: serializeConversationPayload(conv, buyerId) });
 });
 
 app.get('/api/conversations/:id/messages', authRequired, (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
   const conv = db.data.conversations.find((c) => c.id === req.params.id);
-  if (!conv || (conv.buyerId !== req.user!.id && conv.sellerId !== req.user!.id)) {
+  if (!conv || (conv.buyerId !== userId && conv.sellerId !== userId)) {
     res.status(403).json({ error: 'Conversation access denied' });
     return;
   }
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 80, 1), 150);
+  const isBuyer = conv.buyerId === userId;
   const all = db.data.messages
     .filter((m) => m.conversationId === conv.id)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (conv.buyerId === req.user!.id) conv.buyerUnread = 0;
+  const slice = all.slice(-limit);
+  // Clone before marking & purging so we return full messages to this requester
+  const responseItems = slice.map((m) => ({ ...m }));
+
+  if (isBuyer) conv.buyerUnread = 0;
   else conv.sellerUnread = 0;
-  db.save();
-  res.json({ items: all.slice(-limit), total: all.length });
+
+  // Mark these messages delivered to requester; leave purge to explicit client ack
+  // (so if response drops over flaky mobile network, client still gets them on retry!)
+  let changed = true;
+  for (const m of slice) {
+    if (isBuyer && !m.deliveredToBuyer) {
+      m.deliveredToBuyer = true;
+      changed = true;
+    } else if (!isBuyer && !m.deliveredToSeller) {
+      m.deliveredToSeller = true;
+      changed = true;
+    }
+  }
+  if (changed) db.saveLazy(2000);
+  res.json({ items: responseItems, total: responseItems.length });
+});
+
+app.post('/api/conversations/:id/ack', authRequired, (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const conv = db.data.conversations.find((c) => c.id === req.params.id);
+  if (!conv || (conv.buyerId !== userId && conv.sellerId !== userId)) {
+    res.status(403).json({ error: 'Conversation access denied' });
+    return;
+  }
+  const schema = z.object({ messageIds: z.array(z.string().min(1).max(80)).min(1).max(200) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid ack payload' });
+    return;
+  }
+  const idSet = new Set(parsed.data.messageIds);
+  const isBuyer = conv.buyerId === userId;
+  const purgedIds: string[] = [];
+  let changed = false;
+
+  for (const m of db.data.messages) {
+    if (m.conversationId !== conv.id || !idSet.has(m.id)) continue;
+    if (isBuyer && !m.deliveredToBuyer) {
+      m.deliveredToBuyer = true;
+      changed = true;
+    } else if (!isBuyer && !m.deliveredToSeller) {
+      m.deliveredToSeller = true;
+      changed = true;
+    }
+    if (m.deliveredToBuyer && m.deliveredToSeller) {
+      purgedIds.push(m.id);
+    }
+  }
+
+  if (purgedIds.length > 0) {
+    const purgeSet = new Set(purgedIds);
+    db.data.messages = db.data.messages.filter((m) => !purgeSet.has(m.id));
+    changed = true;
+    if (wsHub) {
+      wsHub.broadcastToRoom(conv.id, {
+        type: 'messages_purged',
+        conversationId: conv.id,
+        messageIds: purgedIds,
+      });
+    }
+  }
+
+  if (changed) db.saveLazy(2000);
+  res.json({ ok: true, purgedCount: purgedIds.length, purgedIds });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

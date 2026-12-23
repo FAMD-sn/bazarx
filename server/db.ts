@@ -971,6 +971,14 @@ class BazarxDatabase {
       this.data.notifications = this.data.notifications.slice(0, 500);
       changed = true;
     }
+    if (Array.isArray(this.data.messages) && this.data.messages.length > 0) {
+      const msgCutoffIso = new Date(Date.now() - 14 * 86_400_000).toISOString();
+      const freshMessages = this.data.messages.filter((m) => m && m.createdAt >= msgCutoffIso);
+      if (freshMessages.length !== this.data.messages.length) {
+        this.data.messages = freshMessages;
+        changed = true;
+      }
+    }
     // Keep full TJ/UZ city directory synced for all searchable pickers
     const totalCities = this.data.regions.reduce((acc, r) => acc + r.cities.length, 0);
     if (totalCities < 60) {
