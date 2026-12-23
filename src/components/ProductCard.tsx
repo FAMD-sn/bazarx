@@ -10,6 +10,7 @@ export function ProductCard({ product }: { product: ProductItem }) {
     useApp();
   const navigate = useNavigate();
   const [hovered, setHovered] = useState(false);
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
 
   const tx = product.translations[locale] || product.translations.ru || product.translations.en;
   const uzsPerTjs = meta?.settings.uzsPerTjs || 1185;
@@ -19,6 +20,7 @@ export function ProductCard({ product }: { product: ProductItem }) {
 
   const hasSecondImage = product.images.length > 1;
   const activeImg = hovered && hasSecondImage ? product.images[1] : product.images[0] || '';
+  const showActiveImg = Boolean(activeImg && !failedSrcs[activeImg]);
 
   const handleToggleFav = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -69,12 +71,15 @@ export function ProductCard({ product }: { product: ProductItem }) {
         to={`/product/${product.slug}`}
         className="relative block aspect-[4/5] w-full overflow-hidden rounded-[12px] bg-[#F0F1F4]"
       >
-        {activeImg ? (
+        {showActiveImg ? (
           <img
             src={activeImg}
             alt={tx.title}
             loading="lazy"
             referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedSrcs((prev) => (prev[activeImg] ? prev : { ...prev, [activeImg]: true }))
+            }
             className="h-full w-full object-contain p-1.5 transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (

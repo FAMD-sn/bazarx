@@ -34,7 +34,8 @@ service cloud.firestore {
 
     // Everything else (users, sessions, businesses, stores, products, orders,
     // paymentOrders, telegramVerifications, conversations, messages, reports,
-    // auditLogs, financialLedger, settings) is strictly server-only.
+    // auditLogs, financialLedger, notifications, pushSubscriptions,
+    // dailyReadQuotas, settings) is strictly server-only.
     match /{document=**} {
       allow read, write: if false;
     }

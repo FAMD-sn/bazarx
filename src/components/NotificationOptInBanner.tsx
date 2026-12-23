@@ -31,6 +31,15 @@ export function NotificationOptInBanner() {
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
+      let isDismissed = false;
+      try {
+        isDismissed = window.sessionStorage.getItem(DISMISS_KEY) === '1';
+      } catch {
+        isDismissed = false;
+      }
+      if (isStandalonePwa() || isDismissed) {
+        return;
+      }
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };

@@ -451,6 +451,14 @@ export interface PushSubscriptionRecord {
   updatedAt: string;
 }
 
+export interface DailyReadQuota {
+  id: string;
+  day: string; // UTC YYYY-MM-DD
+  key: string; // hashed device / IP / user key
+  count: number;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   businesses: BusinessAccount[];
@@ -471,6 +479,7 @@ export interface DatabaseSchema {
   financialLedger: FinancialLedgerEntry[];
   notifications: NotificationItem[];
   pushSubscriptions: PushSubscriptionRecord[];
+  dailyReadQuotas: DailyReadQuota[];
   regions: RegionInfo[];
   settings: SystemSettings;
   sessions: Array<{ tokenHash: string; userId: string; expiresAt: string }>;

@@ -11,6 +11,7 @@ import {
   ExternalLink,
   ImagePlus,
   Loader2,
+  Pencil,
   Phone,
   Plus,
   RefreshCw,
@@ -24,6 +25,7 @@ import {
 import { Link } from 'react-router-dom';
 import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
+import { EditProductModal } from '../components/EditProductModal';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
 import { Pagination } from '../components/Pagination';
 import { useApp } from '../lib/appContext';
@@ -142,6 +144,7 @@ export function SellerPortal() {
   const [orderStatusBusyId, setOrderStatusBusyId] = useState<string | null>(null);
   const [productsPage, setProductsPage] = useState(1);
   const [ordersPage, setOrdersPage] = useState(1);
+  const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
 
   // Saved onboarding draft hydration (survives accidental refresh / battery death)
   const obDraft = useMemo(() => readDraft<Record<string, unknown>>(ONBOARDING_DRAFT_KEY), []);
@@ -1596,7 +1599,7 @@ export function SellerPortal() {
                   <th className="px-4 py-3 text-right">{t(locale, 'priceLabel')}</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">{t(locale, 'sellerViews')}</th>
-                  <th className="px-4 py-3 text-right">{t(locale, 'delete')}</th>
+                  <th className="px-4 py-3 text-right">Действия</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1635,15 +1638,27 @@ export function SellerPortal() {
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
                       {p.viewsCount}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProduct(p.id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer transition"
-                        aria-label={t(locale, 'delete')}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProduct(p)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-[#111111]/10 hover:text-[#111111] cursor-pointer transition"
+                          aria-label="Редактировать"
+                          title="Редактировать товар"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(p.id)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer transition"
+                          aria-label={t(locale, 'delete')}
+                          title={t(locale, 'delete')}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -2792,6 +2807,29 @@ export function SellerPortal() {
             </div>
           )}
         </div>
+      )}
+      {editingProduct && (
+        <EditProductModal
+          product={editingProduct}
+          categories={meta?.categories || []}
+          locale={locale}
+          apiFetch={apiFetch}
+          toast={toast}
+          onClose={() => setEditingProduct(null)}
+          onSaved={(updated) => {
+            setOverview((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    products: prev.products.map((item) =>
+                      item.id === updated.id ? updated : item
+                    ),
+                  }
+                : prev
+            );
+            void loadOverview();
+          }}
+        />
       )}
     </main>
   );

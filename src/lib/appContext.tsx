@@ -199,7 +199,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
       }
-      const res = await fetch(apiUrl(path), { ...init, headers });
+      const res = await fetch(apiUrl(path), { credentials: 'include', ...init, headers });
       const contentType = res.headers.get('content-type') || '';
       const payload = contentType.includes('application/json') ? await res.json() : await res.text();
       if (!res.ok) {

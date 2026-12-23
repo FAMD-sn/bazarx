@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import {
   generateSkuPrefix,
   hasValidImageMagicBytes,
   hashPassword,
+  hmacHex,
   isAdminRole,
   isSafeHttpUrl,
   isSessionSecretFromEnv,
@@ -30,7 +32,9 @@ import {
 import { createId, db, slugify } from './server/db.ts';
 import {
   deleteProductImagesFromStorage,
+  downloadProductImageFromStorage,
   downloadReceiptFromStorage,
+  extractProductStoragePathFromUrl,
   getFirebasePersistenceStatus,
   isFirebaseStorageConfigured,
   uploadProductImageToStorage,
@@ -243,6 +247,10 @@ app.use((req, res, next) => {
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token'
     );
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'X-Product-Quota-Limit, X-Product-Quota-Remaining, Retry-After'
+    );
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   if (req.method === 'OPTIONS') {
@@ -370,6 +378,21 @@ const productCreateSchema = z.object({
     .optional(),
 });
 
+const productUpdateSchema = z.object({
+  categoryId: z.string().min(2).max(40).optional(),
+  subcategoryId: z.string().max(40).nullable().optional(),
+  brand: z.string().trim().min(1).max(80).optional(),
+  model: z.string().trim().min(1).max(120).optional(),
+  condition: z.enum(['NEW', 'OPEN_BOX', 'REFURBISHED']).optional(),
+  availability: z.enum(['IN_STOCK', 'LIMITED', 'PREORDER', 'OUT_OF_STOCK']).optional(),
+  price: z.number().positive().max(10_000_000_000).optional(),
+  title: z.string().trim().min(3).max(160).optional(),
+  description: z.string().trim().min(10).max(3000).optional(),
+  specs: z.array(productSpecSchema).max(20).optional(),
+  images: z.array(z.string().max(450_000)).min(1).max(6).optional(),
+  isActive: z.boolean().optional(),
+});
+
 const reportSchema = z.object({
   targetType: z.enum(['PRODUCT', 'STORE', 'USER', 'MESSAGE']),
   targetId: z.string().min(2).max(80),
@@ -475,7 +498,121 @@ function resolveStoreContacts(store: Store): Store['contacts'] {
   };
 }
 
-function enrichProduct(p: Product, promotedIds: Set<string>) {
+const DAILY_PRODUCT_READ_LIMIT = 1000;
+const DEVICE_COOKIE_NAME = 'bx_did';
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k && v) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+function resolveAndSetDeviceId(req: express.Request, res: express.Response): string {
+  const cookies = parseCookies(req.headers.cookie);
+  const raw = cookies[DEVICE_COOKIE_NAME] || '';
+  const dot = raw.indexOf('.');
+  if (dot > 10) {
+    const id = raw.slice(0, dot);
+    const sig = raw.slice(dot + 1);
+    const expected = hmacHex(`DID|${id}`).slice(0, 32);
+    if (/^[a-f0-9]{24,48}$/.test(id) && timingSafeStringEqual(expected, sig)) {
+      return id;
+    }
+  }
+  const newId = crypto.randomBytes(16).toString('hex');
+  const sig = hmacHex(`DID|${newId}`).slice(0, 32);
+  const isSecure =
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https' ||
+    process.env.NODE_ENV === 'production';
+  const parts = [
+    `${DEVICE_COOKIE_NAME}=${newId}.${sig}`,
+    'Path=/',
+    'Max-Age=31536000',
+    'HttpOnly',
+    isSecure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (isSecure) {
+    parts.push('Secure', 'Partitioned');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+  return newId;
+}
+
+function enforceDailyProductQuota(
+  req: AuthedRequest,
+  res: express.Response,
+  amount: number
+): boolean {
+  const deviceId = resolveAndSetDeviceId(req, res);
+  const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').trim();
+  const keys = [
+    `dev_${sha256Hex(`DID|${deviceId}`).slice(0, 20)}`,
+    `ip_${sha256Hex(`IP|${clientIp}`).slice(0, 20)}`,
+  ];
+  if (req.user?.id) {
+    keys.push(`usr_${sha256Hex(`USR|${req.user.id}`).slice(0, 20)}`);
+  }
+  const verdict = db.consumeDailyReadQuota(keys, amount, DAILY_PRODUCT_READ_LIMIT);
+  res.setHeader('X-Product-Quota-Limit', String(DAILY_PRODUCT_READ_LIMIT));
+  res.setHeader('X-Product-Quota-Remaining', String(verdict.remaining));
+  if (!verdict.allowed) {
+    res.setHeader('Retry-After', String(verdict.retryAfterSec));
+    res.status(429).json({
+      error: `Достигнут дневной лимит просмотра (${DAILY_PRODUCT_READ_LIMIT} товаров в день с одного устройства). Попробуйте снова после 00:00 UTC.`,
+      code: 'DAILY_PRODUCT_LIMIT_REACHED',
+      limit: DAILY_PRODUCT_READ_LIMIT,
+      remaining: verdict.remaining,
+      resetAt: verdict.resetAt,
+    });
+    return false;
+  }
+  return true;
+}
+
+function getPublicApiBaseUrl(req: express.Request): string {
+  const envUrl = process.env.RENDER_EXTERNAL_URL?.trim();
+  if (envUrl && isSafeHttpUrl(envUrl)) return envUrl.replace(/\/+$/, '');
+  const protoHeader = req.headers['x-forwarded-proto'];
+  const proto =
+    typeof protoHeader === 'string' && protoHeader.split(',')[0].trim() === 'https'
+      ? 'https'
+      : req.protocol || 'http';
+  const host = req.get('host');
+  if (host) return `${proto}://${host}`;
+  return '';
+}
+
+function normalizeProductImageUrl(url: string, apiBaseUrl?: string): string {
+  if (typeof url !== 'string' || !url) return url;
+  // Newly uploaded product photos include ?alt=media&token=... and load straight from Firebase CDN.
+  // Legacy tokenless Firebase Storage URLs fall back cleanly through our server proxy.
+  if (
+    url.startsWith('https://firebasestorage.googleapis.com/') &&
+    !url.includes('token=')
+  ) {
+    const storagePath = extractProductStoragePathFromUrl(url);
+    if (storagePath && apiBaseUrl) {
+      return `${apiBaseUrl}/api/media/product?path=${encodeURIComponent(storagePath)}`;
+    }
+  }
+  return url;
+}
+
+function enrichProduct(p: Product, promotedIds: Set<string>, apiBaseUrl?: string) {
   const store = db.data.stores.find((s) => s.id === p.storeId);
   const category = db.data.categories.find((c) => c.id === p.categoryId);
   const subcategory = p.subcategoryId
@@ -483,6 +620,7 @@ function enrichProduct(p: Product, promotedIds: Set<string>) {
     : undefined;
   return {
     ...p,
+    images: (p.images || []).map((img) => normalizeProductImageUrl(img, apiBaseUrl)),
     isPromoted: promotedIds.has(p.id),
     adLabel: promotedIds.has(p.id) ? 'Реклама' : null,
     store: store
@@ -709,6 +847,28 @@ app.patch('/api/auth/preferences', authRequired, (req: AuthedRequest, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Public Catalog / Products / Stores / Search
 // ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/media/product', rateLimit(180, 60_000, 'media-product'), async (req, res) => {
+  const storagePath = typeof req.query.path === 'string' ? req.query.path.trim() : '';
+  if (
+    !storagePath ||
+    !storagePath.startsWith('products/') ||
+    storagePath.includes('..') ||
+    storagePath.includes('\\')
+  ) {
+    res.status(400).json({ error: 'Invalid image path' });
+    return;
+  }
+  const file = await downloadProductImageFromStorage(storagePath);
+  if (!file || !file.mimeType.startsWith('image/')) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.send(file.buffer);
+});
+
 app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
   const {
     q = '',
@@ -861,12 +1021,15 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
   const totalPages = Math.max(1, Math.ceil(total / maxItems));
   const safePage = Math.min(Math.max(1, Math.floor(Number(page) || 1)), totalPages);
   const offset = (safePage - 1) * maxItems;
+  const pageSlice = items.slice(offset, offset + maxItems);
+  if (!enforceDailyProductQuota(req, res, Math.max(1, pageSlice.length))) return;
+  const apiBaseUrl = getPublicApiBaseUrl(req);
   res.json({
     total,
     page: safePage,
     limit: maxItems,
     totalPages,
-    items: items.slice(offset, offset + maxItems).map((p) => enrichProduct(p, promotedIds)),
+    items: pageSlice.map((p) => enrichProduct(p, promotedIds, apiBaseUrl)),
     matchedOrder,
   });
 });
@@ -887,6 +1050,7 @@ app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
     return;
   }
 
+  if (!enforceDailyProductQuota(req, res, 1)) return;
   product.viewsCount += 1;
   if (req.user) {
     req.user.recentlyViewedIds = [
@@ -896,6 +1060,7 @@ app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
   }
   db.saveLazy();
 
+  const apiBaseUrl = getPublicApiBaseUrl(req);
   const promotedIds = getActivePromotedProductIds();
   const similar = db.data.products
     .filter(
@@ -906,10 +1071,10 @@ app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
         (p.categoryId === product.categoryId || p.storeId === product.storeId)
     )
     .slice(0, 4)
-    .map((p) => enrichProduct(p, promotedIds));
+    .map((p) => enrichProduct(p, promotedIds, apiBaseUrl));
 
   res.json({
-    product: enrichProduct(product, promotedIds),
+    product: enrichProduct(product, promotedIds, apiBaseUrl),
     similar,
   });
 });
@@ -1022,12 +1187,14 @@ app.post('/api/orders/inquiry', optionalAuth, rateLimit(40, 60_000, 'order-inqui
   res.status(201).json({ inquiry, messageText });
 });
 
-app.get('/api/orders/lookup/:code', (req, res) => {
+app.get('/api/orders/lookup/:code', optionalAuth, (req: AuthedRequest, res) => {
   const code = String(req.params.code || '').trim().toLowerCase();
   if (!code) {
     res.status(400).json({ error: 'Code is required' });
     return;
   }
+  if (!enforceDailyProductQuota(req, res, 1)) return;
+  const apiBaseUrl = getPublicApiBaseUrl(req);
   const promotedIds = getActivePromotedProductIds();
   const order = db.data.orderInquiries.find((o) => o.orderCode.toLowerCase() === code) || null;
   const product = order
@@ -1039,7 +1206,7 @@ app.get('/api/orders/lookup/:code', (req, res) => {
   }
   res.json({
     order,
-    product: product ? enrichProduct(product, promotedIds) : null,
+    product: product ? enrichProduct(product, promotedIds, apiBaseUrl) : null,
   });
 });
 
@@ -1059,7 +1226,7 @@ app.get('/api/stores', (req, res) => {
   res.json({ items });
 });
 
-app.get('/api/stores/:slug', (req, res) => {
+app.get('/api/stores/:slug', optionalAuth, (req: AuthedRequest, res) => {
   const store = db.data.stores.find(
     (s) => s.slug === req.params.slug || s.id === req.params.slug
   );
@@ -1067,8 +1234,6 @@ app.get('/api/stores/:slug', (req, res) => {
     res.status(404).json({ error: 'Store not found' });
     return;
   }
-  store.viewsCount += 1;
-  db.saveLazy();
   const { page = '1', limit = '20' } = req.query as Record<string, string>;
   const pageSize = Math.min(Math.max(Number(limit) || 20, 1), 60);
   const promotedIds = getActivePromotedProductIds();
@@ -1079,9 +1244,12 @@ app.get('/api/stores/:slug', (req, res) => {
   const totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
   const safePage = Math.min(Math.max(1, Math.floor(Number(page) || 1)), totalPages);
   const offset = (safePage - 1) * pageSize;
-  const products = allProducts
-    .slice(offset, offset + pageSize)
-    .map((p) => enrichProduct(p, promotedIds));
+  const pageSlice = allProducts.slice(offset, offset + pageSize);
+  if (!enforceDailyProductQuota(req, res, Math.max(1, pageSlice.length))) return;
+  store.viewsCount += 1;
+  db.saveLazy();
+  const apiBaseUrl = getPublicApiBaseUrl(req);
+  const products = pageSlice.map((p) => enrichProduct(p, promotedIds, apiBaseUrl));
   res.json({
     store: { ...store, contacts: resolveStoreContacts(store) },
     totalProducts,
@@ -1095,7 +1263,7 @@ app.get('/api/stores/:slug', (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // AI Endpoints (Server-Side Only — Never Fake Model Output)
 // ─────────────────────────────────────────────────────────────────────────────
-app.post('/api/ai/search', rateLimit(15, 60_000, 'ai-search'), async (req, res) => {
+app.post('/api/ai/search', optionalAuth, rateLimit(15, 60_000, 'ai-search'), async (req: AuthedRequest, res) => {
   const schema = z.object({
     query: z.string().min(2).max(240),
     locale: localeSchema.default('ru'),
@@ -1112,6 +1280,7 @@ app.post('/api/ai/search', rateLimit(15, 60_000, 'ai-search'), async (req, res) 
     });
     return;
   }
+  if (!enforceDailyProductQuota(req, res, 5)) return;
   try {
     const activeProducts = db.data.products.filter(
       (p) => p.isActive && p.moderationStatus === 'APPROVED'
@@ -1122,11 +1291,12 @@ app.post('/api/ai/search', rateLimit(15, 60_000, 'ai-search'), async (req, res) 
       products: activeProducts,
       categories: db.data.categories,
     });
+    const apiBaseUrl = getPublicApiBaseUrl(req);
     const promotedIds = getActivePromotedProductIds();
     const matched = result.matchedProductIds
       .map((id) => activeProducts.find((p) => p.id === id))
       .filter((p): p is Product => Boolean(p))
-      .map((p) => enrichProduct(p, promotedIds));
+      .map((p) => enrichProduct(p, promotedIds, apiBaseUrl));
     res.json({
       explanation: result.explanation,
       suggestedCategorySlug: result.suggestedCategorySlug || null,
@@ -1141,7 +1311,7 @@ app.post('/api/ai/search', rateLimit(15, 60_000, 'ai-search'), async (req, res) 
   }
 });
 
-app.post('/api/ai/catalog-assistant', rateLimit(12, 60_000, 'ai-assist'), async (req, res) => {
+app.post('/api/ai/catalog-assistant', optionalAuth, rateLimit(12, 60_000, 'ai-assist'), async (req: AuthedRequest, res) => {
   const schema = z.object({
     message: z.string().min(2).max(500),
     locale: localeSchema.default('ru'),
@@ -1158,6 +1328,7 @@ app.post('/api/ai/catalog-assistant', rateLimit(12, 60_000, 'ai-assist'), async 
     });
     return;
   }
+  if (!enforceDailyProductQuota(req, res, 5)) return;
   try {
     const activeProducts = db.data.products.filter(
       (p) => p.isActive && p.moderationStatus === 'APPROVED'
@@ -1168,6 +1339,7 @@ app.post('/api/ai/catalog-assistant', rateLimit(12, 60_000, 'ai-assist'), async 
       products: activeProducts,
       categories: db.data.categories,
     });
+    const apiBaseUrl = getPublicApiBaseUrl(req);
     const promotedIds = getActivePromotedProductIds();
     res.json({
       reply: result.reply,
@@ -1177,7 +1349,7 @@ app.post('/api/ai/catalog-assistant', rateLimit(12, 60_000, 'ai-assist'), async 
       recommendedProducts: result.recommendedProductIds
         .map((id) => activeProducts.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p))
-        .map((p) => enrichProduct(p, promotedIds)),
+        .map((p) => enrichProduct(p, promotedIds, apiBaseUrl)),
     });
   } catch (err) {
     console.error('AI assistant error:', err);
@@ -1443,7 +1615,13 @@ app.get('/api/seller/overview', authRequired, (req: AuthedRequest, res) => {
     res.json({ business, store: null, quota: null, products: [], adBookings: [], ledger: [] });
     return;
   }
-  const products = db.data.products.filter((p) => p.storeId === store.id);
+  const apiBaseUrl = getPublicApiBaseUrl(req);
+  const products = db.data.products
+    .filter((p) => p.storeId === store.id)
+    .map((p) => ({
+      ...p,
+      images: (p.images || []).map((img) => normalizeProductImageUrl(img, apiBaseUrl)),
+    }));
   const adBookings = db.data.adBookings.filter((b) => b.storeId === store.id);
   const ledger = db.data.financialLedger.filter((l) => l.storeId === store.id);
   const quota = db.getStoreQuota(store.id);
@@ -1884,32 +2062,127 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
   res.status(201).json({ product });
 });
 
-app.patch('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) => {
+app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, res) => {
   const user = req.user!;
   const product = db.data.products.find((p) => p.id === req.params.id);
   if (!product) {
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  if (product.ownerUserId !== user.id && !isAdminRole(user.role)) {
-    res.status(403).json({ error: 'Forbidden' });
+  // Strict seller-only ownership: even admins cannot edit a seller's product via seller endpoints
+  const store = db.data.stores.find((s) => s.id === product.storeId);
+  const business = db.data.businesses.find((b) => b.ownerUserId === user.id);
+  if (!store || product.ownerUserId !== user.id || store.ownerUserId !== user.id) {
+    res.status(403).json({ error: 'Только владелец магазина может редактировать свои товары.' });
     return;
   }
-  const schema = z.object({
-    price: z.number().positive().max(10_000_000_000).optional(),
-    availability: z.enum(['IN_STOCK', 'LIMITED', 'PREORDER', 'OUT_OF_STOCK']).optional(),
-    isActive: z.boolean().optional(),
-  });
-  const parsed = schema.safeParse(req.body);
+  if (!business || business.verificationStatus !== 'VERIFIED' || store.verificationStatus !== 'VERIFIED') {
+    res.status(403).json({ error: 'Ваш магазин должен быть подтверждён для редактирования товаров.' });
+    return;
+  }
+  const parsed = productUpdateSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid update' });
+    res.status(400).json({ error: 'Invalid product update fields', issues: parsed.error.issues });
     return;
   }
-  if (parsed.data.isActive === true && product.moderationStatus !== 'APPROVED') {
-    res.status(403).json({ error: 'Only APPROVED products can be activated' });
-    return;
+  const next = parsed.data;
+
+  // Validate category/subcategory if provided
+  if (next.categoryId !== undefined) {
+    const cat = db.data.categories.find((c) => c.id === next.categoryId && !c.parentId);
+    if (!cat) {
+      res.status(400).json({ error: 'Invalid category' });
+      return;
+    }
   }
-  if (parsed.data.isActive === true && !product.isActive && !isAdminRole(user.role)) {
+  if (next.subcategoryId) {
+    const parentId = next.categoryId || product.categoryId;
+    const sub = db.data.categories.find((c) => c.id === next.subcategoryId && c.parentId === parentId);
+    if (!sub) {
+      res.status(400).json({ error: 'Invalid subcategory' });
+      return;
+    }
+  }
+
+  // Validate images: kept URLs MUST already belong to this exact product (prevents deleting others' Storage files)
+  const existingSet = new Set(product.images || []);
+  const existingByStoragePath = new Map<string, string>();
+  for (const existingUrl of product.images || []) {
+    const sp = extractProductStoragePathFromUrl(existingUrl);
+    if (sp) existingByStoragePath.set(sp, existingUrl);
+  }
+  const resolveKeptOriginalUrl = (candidate: string): string | null => {
+    if (existingSet.has(candidate)) return candidate;
+    const sp = extractProductStoragePathFromUrl(candidate);
+    if (sp && existingByStoragePath.has(sp)) return existingByStoragePath.get(sp)!;
+    return null;
+  };
+  let nextImageInputs: string[] | null = null;
+  if (next.images !== undefined) {
+    const checked: string[] = [];
+    for (const img of next.images) {
+      const kept = resolveKeptOriginalUrl(img);
+      if (kept) {
+        checked.push(kept);
+      } else if (
+        (img.startsWith('data:image/jpeg;base64,') ||
+          img.startsWith('data:image/png;base64,') ||
+          img.startsWith('data:image/webp;base64,')) &&
+        img.length <= 450_000
+      ) {
+        checked.push(img);
+      }
+    }
+    if (checked.length === 0) {
+      res.status(400).json({ error: 'Добавьте хотя бы одно корректное фото товара.' });
+      return;
+    }
+    nextImageInputs = checked;
+  }
+
+  const nextBrand = next.brand !== undefined ? next.brand : product.brand;
+  const nextModel = next.model !== undefined ? next.model : product.model;
+  const nextPrice = next.price !== undefined ? next.price : product.price;
+  const origLoc = product.originalLocale || 'ru';
+  const currentTx = product.translations[origLoc] || product.translations.ru || product.translations.en;
+  const nextTitle = next.title !== undefined ? next.title : currentTx.title;
+  const nextDesc = next.description !== undefined ? next.description : currentTx.description;
+  const contentChanged =
+    next.title !== undefined ||
+    next.description !== undefined ||
+    next.brand !== undefined ||
+    next.model !== undefined ||
+    next.price !== undefined ||
+    nextImageInputs !== null;
+
+  let nextModStatus = product.moderationStatus;
+  let nextAiNote = product.aiModerationNote;
+
+  if (contentChanged) {
+    const localVerdict = runLocalProductModeration({
+      title: nextTitle,
+      description: nextDesc,
+      brand: nextBrand,
+      model: nextModel,
+      price: nextPrice,
+      currency: product.currency,
+      imagesCount: (nextImageInputs || product.images).length,
+    });
+    nextModStatus = localVerdict.decision;
+    nextAiNote = localVerdict.summary;
+  }
+
+  // Determine final active flag strictly based on moderation status + plan quota
+  const targetIsActive =
+    next.isActive !== undefined ? next.isActive : nextModStatus === 'APPROVED' ? product.isActive : false;
+
+  if (targetIsActive && nextModStatus !== 'APPROVED') {
+    if (next.isActive === true) {
+      res.status(403).json({ error: 'Only APPROVED products can be activated' });
+      return;
+    }
+  }
+  if (targetIsActive && !product.isActive) {
     const quota = db.getStoreQuota(product.storeId);
     if (!quota.canPublishMore) {
       res.status(403).json({
@@ -1918,12 +2191,91 @@ app.patch('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) =>
       return;
     }
   }
-  if (parsed.data.price !== undefined) product.price = parsed.data.price;
-  if (parsed.data.availability) product.availability = parsed.data.availability;
-  if (parsed.data.isActive !== undefined) product.isActive = parsed.data.isActive;
-  product.updatedAt = new Date().toISOString();
+
+  // Upload any newly added images ONLY when update passes moderation (never orphan rejected files in Storage)
+  let finalImages = product.images;
+  const removedStorageUrls: string[] = [];
+  if (nextImageInputs !== null) {
+    const oldImages = product.images || [];
+    const shouldUpload = nextModStatus !== 'REJECTED' && isFirebaseStorageConfigured();
+    const uploaded: string[] = [];
+    for (let i = 0; i < nextImageInputs.length; i++) {
+      const img = nextImageInputs[i];
+      if (existingSet.has(img)) {
+        uploaded.push(img);
+        continue;
+      }
+      const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+      if (m && shouldUpload) {
+        try {
+          const buf = Buffer.from(m[2], 'base64');
+          if (hasValidImageMagicBytes(buf, m[1])) {
+            const uniqueSlot = Date.now() % 1_000_000 + i;
+            const uploadedUrl = await uploadProductImageToStorage(
+              store.id,
+              product.id,
+              uniqueSlot,
+              buf,
+              m[1]
+            );
+            uploaded.push(uploadedUrl || img);
+            continue;
+          }
+        } catch {
+          // Fall through to inline data URL
+        }
+      }
+      uploaded.push(img);
+    }
+    const keptSet = new Set(uploaded);
+    for (const oldUrl of oldImages) {
+      if (!keptSet.has(oldUrl)) {
+        removedStorageUrls.push(oldUrl);
+      }
+    }
+    finalImages = uploaded;
+  }
+
+  const now = new Date().toISOString();
+  if (next.categoryId !== undefined) product.categoryId = next.categoryId;
+  if (next.subcategoryId !== undefined) {
+    product.subcategoryId = next.subcategoryId || undefined;
+  }
+  product.brand = nextBrand;
+  product.model = nextModel;
+  product.price = nextPrice;
+  if (next.condition !== undefined) product.condition = next.condition;
+  if (next.availability !== undefined) product.availability = next.availability;
+  if (nextImageInputs !== null) product.images = finalImages;
+
+  if (next.title !== undefined || next.description !== undefined || next.specs !== undefined) {
+    const locs: Locale[] = ['ru', 'tg', 'uz-Latn', 'uz-Cyrl', 'en'];
+    for (const loc of locs) {
+      const existingLoc = product.translations[loc] || currentTx;
+      const shouldSync = loc === origLoc || !existingLoc.manualOverride;
+      if (shouldSync) {
+        product.translations[loc] = {
+          ...existingLoc,
+          title: next.title !== undefined ? next.title : existingLoc.title,
+          description: next.description !== undefined ? next.description : existingLoc.description,
+          specs: next.specs !== undefined ? next.specs : existingLoc.specs,
+          updatedAt: now,
+        };
+      }
+    }
+  }
+
+  product.moderationStatus = nextModStatus;
+  product.aiModerationNote = nextAiNote;
+  product.isActive = nextModStatus === 'APPROVED' ? targetIsActive : false;
+  product.updatedAt = now;
+
   db.save();
-  res.json({ product });
+  if (removedStorageUrls.length > 0) {
+    deleteProductImagesFromStorage(removedStorageUrls).catch(() => {});
+  }
+  const apiBaseUrl = getPublicApiBaseUrl(req);
+  res.json({ product: enrichProduct(product, getActivePromotedProductIds(), apiBaseUrl) });
 });
 
 app.delete('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) => {
@@ -1933,8 +2285,11 @@ app.delete('/api/seller/products/:id', authRequired, (req: AuthedRequest, res) =
     res.status(404).json({ error: 'Product not found' });
     return;
   }
-  if (db.data.products[idx].ownerUserId !== user.id && !isAdminRole(user.role)) {
-    res.status(403).json({ error: 'Forbidden' });
+  const target = db.data.products[idx];
+  const store = db.data.stores.find((s) => s.id === target.storeId);
+  // Strict seller-only ownership: even admins cannot delete a seller's product via seller endpoints
+  if (!store || target.ownerUserId !== user.id || store.ownerUserId !== user.id) {
+    res.status(403).json({ error: 'Только владелец магазина может удалять свои товары.' });
     return;
   }
   const [removed] = db.data.products.splice(idx, 1);

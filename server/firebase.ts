@@ -37,6 +37,7 @@ const ARRAY_COLLECTIONS = [
   'financialLedger',
   'notifications',
   'pushSubscriptions',
+  'dailyReadQuotas',
 ] as const;
 
 type ArrayCollectionKey = (typeof ARRAY_COLLECTIONS)[number];
@@ -467,6 +468,7 @@ export async function uploadProductImageToStorage(
   const safeStore = storeId.replace(/[^a-zA-Z0-9_-]/g, '');
   const safeProd = productId.replace(/[^a-zA-Z0-9_-]/g, '');
   const storagePath = `products/${safeStore}/${safeProd}-${index}-${hash8}.${extFromMime(mimeType)}`;
+  const downloadToken = crypto.randomUUID();
   const bucket = firebaseStorage.bucket(resolvedBucketName);
   const file = bucket.file(storagePath);
   await file.save(buffer, {
@@ -474,23 +476,68 @@ export async function uploadProductImageToStorage(
     resumable: false,
     metadata: {
       cacheControl: 'public, max-age=31536000, immutable',
+      metadata: {
+        firebaseStorageDownloadTokens: downloadToken,
+      },
     },
   });
-  return `https://firebasestorage.googleapis.com/v0/b/${resolvedBucketName}/o/${encodeURIComponent(storagePath)}?alt=media`;
+  return `https://firebasestorage.googleapis.com/v0/b/${resolvedBucketName}/o/${encodeURIComponent(storagePath)}?alt=media&token=${downloadToken}`;
+}
+
+export function extractProductStoragePathFromUrl(url: string): string | null {
+  if (typeof url !== 'string' || !url) return null;
+  try {
+    // Handle proxy URLs like .../api/media/product?path=products/...
+    if (url.includes('/api/media/product?')) {
+      const parsed = url.startsWith('http') ? new URL(url) : new URL(url, 'http://localhost');
+      const p = parsed.searchParams.get('path') || '';
+      if (p.startsWith('products/') && !p.includes('..') && !p.includes('\\')) return p;
+    }
+    // Handle direct Firebase Storage URLs
+    const markerMatch = url.match(/^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/([^/]+)\/o\/([^?]+)/);
+    if (markerMatch) {
+      if (resolvedBucketName && markerMatch[1] !== resolvedBucketName) return null;
+      const decoded = decodeURIComponent(markerMatch[2]);
+      if (decoded.startsWith('products/') && !decoded.includes('..') && !decoded.includes('\\')) {
+        return decoded;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function downloadProductImageFromStorage(
+  storagePath: string
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  if (!firebaseStorage || !resolvedBucketName) return null;
+  if (!storagePath.startsWith('products/') || storagePath.includes('..') || storagePath.includes('\\')) {
+    return null;
+  }
+  try {
+    const bucket = firebaseStorage.bucket(resolvedBucketName);
+    const file = bucket.file(storagePath);
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [meta] = await file.getMetadata();
+    const [buffer] = await file.download();
+    return {
+      buffer,
+      mimeType: typeof meta.contentType === 'string' ? meta.contentType : 'image/jpeg',
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteProductImagesFromStorage(imageUrls: string[]): Promise<void> {
   if (!firebaseStorage || !resolvedBucketName || imageUrls.length === 0) return;
   const bucket = firebaseStorage.bucket(resolvedBucketName);
-  const marker = `/v0/b/${resolvedBucketName}/o/`;
   for (const url of imageUrls) {
-    if (typeof url !== 'string' || !url.includes(marker)) continue;
+    const storagePath = extractProductStoragePathFromUrl(url);
+    if (!storagePath) continue;
     try {
-      const idx = url.indexOf(marker) + marker.length;
-      const tail = url.slice(idx).split('?')[0];
-      const storagePath = decodeURIComponent(tail);
-      // Confinement check: only delete inside products/
-      if (!storagePath.startsWith('products/') || storagePath.includes('..')) continue;
       await bucket.file(storagePath).delete({ ignoreNotFound: true });
     } catch {
       // Non-fatal cleanup error

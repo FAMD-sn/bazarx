@@ -56,6 +56,7 @@ export function ProductPage() {
   const [product, setProduct] = useState<ProductItem | null>(null);
   const [similar, setSimilar] = useState<ProductItem[]>([]);
   const [activeImage, setActiveImage] = useState(0);
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [viewLang, setViewLang] = useState<Locale>(locale);
   const [loading, setLoading] = useState(true);
   const [reportOpen, setReportOpen] = useState(false);
@@ -97,6 +98,7 @@ export function ProductPage() {
         setProduct(res.product);
         setSimilar(res.similar || []);
         setActiveImage(0);
+        setFailedSrcs({});
         setGeneratedOrderCode(null);
         setOrderQty(1);
         document.title = `${res.product.translations[locale]?.title || res.product.brand} — BAZARX`;
@@ -341,12 +343,27 @@ export function ProductPage() {
         <div className="lg:col-span-7 space-y-4">
           <div className="mk-card p-3 sm:p-4 border border-black/[0.05] space-y-3">
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[16px] bg-[#F0F1F4]">
-              <img
-                src={product.images[activeImage] || product.images[0]}
-                alt={text.title}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-contain p-3"
-              />
+              {(() => {
+                const heroSrc = product.images[activeImage] || product.images[0] || '';
+                if (!heroSrc || failedSrcs[heroSrc]) {
+                  return (
+                    <div className="flex h-full w-full items-center justify-center text-sm font-semibold text-[#8C919B] px-4 text-center">
+                      {product.brand || 'BAZARX'}
+                    </div>
+                  );
+                }
+                return (
+                  <img
+                    src={heroSrc}
+                    alt={text.title}
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedSrcs((prev) => (prev[heroSrc] ? prev : { ...prev, [heroSrc]: true }))
+                    }
+                    className="h-full w-full object-contain p-3"
+                  />
+                );
+              })()}
               {product.isPromoted && (
                 <span className="absolute left-3 top-3 rounded-[6px] bg-[#FF2E4C] px-2 py-0.5 text-[11px] font-semibold text-white">
                   {t(locale, 'adLabel')}
@@ -372,7 +389,21 @@ export function ProductPage() {
                       activeImage === i ? 'border-[#111111]' : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt="" className="h-full w-full object-contain p-1" referrerPolicy="no-referrer" />
+                    {failedSrcs[img] ? (
+                      <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-[#8C919B]">
+                        BX
+                      </div>
+                    ) : (
+                      <img
+                        src={img}
+                        alt=""
+                        className="h-full w-full object-contain p-1"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedSrcs((prev) => (prev[img] ? prev : { ...prev, [img]: true }))
+                        }
+                      />
+                    )}
                   </button>
                 ))}
               </div>

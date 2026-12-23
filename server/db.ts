@@ -13,6 +13,7 @@ import type {
   AdFormatConfig,
   AuditLog,
   Category,
+  DailyReadQuota,
   DatabaseSchema,
   Locale,
   NotificationItem,
@@ -847,6 +848,7 @@ function buildCleanDb(): DatabaseSchema {
     financialLedger: [],
     notifications: [],
     pushSubscriptions: [],
+    dailyReadQuotas: [],
     regions: buildRegions(),
     settings: {
       platformCommissionPercent: 0,
@@ -869,6 +871,7 @@ class BazarxDatabase {
   public data: DatabaseSchema;
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
   private initDone = false;
+  private lastQuotaPruneDay = '';
 
   constructor() {
     this.data = this.loadOrSeed();
@@ -941,6 +944,16 @@ class BazarxDatabase {
     }
     if (!Array.isArray(this.data.pushSubscriptions)) {
       this.data.pushSubscriptions = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.data.dailyReadQuotas)) {
+      this.data.dailyReadQuotas = [];
+      changed = true;
+    }
+    const cutoffDay = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const freshQuotas = this.data.dailyReadQuotas.filter((q) => q && q.day >= cutoffDay);
+    if (freshQuotas.length !== this.data.dailyReadQuotas.length) {
+      this.data.dailyReadQuotas = freshQuotas;
       changed = true;
     }
     // Prune expired sessions and cap audit logs & notifications to keep Firestore reads/storage minimal
@@ -1330,6 +1343,88 @@ class BazarxDatabase {
       available: overlapping < fmt.maxSlots,
       maxSlots: fmt.maxSlots,
       overlapping,
+    };
+  }
+
+  public consumeDailyReadQuota(
+    keys: string[],
+    amount: number,
+    limit = 1000
+  ): { allowed: boolean; remaining: number; resetAt: string; retryAfterSec: number } {
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const nextMidnight = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
+    );
+    const resetAt = nextMidnight.toISOString();
+    const retryAfterSec = Math.max(1, Math.ceil((nextMidnight.getTime() - now.getTime()) / 1000));
+    const charge = Math.max(0, Math.floor(amount));
+
+    if (!Array.isArray(this.data.dailyReadQuotas)) {
+      this.data.dailyReadQuotas = [];
+    }
+
+    if (this.lastQuotaPruneDay !== day) {
+      this.lastQuotaPruneDay = day;
+      const cutoffDay = new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+      this.data.dailyReadQuotas = this.data.dailyReadQuotas.filter((q) => q && q.day >= cutoffDay);
+    }
+
+    const uniqueKeys = Array.from(new Set(keys.filter(Boolean)));
+    const matching: DailyReadQuota[] = [];
+    let currentMax = 0;
+
+    for (const rawKey of uniqueKeys) {
+      const id = `dq_${day}_${rawKey}`;
+      const existing = this.data.dailyReadQuotas.find((q) => q.id === id);
+      if (existing) {
+        if (existing.count > currentMax) currentMax = existing.count;
+        matching.push(existing);
+      } else {
+        matching.push({ id, day, key: rawKey, count: 0, updatedAt: now.toISOString() });
+      }
+    }
+
+    if (currentMax + charge > limit) {
+      return {
+        allowed: false,
+        remaining: Math.max(0, limit - currentMax),
+        resetAt,
+        retryAfterSec,
+      };
+    }
+
+    if (charge > 0) {
+      let nextMax = 0;
+      const nowIso = now.toISOString();
+      const existingIds = new Set(this.data.dailyReadQuotas.map((q) => q.id));
+      for (const rec of matching) {
+        rec.count += charge;
+        rec.updatedAt = nowIso;
+        if (rec.count > nextMax) nextMax = rec.count;
+        if (!existingIds.has(rec.id)) {
+          this.data.dailyReadQuotas.push(rec);
+          existingIds.add(rec.id);
+        }
+      }
+      if (nextMax >= Math.max(1, limit - 50)) {
+        this.save();
+      } else {
+        this.saveLazy(15_000);
+      }
+      return {
+        allowed: true,
+        remaining: Math.max(0, limit - nextMax),
+        resetAt,
+        retryAfterSec,
+      };
+    }
+
+    return {
+      allowed: true,
+      remaining: Math.max(0, limit - currentMax),
+      resetAt,
+      retryAfterSec,
     };
   }
 
