@@ -1,6 +1,6 @@
 /* BAZARX Service Worker — Offline App Shell Caching + Background Web Push */
 
-const CACHE_NAME = 'bazarx-shell-v2';
+const CACHE_NAME = 'bazarx-shell-v3';
 
 const getScopeBase = () => {
   try {
@@ -52,10 +52,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept API calls, WebSockets, version checks, or cross-origin requests
+  // Never intercept API calls, WebSockets, service worker, or cross-origin requests
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/api/') || url.pathname.includes('/ws/')) return;
-  if (url.pathname.endsWith('app-version.json') || url.pathname.endsWith('sw.js')) return;
+  if (url.pathname.endsWith('sw.js')) return;
 
   // Navigation requests: network-first, fall back to cached app shell when offline
   if (req.mode === 'navigate') {

@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { formatDate, pickLocalized, t } from '../lib/i18n';
+import { getPwaCopy } from '../lib/pwaI18n';
 import { BrandMark } from './BrandMark';
 
 export function Footer() {
   const { locale, meta } = useApp();
+  const pwaCopy = getPwaCopy(locale);
   const topCategories = (meta?.categories || [])
     .filter((c) => !c.parentId)
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -70,7 +72,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/app" className="hover:text-[#111111] transition-colors font-medium text-[#111111]">
-                  Приложение (Android / iPhone)
+                  {pwaCopy.appFooter}
                 </Link>
               </li>
               <li>
@@ -104,7 +106,7 @@ export function Footer() {
         </div>
 
         <p className="mt-8 border-t border-black/[0.06] pt-4 text-[11px] text-[#8C919B] leading-relaxed">
-          BAZARX — информационный каталог. Площадка не несёт ответственности за товары, цены и сделки, размещаемые продавцами, но старается поддерживать качество, модерацию и удобство сервиса.{' '}
+          {pwaCopy.disclaimer}{' '}
           <Link to="/legal" className="underline hover:text-[#111111]">
             {t(locale, 'footerLegal')}
           </Link>

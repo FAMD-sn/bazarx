@@ -1,25 +1,55 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrandMark } from './components/BrandMark';
 import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { NativeAppBridge } from './components/NativeAppBridge';
 import { NotificationOptInBanner } from './components/NotificationOptInBanner';
+import { PwaLifecycleBridge } from './components/PwaLifecycleBridge';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
-import { AdminPortal } from './pages/AdminPortal';
-import { AuthPage } from './pages/AuthPage';
 import { CatalogPage } from './pages/CatalogPage';
 import { CategoryPage } from './pages/CategoryPage';
-import { ChatPage } from './pages/ChatPage';
-import { DownloadAppPage } from './pages/DownloadAppPage';
-import { FavoritesPage } from './pages/FavoritesPage';
 import { HomePage } from './pages/HomePage';
-import { LegalPage } from './pages/LegalPage';
 import { ProductPage } from './pages/ProductPage';
-import { SellerPortal } from './pages/SellerPortal';
 import { StorePage } from './pages/StorePage';
+
+// Lazy-load secondary & heavy portals so the initial mobile bundle stays fast and light
+const AdminPortal = lazy(() =>
+  import('./pages/AdminPortal').then((m) => ({ default: m.AdminPortal }))
+);
+const AuthPage = lazy(() =>
+  import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const ChatPage = lazy(() =>
+  import('./pages/ChatPage').then((m) => ({ default: m.ChatPage }))
+);
+const DownloadAppPage = lazy(() =>
+  import('./pages/DownloadAppPage').then((m) => ({ default: m.DownloadAppPage }))
+);
+const FavoritesPage = lazy(() =>
+  import('./pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage }))
+);
+const LegalPage = lazy(() =>
+  import('./pages/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
+const SellerPortal = lazy(() =>
+  import('./pages/SellerPortal').then((m) => ({ default: m.SellerPortal }))
+);
+
+function RouteLoader() {
+  return (
+    <div className="flex min-h-[45vh] items-center justify-center p-8">
+      <div className="flex flex-col items-center gap-3 opacity-80">
+        <BrandMark className="h-9 w-9 animate-pulse" />
+        <div className="h-1 w-16 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]">
+          <div className="h-full w-1/2 rounded-full bg-[#111111] dark:bg-white animate-[bz-slide_900ms_ease-in-out_infinite]" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ServiceWorkerNavigator() {
   const navigate = useNavigate();
@@ -47,27 +77,29 @@ export default function App() {
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
         <ServiceWorkerNavigator />
-        <NativeAppBridge />
+        <PwaLifecycleBridge />
         <ScrollToTop />
         <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
           <div className="flex-1">
-            <Routes>
-              <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-              <Route path="/catalog" element={<CatalogPage />} />
-              <Route path="/category/:slug" element={<CategoryPage />} />
-              <Route path="/product/:slug" element={<ProductPage />} />
-              <Route path="/store/:slug" element={<StorePage />} />
-              <Route path="/favorites" element={<FavoritesPage />} />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route path="/app" element={<DownloadAppPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route path="/seller" element={<SellerPortal />} />
-              <Route path="/admin" element={<AdminPortal />} />
-              <Route path="/legal" element={<LegalPage />} />
-              <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-            </Routes>
+            <Suspense fallback={<RouteLoader />}>
+              <Routes>
+                <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+                <Route path="/catalog" element={<CatalogPage />} />
+                <Route path="/category/:slug" element={<CategoryPage />} />
+                <Route path="/product/:slug" element={<ProductPage />} />
+                <Route path="/store/:slug" element={<StorePage />} />
+                <Route path="/favorites" element={<FavoritesPage />} />
+                <Route path="/chat" element={<ChatPage />} />
+                <Route path="/app" element={<DownloadAppPage />} />
+                <Route path="/auth" element={<AuthPage />} />
+                <Route path="/seller" element={<SellerPortal />} />
+                <Route path="/admin" element={<AdminPortal />} />
+                <Route path="/legal" element={<LegalPage />} />
+                <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+              </Routes>
+            </Suspense>
           </div>
           <Footer />
           <NotificationOptInBanner />

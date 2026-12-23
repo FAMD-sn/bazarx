@@ -19,6 +19,7 @@ import {
 import { apiUrl, isStaticWithoutApi } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { LOCALE_OPTIONS, t } from '../lib/i18n';
+import { getPwaCopy } from '../lib/pwaI18n';
 import type { CountryCode, Locale } from '../lib/types';
 import { BrandMark } from './BrandMark';
 import { CatalogGridIcon } from './MarketplaceIcons';
@@ -46,6 +47,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   const [query, setQuery] = useState('');
   const [aiMode, setAiMode] = useState(false);
   const navigate = useNavigate();
+  const pwaCopy = getPwaCopy(locale);
 
   const isAdmin = user && ADMIN_ROLES.includes(user.role);
 
@@ -116,7 +118,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               className="inline-flex items-center gap-1 hover:text-[#111111] transition-colors font-medium"
             >
               <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Приложение
+              {pwaCopy.appShort}
             </Link>
             <Link to="/seller" className="hover:text-[#111111] transition-colors font-medium">
               {t(locale, 'navSeller')}
@@ -148,8 +150,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             <button
               type="button"
               onClick={toggleTheme}
-              title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
+              aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
               className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#111111] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? (
@@ -157,7 +159,9 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               ) : (
                 <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
-              <span className="hidden lg:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              <span className="hidden lg:inline">
+                {theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
+              </span>
             </button>
           </div>
         </div>
@@ -210,8 +214,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] cursor-pointer"
+            aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
+            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] active:scale-[0.95] transition cursor-pointer"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4" strokeWidth={1.75} />

@@ -3,6 +3,7 @@ import { Bell, BellOff, CheckCheck, Send } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { formatDate } from '../lib/i18n';
+import { getPwaCopy } from '../lib/pwaI18n';
 
 export function NotificationsBell({ compact = false }: { compact?: boolean }) {
   const {
@@ -20,6 +21,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
     disablePushNotifications,
     sendTestPush,
   } = useApp();
+  const copy = getPwaCopy(locale);
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
@@ -42,17 +44,17 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Уведомления"
+        aria-label={copy.notifAria}
         className={
           compact
-            ? 'relative flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] cursor-pointer'
-            : 'relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px] cursor-pointer'
+            ? 'relative flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] active:scale-[0.95] transition cursor-pointer'
+            : 'relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] active:scale-[0.97] transition min-w-[56px] cursor-pointer'
         }
       >
         <Bell className={compact ? 'h-4 w-4' : 'h-5 w-5'} strokeWidth={1.75} />
         {!compact && (
           <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
-            События
+            {copy.notifEvents}
           </span>
         )}
         {unreadNotifications > 0 && (
@@ -67,14 +69,14 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
       </button>
 
       {open && (
-        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[76px] sm:top-full sm:mt-2 z-50 sm:w-[360px] rounded-2xl border border-black/[0.08] bg-white shadow-2xl overflow-hidden">
+        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[76px] sm:top-full sm:mt-2 z-50 sm:w-[360px] rounded-2xl border border-black/[0.08] bg-white shadow-2xl overflow-hidden bz-enter">
           <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] px-4 py-3">
             <div>
-              <p className="text-sm font-bold text-[#111111]">Уведомления</p>
+              <p className="text-sm font-bold text-[#111111]">{copy.notifTitle}</p>
               <p className="text-[11px] text-[#6E737D]">
                 {pushSubscribed && pushPermission === 'granted'
-                  ? 'Фоновые push активны'
-                  : 'Реальное время + Telegram'}
+                  ? copy.notifPushActive
+                  : copy.notifRealtimeTg}
               </p>
             </div>
             {unreadNotifications > 0 && (
@@ -84,7 +86,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#111111] hover:bg-[#F0F1F4] cursor-pointer"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
-                Прочитать
+                {copy.notifReadAll}
               </button>
             )}
           </div>
@@ -100,7 +102,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#2a2a2e] disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="h-3 w-3" />
-                    Тест пуш
+                    {copy.notifTestPush}
                   </button>
                   <button
                     type="button"
@@ -109,7 +111,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E737D] hover:text-[#111111] cursor-pointer"
                   >
                     <BellOff className="h-3 w-3" />
-                    Выключить
+                    {copy.notifDisable}
                   </button>
                 </>
               ) : (
@@ -120,9 +122,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-3 py-2 text-xs font-bold text-white hover:bg-[#2a2a2e] disabled:opacity-50 cursor-pointer"
                 >
                   <Bell className="h-3.5 w-3.5" />
-                  {pushPermission === 'denied'
-                    ? 'Уведомления запрещены в браузере'
-                    : 'Включить фоновые push-уведомления'}
+                  {pushPermission === 'denied' ? copy.notifDenied : copy.notifEnablePush}
                 </button>
               )}
             </div>
@@ -130,8 +130,8 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
 
           <div className="max-h-[340px] overflow-y-auto divide-y divide-black/[0.05]">
             {notifications.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-[#6E737D]">
-                Пока нет новых событий. Здесь появятся подтверждения магазина, оплат и сообщения.
+              <div className="px-4 py-8 text-center text-xs text-[#6E737D] leading-relaxed">
+                {copy.notifEmpty}
               </div>
             ) : (
               notifications.map((n) => (
