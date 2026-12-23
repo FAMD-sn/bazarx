@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import webPush from 'web-push';
+import { generateVAPIDKeys, sendNotification, setVapidDetails } from 'web-push';
 import { db } from './db.ts';
 import { loadVapidKeysFromFirestore, saveVapidKeysToFirestore } from './firebase.ts';
 
@@ -55,7 +55,7 @@ export async function initWebPush(): Promise<boolean> {
   } else {
     keys = (await loadVapidKeysFromFirestore()) || readLocalKeys();
     if (!keys) {
-      const generated = webPush.generateVAPIDKeys();
+      const generated = generateVAPIDKeys();
       keys = { publicKey: generated.publicKey, privateKey: generated.privateKey };
       writeLocalKeys(keys);
       await saveVapidKeysToFirestore(keys);
@@ -63,7 +63,7 @@ export async function initWebPush(): Promise<boolean> {
   }
 
   try {
-    webPush.setVapidDetails(subject, keys.publicKey, keys.privateKey);
+    setVapidDetails(subject, keys.publicKey, keys.privateKey);
     cachedKeys = keys;
     return true;
   } catch (err) {
@@ -98,7 +98,7 @@ export async function sendWebPushToUser(
   await Promise.all(
     subs.map(async (sub) => {
       try {
-        await webPush.sendNotification(
+        await sendNotification(
           {
             endpoint: sub.endpoint,
             keys: sub.keys,
