@@ -69,6 +69,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/app" className="hover:text-[#111111] transition-colors font-medium text-[#111111]">
+                  Приложение (Android / iPhone)
+                </Link>
+              </li>
+              <li>
                 <Link to="/legal" className="hover:text-[#111111] transition-colors">
                   {t(locale, 'footerLegal')}
                 </Link>

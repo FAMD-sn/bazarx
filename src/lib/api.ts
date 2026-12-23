@@ -1,6 +1,10 @@
+import { DEFAULT_PRODUCTION_API_URL, isNativeApp } from './appPlatform';
+
 const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
 
-export const API_BASE_URL = rawApiBase.trim().replace(/\/+$/, '');
+export const API_BASE_URL = (
+  rawApiBase.trim() || (isNativeApp() ? DEFAULT_PRODUCTION_API_URL : '')
+).replace(/\/+$/, '');
 
 export const isGitHubPagesHost = (): boolean => {
   if (typeof window === 'undefined') return false;

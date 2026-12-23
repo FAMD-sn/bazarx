@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="ru" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="theme-color" content="#10B981">
+  <title>Каталог — DOROShop</title>
+  <link rel="icon" href="https://dorosfamd.com/doroshop.png" type="image/png">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+  <style>
+    /* ====== 60-30-10 ЦВЕТОВАЯ ПАЛИТРА ====== */
+    :root {
+      --bg: #FFFFFF;
+      --bg-secondary: #F9FAFB;
+      --bg-card: #FFFFFF;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #94A3B8;
+      --accent: #10B981;
+      --accent-dark: #047857;
+      --accent-light: #A7F3D0;
+      --accent-glow: rgba(16,185,129,0.18);
+      --cta: #E63950;
+      --cta-hover: #C21F3D;
+      --cta-light: #FEE2E2;
+      --cta-glow: rgba(230,57,80,0.22);
+      --border: rgba(15,23,42,0.06);
+      --border-hover: rgba(16,185,129,0.25);
+      --shadow: 0 4px 24px rgba(15,23,42,0.06);
+      --shadow-hover: 0 16px 48px rgba(15,23,42,0.10);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --font: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      --header-h: 60px;
+      --transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-top: var(--header-h);
+      padding-bottom: 80px;
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
+
+    /* ====== HEADER ====== */
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--header-h);
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid var(--border);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      padding: 0 1.25rem;
+      gap: 0.75rem;
+    }
+    .header .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .header .logo-icon {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.88rem;
+      color: white;
+      box-shadow: 0 4px 14px var(--accent-glow);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .header .logo-text {
+      font-size: 1.05rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      white-space: nowrap;
+    }
+    .header .back-btn {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 0.75rem;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+    .header .back-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(16,185,129,0.06); }
+    .header .header-actions { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; flex-shrink: 0; }
+    .header .haction {
+      width: 36px;
+      height: 36px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: var(--transition);
+      color: var(--text-secondary);
+      font-size: 0.88rem;
+      position: relative;
+    }
+    .header .haction:hover { border-color: var(--accent); color: var(--accent); background: rgba(16,185,129,0.06); }
+    .header .haction .badge {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      min-width: 17px;
+      height: 17px;
+      background: var(--cta);
+      border-radius: 9px;
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 3px;
+      border: 2px solid var(--bg);
+    }
+
+    /* ====== MAIN LAYOUT ====== */
+    .main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1.25rem 1.25rem 2rem;
+    }
+
+    /* ====== ХЛЕБНЫЕ КРОШКИ ====== */
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .breadcrumb a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: var(--transition);
+      cursor: pointer;
+    }
+    .breadcrumb a:hover { color: var(--accent); }
+    .breadcrumb .current { color: var(--text-primary); font-weight: 600; }
+
+    /* ====== ЗАГОЛОВОК ====== */
+    .page-header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin-bottom: 1.5rem;
+    }
+    .page-header h1 {
+      font-size: 1.6rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .page-header h1 i { color: var(--accent); }
+    .page-header p {
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      font-family: var(--font);
+    }
+
+    /* ====== ПОИСК ====== */
+    .catalog-search {
+      position: relative;
+      margin-bottom: 1.5rem;
+    }
+    .catalog-search input {
+      width: 100%;
+      padding: 0.75rem 1rem 0.75rem 2.75rem;
+      background: var(--bg-card);
+      border: 2px solid var(--border);
+      border-radius: 50px;
+      font-size: 0.9rem;
+      font-family: var(--font);
+      color: var(--text-primary);
+      outline: none;
+      transition: var(--transition);
+    }
+    .catalog-search input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-glow);
+    }
+    .catalog-search i {
+      position: absolute;
+      left: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    .catalog-search .clear-btn {
+      position: absolute;
+      right: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: none;
+      font-size: 0.85rem;
+    }
+    .catalog-search .clear-btn.visible { display: block; }
+
+    /* ====== AI-КОНСУЛЬТАНТ ====== */
+    .ai-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.25rem 1rem;
+      margin-bottom: 1.75rem;
+      box-shadow: var(--shadow);
+      transition: var(--transition);
+    }
+    .ai-section:hover { box-shadow: var(--shadow-hover); }
+
+    .ai-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .ai-header .ai-status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .ai-header .ai-status .pulse-dot {
+      width: 10px;
+      height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse-dot 1.6s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.6); opacity: 0.4; }
+    }
+    .ai-header .ai-status .ai-label {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+    .ai-header .ai-status .ai-online {
+      font-size: 0.7rem;
+      color: var(--accent);
+      font-weight: 600;
+      background: var(--accent-light);
+      padding: 0.15rem 0.6rem;
+      border-radius: 20px;
+    }
+
+    .ai-chat-box {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem;
+      min-height: 80px;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .ai-chat-box .ai-msg {
+      animation: fadeUp 0.3s ease both;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      font-family: var(--font);
+    }
+    .ai-chat-box .ai-msg.bot { color: var(--text-primary); }
+    .ai-chat-box .ai-msg.user {
+      text-align: right;
+      color: var(--accent-dark);
+      font-weight: 500;
+    }
+    .ai-chat-box .ai-msg .ai-suggest-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    .ai-chat-box .ai-msg .ai-suggest-btns .ai-link-btn {
+      padding: 0.35rem 0.9rem;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .ai-chat-box .ai-msg .ai-suggest-btns .ai-link-btn:hover {
+      background: var(--accent-dark);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+    .ai-chat-box .ai-msg .ai-suggest-btns .ai-link-btn.cta {
+      background: var(--cta);
+    }
+    .ai-chat-box .ai-msg .ai-suggest-btns .ai-link-btn.cta:hover {
+      background: var(--cta-hover);
+      box-shadow: 0 6px 20px var(--cta-glow);
+    }
+
+    .ai-typing {
+      display: flex;
+      gap: 5px;
+      padding: 0.3rem 0;
+    }
+    .ai-typing span {
+      width: 7px;
+      height: 7px;
+      background: var(--text-muted);
+      border-radius: 50%;
+      animation: aiTyping 1.2s infinite;
+    }
+    .ai-typing span:nth-child(2) { animation-delay: 0.2s; }
+    .ai-typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes aiTyping {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    .ai-input-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .ai-input-row input {
+      flex: 1;
+      min-width: 160px;
+      padding: 0.55rem 1rem;
+      background: var(--bg-secondary);
+      border: 2px solid var(--border);
+      border-radius: 50px;
+      font-size: 0.85rem;
+      font-family: var(--font);
+      color: var(--text-primary);
+      outline: none;
+      transition: var(--transition);
+    }
+    .ai-input-row input:focus { border-color: var(--accent); }
+    .ai-input-row .ai-send {
+      padding: 0.55rem 1.25rem;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+      white-space: nowrap;
+    }
+    .ai-input-row .ai-send:hover { background: var(--accent-dark); transform: translateY(-1px); }
+
+    .ai-quick-prompts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.6rem;
+    }
+    .ai-quick-prompts button {
+      padding: 0.25rem 0.7rem;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+      white-space: nowrap;
+    }
+    .ai-quick-prompts button:hover { border-color: var(--accent); color: var(--accent); background: rgba(16,185,129,0.06); }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ====== СЕТКА КАТАЛОГА ====== */
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+    @media(max-width: 480px) {
+      .catalog-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ====== КАРТОЧКА КАТЕГОРИИ ====== */
+    .category-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem 1.25rem;
+      transition: var(--transition);
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+    .category-card:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-hover);
+      border-color: var(--accent);
+    }
+    .category-card .cat-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      color: white;
+      margin-bottom: 0.6rem;
+      flex-shrink: 0;
+      background: var(--accent);
+    }
+    .category-card .cat-icon.cta-bg { background: var(--cta); }
+    .category-card .cat-icon.purple-bg { background: #8B5CF6; }
+    .category-card .cat-icon.blue-bg { background: #3B82F6; }
+    .category-card .cat-icon.orange-bg { background: #F59E0B; }
+    .category-card .cat-icon.pink-bg { background: #EC4899; }
+    .category-card .cat-icon.teal-bg { background: #14B8A6; }
+
+    .category-card .cat-name {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary);
+      margin-bottom: 0.2rem;
+    }
+    .category-card .cat-count {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: var(--font);
+    }
+    .category-card .cat-sub-list {
+      margin-top: 0.6rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+    }
+    .category-card .cat-sub-list .sub-tag {
+      padding: 0.15rem 0.6rem;
+      background: var(--bg-secondary);
+      border-radius: 20px;
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+      transition: var(--transition);
+      text-decoration: none;
+      font-family: var(--font);
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .category-card .cat-sub-list .sub-tag:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(16,185,129,0.06);
+    }
+    .category-card .cat-arrow {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      transition: var(--transition);
+    }
+    .category-card:hover .cat-arrow { color: var(--accent); transform: translateX(3px); }
+
+    /* ====== СТРАНИЦА ТОВАРОВ КАТЕГОРИИ ====== */
+    .category-products {
+      display: none;
+    }
+    .category-products.active {
+      display: block;
+    }
+
+    .category-products .products-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1.25rem;
+    }
+    @media(max-width: 480px) {
+      .category-products .products-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+    }
+
+    .category-products .product-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      transition: var(--transition);
+      cursor: pointer;
+    }
+    .category-products .product-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-hover);
+      border-color: var(--accent);
+    }
+    .category-products .product-card img {
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+    }
+    .category-products .product-card .product-info {
+      padding: 0.75rem;
+    }
+    .category-products .product-card .product-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-family: var(--font);
+    }
+    .category-products .product-card .product-price {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--accent-dark);
+      margin-top: 0.25rem;
+    }
+    .category-products .product-card .product-city {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+    }
+
+    /* ====== ПУСТОЕ СОСТОЯНИЕ ====== */
+    .empty-state {
+      grid-column: 1/-1;
+      text-align: center;
+      padding: 4rem 2rem;
+      color: var(--text-secondary);
+    }
+    .empty-state svg {
+      width: 120px;
+      height: 120px;
+      display: block;
+      margin: 0 auto 1rem;
+    }
+    .empty-state h3 { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.3rem; }
+    .empty-state p { font-size: 0.85rem; font-family: var(--font); color: var(--text-muted); }
+    .empty-state .empty-btn {
+      margin-top: 1rem;
+      padding: 0.6rem 1.5rem;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+    }
+    .empty-state .empty-btn:hover { background: var(--accent-dark); transform: translateY(-2px); }
+
+    /* ====== ПОДКАТЕГОРИИ НА СТРАНИЦЕ КАТЕГОРИИ ====== */
+    .subcategory-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .subcategory-tabs .sub-tab {
+      padding: 0.4rem 1rem;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+    }
+    .subcategory-tabs .sub-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .subcategory-tabs .sub-tab.active {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+    .subcategory-tabs .sub-tab .count {
+      font-weight: 400;
+      opacity: 0.7;
+    }
+
+    /* ====== LOADER ====== */
+    .loader-ring {
+      width: 30px;
+      height: 30px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 2rem auto;
+      grid-column: 1/-1;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ====== BOTTOM NAV ====== */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 68px;
+      background: rgba(255,255,255,0.94);
+      backdrop-filter: blur(20px) saturate(180%);
+      border-top: 1px solid var(--border);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 0.25rem env(safe-area-inset-bottom);
+    }
+    .bnav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 0.5rem 0.875rem;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+      position: relative;
+      min-width: 56px;
+      border-radius: var(--radius-sm);
+    }
+    .bnav-btn.active { color: var(--accent); }
+    .bnav-btn.active i { text-shadow: 0 0 16px var(--accent-glow); }
+    .bnav-btn:hover { color: var(--accent); background: rgba(16,185,129,0.06); }
+    .bnav-btn i { font-size: 1.2rem; }
+    .bnav-btn span { font-size: 0.58rem; font-weight: 600; }
+    .bnav-btn .badge {
+      position: absolute;
+      top: 3px;
+      right: 6px;
+      min-width: 17px;
+      height: 17px;
+      background: var(--cta);
+      border-radius: 9px;
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 3px;
+      border: 2px solid var(--bg);
+    }
+
+    /* ====== TOAST ====== */
+    .toast {
+      position: fixed;
+      bottom: calc(68px + 1rem);
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #1A1E2E;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 50px;
+      padding: 0.65rem 1.5rem;
+      font-size: 0.82rem;
+      font-family: var(--font);
+      font-weight: 600;
+      color: white;
+      z-index: 9999;
+      opacity: 0;
+      transition: all 0.35s cubic-bezier(0.2,0.8,0.2,1);
+      white-space: nowrap;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.3);
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ====== ADAPTIVE ====== */
+    @media(min-width: 1024px) {
+      .bottom-nav { display: none; }
+      body { padding-bottom: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ====== HEADER ====== -->
+  <header class="header">
+    <a class="logo" href="/DOROShop" onclick="event.preventDefault(); window.location.href='/DOROShop'">
+      <div class="logo-icon"><img src="https://dorosfamd.com/doroshop.png" alt="DOROShop" style="width:100%;height:100%;object-fit:cover;border-radius:10px" onerror="this.parentElement.innerHTML='<i class=fas fa-store style=color:white></i>'"></div>
+      <span class="logo-text">DOROShop</span>
+    </a>
+    <button class="back-btn" onclick="event.preventDefault(); window.history.back();">
+      <i class="fas fa-arrow-left"></i> Назад
+    </button>
+    <div class="header-actions">
+      <button class="haction" onclick="window.location.href='/DOROShop/cart'" title="Корзина"><i class="fas fa-shopping-cart"></i><span class="badge" id="cartBadge" style="display:none">0</span></button>
+      <button class="haction" onclick="window.location.href='/DOROShop/wishlist'" title="Избранное"><i class="fas fa-heart"></i></button>
+    </div>
+  </header>
+
+  <!-- ====== MAIN ====== -->
+  <main class="main" id="app">
+
+    <!-- Хлебные крошки -->
+    <div class="breadcrumb" id="breadcrumb">
+      <a href="/DOROShop" onclick="event.preventDefault(); window.location.href='/DOROShop'">Главная</a>
+      <i class="fas fa-chevron-right" style="font-size:0.5rem;color:var(--text-muted)"></i>
+      <span class="current" id="breadcrumbCurrent">Каталог</span>
+    </div>
+
+    <!-- Заголовок -->
+    <div class="page-header">
+      <h1 id="pageTitle"><i class="fas fa-th-large"></i> Каталог товаров</h1>
+      <p id="pageSub">Все категории и подкатегории DOROShop — от электроники до автотоваров</p>
+    </div>
+
+    <!-- Поиск по каталогу -->
+    <div class="catalog-search">
+      <i class="fas fa-search"></i>
+      <input type="text" id="catalogSearchInput" placeholder="Поиск по каталогу..." autocomplete="off">
+      <button class="clear-btn" id="searchClearBtn" onclick="clearCatalogSearch()"><i class="fas fa-times"></i></button>
+    </div>
+
+    <!-- ====== AI-КОНСУЛЬТАНТ ====== -->
+    <div class="ai-section" id="aiSection">
+      <div class="ai-header">
+        <div class="ai-status">
+          <span class="pulse-dot"></span>
+          <span class="ai-label">🤖 AI-Консультант DOROShop</span>
+          <span class="ai-online">Онлайн</span>
+        </div>
+      </div>
+
+      <div class="ai-chat-box" id="aiChatBox">
+        <div class="ai-msg bot">👋 Привет! Я ИИ-помощник DOROShop. Спроси меня о товарах, и я подскажу категории.</div>
+      </div>
+
+      <div class="ai-input-row">
+        <input type="text" id="aiInput" placeholder="Напишите, что ищете..." autocomplete="off">
+        <button class="ai-send" id="aiSendBtn"><i class="fas fa-paper-plane"></i> Спросить</button>
+      </div>
+
+      <div class="ai-quick-prompts">
+        <button onclick="sendAiPrompt('Что подарить другу на день рождения?')">🎁 Что подарить другу?</button>
+        <button onclick="sendAiPrompt('Собери стильный образ на лето')">👕 Образ на лето</button>
+        <button onclick="sendAiPrompt('Подбери автоаксессуары для машины')">🚗 Автоаксессуары</button>
+        <button onclick="sendAiPrompt('Нужна новая мебель в гостиную')">🛋️ Мебель в гостиную</button>
+      </div>
+    </div>
+
+    <!-- ====== СЕТКА КАТАЛОГА ====== -->
+    <div id="catalogView">
+      <div class="catalog-grid" id="catalogGrid">
+        <div class="loader-ring"></div>
+      </div>
+    </div>
+
+    <!-- ====== СТРАНИЦА КАТЕГОРИИ (товары) ====== -->
+    <div class="category-products" id="categoryProductsView">
+      <div class="subcategory-tabs" id="subcategoryTabs"></div>
+      <div class="products-grid" id="categoryProductsGrid">
+        <div class="loader-ring"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ====== BOTTOM NAV ====== -->
+  <nav class="bottom-nav">
+    <button class="bnav-btn" onclick="window.location.href='/DOROShop'"><i class="fas fa-home"></i><span>Главная</span></button>
+    <button class="bnav-btn active"><i class="fas fa-th-large"></i><span>Каталог</span></button>
+    <button class="bnav-btn" onclick="window.location.href='/DOROShop/cart'"><i class="fas fa-shopping-cart"></i><span>Корзина</span><span class="badge" id="cartBadgeBottom" style="display:none">0</span></button>
+    <button class="bnav-btn" onclick="window.location.href='/DOROShop/wishlist'"><i class="fas fa-heart"></i><span>Избранное</span></button>
+  </nav>
+
+  <script>
+    // ================================================================
+    // 1. FIREBASE КОНФИГ (как на основном сайте)
+    // ================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyB_9kumEubg6w3flpP8_iWy_9btubcCa38",
+      authDomain: "doroshop-cfb16.firebaseapp.com",
+      databaseURL: "https://doroshop-cfb16-default-rtdb.firebaseio.com",
+      projectId: "doroshop-cfb16",
+      storageBucket: "doroshop-cfb16.firebasestorage.app",
+      messagingSenderId: "343457643268",
+      appId: "1:343457643268:web:0687d0ea1137124dafae51"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // ================================================================
+    // 2. СОСТОЯНИЕ
+    // ================================================================
+    let categories = [];
+    let products = [];
+    let productsByCategory = {};
+    let isLoading = true;
+    let currentSearch = '';
+    let currentCategoryId = null;
+    let currentSubcategoryId = null;
+    let cart = JSON.parse(localStorage.getItem('ds_cart') || '[]');
+
+    const CAT_ICONS = {
+      electronics: 'fa-laptop',
+      clothing: 'fa-tshirt',
+      home: 'fa-home',
+      beauty: 'fa-spa',
+      sports: 'fa-running',
+      auto: 'fa-car',
+      furniture: 'fa-couch',
+      appliances: 'fa-blender',
+      shoes: 'fa-shoe-prints',
+      accessories: 'fa-glasses',
+      books: 'fa-book',
+      toys: 'fa-gamepad',
+      health: 'fa-heartbeat',
+      food: 'fa-utensils',
+      transport: 'fa-truck',
+      realestate: 'fa-building',
+      services: 'fa-briefcase',
+      chemistry: 'fa-flask',
+      stationery: 'fa-pen',
+      pets: 'fa-paw',
+      garden: 'fa-seedling'
+    };
+
+    const CAT_COLORS = {
+      electronics: 'blue-bg',
+      clothing: 'purple-bg',
+      home: 'orange-bg',
+      beauty: 'pink-bg',
+      sports: 'teal-bg',
+      auto: 'cta-bg',
+      furniture: 'purple-bg',
+      appliances: 'blue-bg',
+      shoes: 'orange-bg',
+      accessories: 'teal-bg',
+      books: 'purple-bg',
+      toys: 'pink-bg',
+      health: 'teal-bg',
+      food: 'orange-bg',
+      transport: 'blue-bg',
+      realestate: 'cta-bg',
+      services: 'purple-bg',
+      chemistry: 'orange-bg',
+      stationery: 'pink-bg',
+      pets: 'teal-bg',
+      garden: 'cta-bg'
+    };
+
+    // ================================================================
+    // 3. ЗАГРУЗКА ДАННЫХ ИЗ FIREBASE
+    // ================================================================
+    async function loadCategories() {
+      try {
+        const snap = await db.ref('categories').once('value');
+        if (snap.exists()) {
+          const data = snap.val();
+          categories = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+        } else {
+          categories = getFallbackCategories();
+        }
+      } catch (err) {
+        console.warn('⚠️ Ошибка загрузки категорий:', err.message);
+        // Пробуем сгруппировать из продуктов
+        await loadProductsOnly();
+        return;
+      }
+      await loadProducts();
+    }
+
+    async function loadProducts() {
+      try {
+        const snap = await db.ref('products').once('value');
+        if (snap.exists()) {
+          const data = snap.val();
+          products = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+        } else {
+          products = [];
+        }
+        // Группируем товары по категориям
+        groupProductsByCategory();
+        isLoading = false;
+        renderCatalog(currentSearch);
+      } catch (err) {
+        console.warn('⚠️ Ошибка загрузки товаров:', err.message);
+        products = [];
+        isLoading = false;
+        renderCatalog(currentSearch);
+      }
+    }
+
+    async function loadProductsOnly() {
+      try {
+        const snap = await db.ref('products').once('value');
+        if (snap.exists()) {
+          const data = snap.val();
+          products = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+          // Группируем в категории из товаров
+          const catMap = {};
+          products.forEach(p => {
+            const cat = p.category || 'other';
+            if (!catMap[cat]) {
+              catMap[cat] = { id: cat, name: cat.charAt(0).toUpperCase() + cat.slice(1), subs: {} };
+            }
+            const sub = p.subcategory || p.subcat || 'all';
+            if (!catMap[cat].subs[sub]) {
+              catMap[cat].subs[sub] = { id: sub, name: sub.charAt(0).toUpperCase() + sub.slice(1) };
+            }
+          });
+          categories = Object.values(catMap).map(cat => ({
+            ...cat,
+            subs: Object.values(cat.subs)
+          }));
+        } else {
+          categories = getFallbackCategories();
+        }
+        groupProductsByCategory();
+        isLoading = false;
+        renderCatalog(currentSearch);
+      } catch (err) {
+        categories = getFallbackCategories();
+        isLoading = false;
+        renderCatalog(currentSearch);
+      }
+    }
+
+    function groupProductsByCategory() {
+      productsByCategory = {};
+      categories.forEach(cat => {
+        productsByCategory[cat.id] = {
+          category: cat,
+          products: products.filter(p => p.category === cat.id),
+          subs: {}
+        };
+        if (cat.subs) {
+          cat.subs.forEach(sub => {
+            productsByCategory[cat.id].subs[sub.id] = {
+              ...sub,
+              products: products.filter(p => 
+                p.category === cat.id && 
+                (p.subcategory === sub.id || p.subcat === sub.id)
+              )
+            };
+          });
+        }
+      });
+    }
+
+    // ================================================================
+    // 4. FALLBACK КАТЕГОРИИ
+    // ================================================================
+    function getFallbackCategories() {
+      return [
+        { id: 'electronics', name: 'Электроника', subs: [
+          { id: 'phones', name: 'Телефоны' },
+          { id: 'laptops', name: 'Ноутбуки' },
+          { id: 'tablets', name: 'Планшеты' },
+          { id: 'tv', name: 'Телевизоры' },
+          { id: 'audio', name: 'Аудиотехника' }
+        ]},
+        { id: 'clothing', name: 'Одежда', subs: [
+          { id: 'men-clothing', name: 'Мужская' },
+          { id: 'women-clothing', name: 'Женская' },
+          { id: 'kids-clothing', name: 'Детская' },
+          { id: 'outerwear', name: 'Верхняя одежда' },
+          { id: 'sportswear', name: 'Спортивная' }
+        ]},
+        { id: 'home', name: 'Дом и интерьер', subs: [
+          { id: 'kitchen', name: 'Кухня' },
+          { id: 'textiles', name: 'Текстиль' },
+          { id: 'decor', name: 'Декор' },
+          { id: 'lighting', name: 'Освещение' },
+          { id: 'storage', name: 'Хранение' }
+        ]},
+        { id: 'beauty', name: 'Красота и уход', subs: [
+          { id: 'skincare', name: 'Уход за кожей' },
+          { id: 'makeup', name: 'Макияж' },
+          { id: 'haircare', name: 'Уход за волосами' },
+          { id: 'perfume', name: 'Парфюмерия' }
+        ]},
+        { id: 'sports', name: 'Спорт и отдых', subs: [
+          { id: 'fitness', name: 'Фитнес' },
+          { id: 'outdoor', name: 'Активный отдых' },
+          { id: 'cycling', name: 'Велосипеды' },
+          { id: 'martial-arts', name: 'Единоборства' }
+        ]},
+        { id: 'auto', name: 'Автотовары', subs: [
+          { id: 'auto-parts', name: 'Запчасти' },
+          { id: 'auto-accessories', name: 'Аксессуары' },
+          { id: 'tires', name: 'Шины и диски' }
+        ]},
+        { id: 'furniture', name: 'Мебель', subs: [
+          { id: 'sofas', name: 'Диваны' },
+          { id: 'beds', name: 'Кровати' },
+          { id: 'kitchen-furniture', name: 'Кухонная мебель' },
+          { id: 'wardrobes', name: 'Шкафы' },
+          { id: 'tables', name: 'Столы и стулья' }
+        ]},
+        { id: 'appliances', name: 'Бытовая техника', subs: [
+          { id: 'refrigerators', name: 'Холодильники' },
+          { id: 'washing-machines', name: 'Стиральные машины' },
+          { id: 'cooking', name: 'Плиты и духовки' },
+          { id: 'vacuum', name: 'Пылесосы' },
+          { id: 'small-appliances', name: 'Мелкая техника' }
+        ]},
+        { id: 'shoes', name: 'Обувь', subs: [
+          { id: 'men-shoes', name: 'Мужская' },
+          { id: 'women-shoes', name: 'Женская' },
+          { id: 'kids-shoes', name: 'Детская' }
+        ]},
+        { id: 'accessories', name: 'Аксессуары', subs: [
+          { id: 'bags', name: 'Сумки' },
+          { id: 'watches', name: 'Часы' },
+          { id: 'sunglasses', name: 'Очки' },
+          { id: 'belts', name: 'Ремни' },
+          { id: 'hats', name: 'Головные уборы' }
+        ]},
+        { id: 'books', name: 'Книги', subs: [
+          { id: 'fiction', name: 'Художественная' },
+          { id: 'non-fiction', name: 'Нон-фикшн' },
+          { id: 'children-books', name: 'Детская' },
+          { id: 'textbooks', name: 'Учебники' }
+        ]},
+        { id: 'toys', name: 'Игрушки', subs: [
+          { id: 'constructors', name: 'Конструкторы' },
+          { id: 'dolls', name: 'Куклы' },
+          { id: 'cars-toys', name: 'Машинки' },
+          { id: 'educational', name: 'Развивающие' }
+        ]}
+      ];
+    }
+
+    // ================================================================
+    // 5. РЕНДЕР КАТАЛОГА
+    // ================================================================
+    function renderCatalog(filter = '') {
+      const grid = document.getElementById('catalogGrid');
+      const searchInput = document.getElementById('catalogSearchInput');
+      const clearBtn = document.getElementById('searchClearBtn');
+      const catalogView = document.getElementById('catalogView');
+      const categoryView = document.getElementById('categoryProductsView');
+
+      currentSearch = filter;
+      if (searchInput) searchInput.value = filter;
+      if (clearBtn) clearBtn.classList.toggle('visible', filter.length > 0);
+
+      // Показываем каталог, скрываем категорию
+      catalogView.style.display = 'block';
+      categoryView.classList.remove('active');
+
+      document.getElementById('pageTitle').innerHTML = '<i class="fas fa-th-large"></i> Каталог товаров';
+      document.getElementById('pageSub').textContent = 'Все категории и подкатегории DOROShop';
+      document.getElementById('breadcrumbCurrent').textContent = 'Каталог';
+      currentCategoryId = null;
+      currentSubcategoryId = null;
+
+      if (isLoading) {
+        grid.innerHTML = `<div class="loader-ring"></div>`;
+        return;
+      }
+
+      const filtered = categories.filter(cat =>
+        cat.name.toLowerCase().includes(filter.toLowerCase()) ||
+        (cat.subs || []).some(s => s.name.toLowerCase().includes(filter.toLowerCase()))
+      );
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="empty-state">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="50" stroke="#E2E8F0" stroke-width="2"/>
+              <path d="M40 45 L80 45 L80 75 L40 75 L40 45Z" stroke="#94A3B8" stroke-width="2"/>
+              <circle cx="50" cy="55" r="3" fill="#94A3B8"/>
+              <circle cx="70" cy="55" r="3" fill="#94A3B8"/>
+              <path d="M52 65 Q60 72 68 65" stroke="#94A3B8" stroke-width="1.5"/>
+            </svg>
+            <h3>Ничего не найдено</h3>
+            <p>Попробуйте изменить запрос</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(cat => {
+        const catProducts = productsByCategory[cat.id]?.products || [];
+        const subs = cat.subs || [];
+        return `
+          <div class="category-card" onclick="openCategory('${cat.id}')">
+            <div class="cat-icon ${CAT_COLORS[cat.id] || 'blue-bg'}">
+              <i class="fas ${CAT_ICONS[cat.id] || 'fa-tag'}"></i>
+            </div>
+            <div class="cat-name">${cat.name}</div>
+            <div class="cat-count">${catProducts.length} товаров</div>
+            <div class="cat-sub-list">
+              ${subs.map(sub => `
+                <span class="sub-tag" onclick="event.stopPropagation(); openCategory('${cat.id}', '${sub.id}')">
+                  ${sub.name} (${(productsByCategory[cat.id]?.subs[sub.id]?.products || []).length})
+                </span>
+              `).join('')}
+            </div>
+            <div class="cat-arrow"><i class="fas fa-chevron-right"></i></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ================================================================
+    // 6. ОТКРЫТИЕ КАТЕГОРИИ (с фильтрацией товаров)
+    // ================================================================
+    function openCategory(categoryId, subcategoryId = null) {
+      currentCategoryId = categoryId;
+      currentSubcategoryId = subcategoryId;
+
+      const category = categories.find(c => c.id === categoryId);
+      if (!category) return;
+
+      const catalogView = document.getElementById('catalogView');
+      const categoryView = document.getElementById('categoryProductsView');
+      catalogView.style.display = 'none';
+      categoryView.classList.add('active');
+
+      // Обновляем хлебные крошки
+      document.getElementById('breadcrumbCurrent').textContent = category.name;
+
+      // Обновляем заголовок
+      document.getElementById('pageTitle').innerHTML = `<i class="fas ${CAT_ICONS[categoryId] || 'fa-tag'}"></i> ${category.name}`;
+      document.getElementById('pageSub').textContent = `Товары в категории «${category.name}»`;
+
+      // Рендерим подкатегории
+      renderSubcategoryTabs(category, subcategoryId);
+
+      // Рендерим товары
+      renderCategoryProducts(categoryId, subcategoryId);
+
+      // Обновляем URL через History API
+      const url = subcategoryId 
+        ? `/DOROShop/category/${categoryId}?subcategory=${subcategoryId}`
+        : `/DOROShop/category/${categoryId}`;
+      history.pushState({ categoryId, subcategoryId }, '', url);
+    }
+
+    function renderSubcategoryTabs(category, activeSubId) {
+      const container = document.getElementById('subcategoryTabs');
+      const subs = category.subs || [];
+      const allCount = (productsByCategory[category.id]?.products || []).length;
+
+      let html = `
+        <span class="sub-tab ${!activeSubId ? 'active' : ''}" onclick="openCategory('${category.id}')">
+          Все <span class="count">(${allCount})</span>
+        </span>
+      `;
+
+      subs.forEach(sub => {
+        const count = (productsByCategory[category.id]?.subs[sub.id]?.products || []).length;
+        html += `
+          <span class="sub-tab ${activeSubId === sub.id ? 'active' : ''}" onclick="openCategory('${category.id}', '${sub.id}')">
+            ${sub.name} <span class="count">(${count})</span>
+          </span>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function renderCategoryProducts(categoryId, subcategoryId) {
+      const grid = document.getElementById('categoryProductsGrid');
+      let productsList = productsByCategory[categoryId]?.products || [];
+
+      if (subcategoryId) {
+        productsList = (productsByCategory[categoryId]?.subs[subcategoryId]?.products || []);
+      }
+
+      if (productsList.length === 0) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="50" stroke="#E2E8F0" stroke-width="2"/>
+              <path d="M35 50 L85 50 L85 80 L35 80 L35 50Z" stroke="#94A3B8" stroke-width="2"/>
+              <circle cx="48" cy="60" r="3" fill="#94A3B8"/>
+              <circle cx="72" cy="60" r="3" fill="#94A3B8"/>
+              <rect x="50" y="70" width="20" height="4" rx="2" fill="#94A3B8"/>
+              <path d="M55 45 L65 45 L65 50 L55 50 L55 45Z" fill="#94A3B8"/>
+            </svg>
+            <h3>Товаров пока нет</h3>
+            <p>В этой категории пока нет товаров</p>
+            <button class="empty-btn" onclick="goToCatalog()">Вернуться в каталог</button>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = productsList.map(p => `
+        <div class="product-card" onclick="window.location.href='/DOROShop#product-${p.id}'">
+          <img src="${p.image || 'https://placehold.co/300x200/F1F5F9/94A3B8?text=Фото+товара'}" 
+               alt="${p.name || 'Товар'}"
+               onerror="this.src='https://placehold.co/300x200/F1F5F9/94A3B8?text=Фото+товара'">
+          <div class="product-info">
+            <div class="product-name">${p.name || 'Без названия'}</div>
+            <div class="product-price">${formatPrice(p.price)}</div>
+            <div class="product-city"><i class="fas fa-location-dot"></i> ${p.city || 'Не указан'}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ================================================================
+    // 7. НАВИГАЦИЯ
+    // ================================================================
+    function goToCatalog() {
+      const catalogView = document.getElementById('catalogView');
+      const categoryView = document.getElementById('categoryProductsView');
+      catalogView.style.display = 'block';
+      categoryView.classList.remove('active');
+      document.getElementById('breadcrumbCurrent').textContent = 'Каталог';
+      document.getElementById('pageTitle').innerHTML = '<i class="fas fa-th-large"></i> Каталог товаров';
+      document.getElementById('pageSub').textContent = 'Все категории и подкатегории DOROShop';
+      currentCategoryId = null;
+      currentSubcategoryId = null;
+      history.pushState({}, '', '/DOROShop/catalog');
+    }
+
+    // ================================================================
+    // 8. ПОИСК
+    // ================================================================
+    function clearCatalogSearch() {
+      document.getElementById('catalogSearchInput').value = '';
+      renderCatalog('');
+    }
+
+    document.getElementById('catalogSearchInput').addEventListener('input', (e) => {
+      renderCatalog(e.target.value.trim());
+    });
+
+    // ================================================================
+    // 9. ИИ-КОНСУЛЬТАНТ
+    // ================================================================
+    const aiChatBox = document.getElementById('aiChatBox');
+    const aiInput = document.getElementById('aiInput');
+    const aiSendBtn = document.getElementById('aiSendBtn');
+
+    function findMatchingSubs(query) {
+      const q = query.toLowerCase();
+      const results = [];
+      categories.forEach(cat => {
+        const catProducts = productsByCategory[cat.id]?.products || [];
+        if (cat.name.toLowerCase().includes(q) || q.includes(cat.name.toLowerCase())) {
+          results.push({ type: 'category', id: cat.id, name: cat.name, count: catProducts.length });
+        }
+        (cat.subs || []).forEach(sub => {
+          const subProducts = productsByCategory[cat.id]?.subs[sub.id]?.products || [];
+          if (sub.name.toLowerCase().includes(q) || q.includes(sub.name.toLowerCase())) {
+            results.push({ type: 'subcategory', categoryId: cat.id, id: sub.id, name: `${cat.name} → ${sub.name}`, count: subProducts.length });
+          }
+        });
+      });
+      return results.slice(0, 6);
+    }
+
+    function addAiMessage(role, text, suggestions = null) {
+      const div = document.createElement('div');
+      div.className = `ai-msg ${role}`;
+      div.innerHTML = text;
+      if (suggestions && suggestions.length) {
+        const btnWrap = document.createElement('div');
+        btnWrap.className = 'ai-suggest-btns';
+        suggestions.forEach(item => {
+          const btn = document.createElement('button');
+          btn.className = 'ai-link-btn';
+          btn.innerHTML = `<i class="fas fa-arrow-right"></i> ${item.name} (${item.count})`;
+          btn.onclick = () => {
+            if (item.type === 'category') {
+              openCategory(item.id);
+            } else {
+              openCategory(item.categoryId, item.id);
+            }
+            showToast(`Переход в категорию: ${item.name}`);
+          };
+          btnWrap.appendChild(btn);
+        });
+        div.appendChild(btnWrap);
+      }
+      aiChatBox.appendChild(div);
+      aiChatBox.scrollTop = aiChatBox.scrollHeight;
+    }
+
+    function showAiTyping() {
+      const div = document.createElement('div');
+      div.className = 'ai-msg bot ai-typing';
+      div.id = 'aiTypingIndicator';
+      div.innerHTML = '<span></span><span></span><span></span>';
+      aiChatBox.appendChild(div);
+      aiChatBox.scrollTop = aiChatBox.scrollHeight;
+    }
+
+    function removeAiTyping() {
+      const el = document.getElementById('aiTypingIndicator');
+      if (el) el.remove();
+    }
+
+    function processAiQuery(query) {
+      if (!query.trim()) return;
+      addAiMessage('user', query);
+      showAiTyping();
+
+      setTimeout(() => {
+        removeAiTyping();
+        const matches = findMatchingSubs(query);
+
+        if (matches.length === 0) {
+          addAiMessage('bot', '😕 К сожалению, я не нашёл подходящих категорий. Попробуйте уточнить запрос или воспользуйтесь поиском выше.');
+          return;
+        }
+
+        const names = matches.map(m => m.name).join(', ');
+        const msg = `🔍 Я нашёл подходящие категории: <strong>${names}</strong>. Нажмите на кнопку, чтобы перейти:`;
+        addAiMessage('bot', msg, matches);
+      }, 600 + Math.random() * 500);
+    }
+
+    function sendAiPrompt(prompt) {
+      aiInput.value = prompt;
+      processAiQuery(prompt);
+    }
+
+    function sendAiMessage() {
+      const query = aiInput.value.trim();
+      if (!query) return;
+      processAiQuery(query);
+      aiInput.value = '';
+    }
+
+    aiSendBtn.addEventListener('click', sendAiMessage);
+    aiInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendAiMessage();
+    });
+
+    // ================================================================
+    // 10. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+    // ================================================================
+    function formatPrice(price) {
+      const n = parseFloat(price) || 0;
+      return Math.round(n).toLocaleString('ru-RU') + ' смн';
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function updateCartBadge() {
+      try {
+        const cartData = JSON.parse(localStorage.getItem('ds_cart') || '[]');
+        ['cartBadge', 'cartBadgeBottom'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.textContent = cartData.length;
+            el.style.display = cartData.length > 0 ? 'flex' : 'none';
+          }
+        });
+      } catch {}
+    }
+
+    // ================================================================
+    // 11. ОБРАБОТКА КНОПКИ "НАЗАД" (popstate)
+    // ================================================================
+    window.addEventListener('popstate', (e) => {
+      const state = e.state || {};
+      if (state.categoryId) {
+        openCategory(state.categoryId, state.subcategoryId);
+      } else {
+        goToCatalog();
+      }
+    });
+
+    // ================================================================
+    // 12. REALTIME LISTENER (живое обновление)
+    // ================================================================
+    function setupRealtimeListeners() {
+      db.ref('products').on('child_added', async (snap) => {
+        const p = snap.val(); p.id = snap.key;
+        const existing = products.find(x => x.id === p.id);
+        if (!existing) {
+          products.push(p);
+          groupProductsByCategory();
+          if (currentCategoryId) {
+            renderCategoryProducts(currentCategoryId, currentSubcategoryId);
+            renderSubcategoryTabs(
+              categories.find(c => c.id === currentCategoryId),
+              currentSubcategoryId
+            );
+          } else {
+            renderCatalog(currentSearch);
+          }
+        }
+      });
+
+      db.ref('products').on('child_changed', async (snap) => {
+        const p = snap.val(); p.id = snap.key;
+        const idx = products.findIndex(x => x.id === p.id);
+        if (idx !== -1) products[idx] = p;
+        groupProductsByCategory();
+        if (currentCategoryId) {
+          renderCategoryProducts(currentCategoryId, currentSubcategoryId);
+        } else {
+          renderCatalog(currentSearch);
+        }
+      });
+
+      db.ref('products').on('child_removed', (snap) => {
+        products = products.filter(x => x.id !== snap.key);
+        groupProductsByCategory();
+        if (currentCategoryId) {
+          renderCategoryProducts(currentCategoryId, currentSubcategoryId);
+          renderSubcategoryTabs(
+            categories.find(c => c.id === currentCategoryId),
+            currentSubcategoryId
+          );
+        } else {
+          renderCatalog(currentSearch);
+        }
+      });
+    }
+
+    // ================================================================
+    // 13. ИНИЦИАЛИЗАЦИЯ
+    // ================================================================
+    async function init() {
+      await loadCategories();
+      updateCartBadge();
+      setupRealtimeListeners();
+
+      // Проверяем URL при загрузке
+      const path = window.location.pathname;
+      if (path.includes('/category/')) {
+        const parts = path.split('/');
+        const catId = parts[parts.length - 1].split('?')[0];
+        const params = new URLSearchParams(window.location.search);
+        const subId = params.get('subcategory');
+        if (categories.find(c => c.id === catId)) {
+          openCategory(catId, subId);
+        }
+      }
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'ds_cart') updateCartBadge();
+      });
+
+      console.log('✅ DOROShop Каталог с Firebase загружен');
+    }
+
+    init();
+  </script>
+
+</body>
+</html>

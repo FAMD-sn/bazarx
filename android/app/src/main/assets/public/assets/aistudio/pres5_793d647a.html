@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DOROSphere — Презентация</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#06080f;--ac:#5865f8;--ac2:#06cdd4;--ac3:#9b5cf6;--gold:#f4b940;
+  --t:#eeeef3;--t2:rgba(238,238,243,.6);--t3:rgba(238,238,243,.32);
+  --ag:linear-gradient(135deg,#5865f8 0%,#06cdd4 100%);
+  --ag2:linear-gradient(135deg,#9b5cf6 0%,#5865f8 100%);
+  --fd:'Syne',sans-serif;--fb:'DM Sans',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--t);font-family:var(--fb)}
+
+/* ─── SLIDES ─── */
+#app{width:100vw;height:100vh;position:relative;overflow:hidden}
+.slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .6s ease;overflow:hidden}
+.slide.active{opacity:1;pointer-events:all}
+.slide-inner{position:relative;z-index:2;width:100%;max-width:1100px;padding:0 40px;text-align:center}
+
+/* ─── PARTICLES CANVAS ─── */
+#pCanvas{position:fixed;inset:0;pointer-events:none;z-index:0}
+
+/* ─── NAV DOTS ─── */
+#dots{position:fixed;right:24px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:999}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--t3);cursor:pointer;transition:background .3s,transform .3s;border:none}
+.dot.active{background:var(--ac);transform:scale(1.4)}
+
+/* ─── ARROWS ─── */
+#prev,#next{position:fixed;bottom:32px;z-index:999;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:var(--t);width:48px;height:48px;border-radius:50%;font-size:1.1rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center}
+#prev{left:calc(50% - 56px)}#next{left:calc(50% + 8px)}
+#prev:hover,#next:hover{background:rgba(88,101,248,.35);border-color:var(--ac)}
+#slideNum{position:fixed;bottom:42px;left:50%;transform:translateX(-50%);font-size:.75rem;color:var(--t3);font-family:var(--fd);letter-spacing:.1em;z-index:999;pointer-events:none}
+
+/* ─── HOLOGRAPHIC SCAN LINE ─── */
+#scanLine{position:fixed;inset:0;z-index:998;pointer-events:none;background:linear-gradient(to bottom,transparent 0%,rgba(88,101,248,.3) 50%,transparent 100%);background-size:100% 200%;opacity:0;animation:none}
+#scanLine.scanning{animation:scan .6s ease forwards}
+@keyframes scan{0%{opacity:0;background-position:0% -100%}40%{opacity:1}100%{opacity:0;background-position:0% 200%}}
+
+/* ─── CONFETTI ─── */
+.confetti-piece{position:fixed;width:8px;height:8px;border-radius:2px;pointer-events:none;z-index:10000;animation:confFall 2s ease forwards}
+@keyframes confFall{0%{transform:translateY(-20px) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* ─── TOAST ─── */
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:linear-gradient(135deg,var(--ac3),var(--ac));color:#fff;padding:12px 24px;border-radius:999px;font-size:.85rem;font-weight:600;opacity:0;transition:all .4s;z-index:9999;white-space:nowrap}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ─── JURY MODE ─── */
+#juryMode{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;flex-direction:column;gap:24px}
+#juryMode.vis{display:flex}
+.jury-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:700px;width:100%}
+.jury-card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:20px;text-align:center}
+.jury-num{font-family:var(--fd);font-size:2rem;font-weight:800;background:var(--ag);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.jury-label{font-size:.78rem;color:var(--t2);margin-top:4px}
+#closeJury{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:var(--t);padding:10px 28px;border-radius:999px;font-size:.85rem;cursor:pointer;transition:all .2s}
+#closeJury:hover{background:rgba(88,101,248,.3)}
+
+/* ─── TYPOGRAPHY HELPERS ─── */
+.h1{font-family:var(--fd);font-size:clamp(2.2rem,6vw,4.5rem);font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.h2{font-family:var(--fd);font-size:clamp(1.6rem,4vw,3rem);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.h3{font-family:var(--fd);font-size:clamp(1.1rem,2.5vw,1.8rem);font-weight:700}
+.grad{background:var(--ag);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.grad2{background:var(--ag2);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sub{color:var(--t2);font-size:clamp(.9rem,1.8vw,1.1rem);line-height:1.7;max-width:600px;margin:16px auto 0}
+
+/* ─── PILL BADGE ─── */
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 16px 5px 7px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:.74rem;font-weight:600;letter-spacing:.06em;color:var(--t2);margin-bottom:20px}
+.pill-dot{width:18px;height:18px;border-radius:50%;background:var(--ag);display:flex;align-items:center;justify-content:center;font-size:.55rem;color:#fff;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(88,101,248,.7)}70%{box-shadow:0 0 0 7px rgba(88,101,248,0)}}
+
+/* ─── BUTTONS ─── */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 28px;border-radius:999px;font-family:var(--fb);font-size:.9rem;font-weight:600;cursor:pointer;border:none;transition:all .25s}
+.btn-ac{background:var(--ag);color:#fff;box-shadow:0 6px 24px rgba(88,101,248,.4)}
+.btn-ac:hover{box-shadow:0 8px 32px rgba(88,101,248,.6);transform:translateY(-2px) scale(1.03)}
+.btn-ghost{background:rgba(255,255,255,.06);color:var(--t2);border:1px solid rgba(255,255,255,.12)}
+.btn-ghost:hover{background:rgba(255,255,255,.1);color:var(--t)}
+
+/* ─── CARDS GRID ─── */
+.cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:36px;text-align:left}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:20px;transition:all .3s}
+.card:hover{background:rgba(255,255,255,.07);transform:translateY(-4px);border-color:rgba(88,101,248,.4);box-shadow:0 12px 40px rgba(88,101,248,.15)}
+.card-icon{font-size:1.8rem;margin-bottom:10px}
+.card-title{font-family:var(--fd);font-size:1rem;font-weight:700;margin-bottom:6px}
+.card-desc{font-size:.8rem;color:var(--t2);line-height:1.55}
+
+/* ─── FLOATING ORBIT ANIMATION ─── */
+.orbit-container{position:relative;width:340px;height:340px;margin:0 auto}
+.orbit-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50%;background:var(--ag);display:flex;align-items:center;justify-content:center;font-size:2rem;z-index:2;box-shadow:0 0 60px rgba(88,101,248,.5),0 0 120px rgba(88,101,248,.2)}
+.orbit{position:absolute;top:50%;left:50%;border-radius:50%;border:1px solid rgba(255,255,255,.08);animation:spin linear infinite}
+.orbit:nth-child(2){width:200px;height:200px;margin:-100px 0 0 -100px;animation-duration:12s}
+.orbit:nth-child(3){width:300px;height:300px;margin:-150px 0 0 -150px;animation-duration:20s;animation-direction:reverse}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.orbit-item{position:absolute;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:1rem;top:-18px;left:50%;margin-left:-18px;animation:spinReverse linear infinite}
+.orbit:nth-child(2) .orbit-item{animation-duration:12s}
+.orbit:nth-child(3) .orbit-item:not(:first-child){position:absolute;top:-18px;left:calc(50% + 130px - 18px)}
+@keyframes spinReverse{from{transform:rotate(0deg)}to{transform:rotate(-360deg)}}
+
+/* ─── SLIDE 1 ─── */
+#s1 .globe-wrap{position:relative;width:280px;height:280px;margin:0 auto 30px;display:flex;align-items:center;justify-content:center}
+.globe-svg{width:220px;height:220px;animation:rotateGlobe 20s linear infinite;filter:drop-shadow(0 0 40px rgba(88,101,248,.5))}
+@keyframes rotateGlobe{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
+.laser{position:absolute;height:2px;background:linear-gradient(90deg,rgba(88,101,248,1),rgba(6,205,212,0));transform-origin:left center;animation:laser 3s ease-in-out infinite}
+.module-card{position:absolute;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:6px 12px;font-size:.7rem;font-weight:600;white-space:nowrap;animation:floatCard 4s ease-in-out infinite}
+@keyframes floatCard{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.typewriter{overflow:hidden;white-space:nowrap;border-right:3px solid var(--ac);animation:typeIn 2s steps(30,end) forwards, blink .75s step-end infinite}
+@keyframes typeIn{from{width:0}to{width:100%}}
+@keyframes blink{50%{border-color:transparent}}
+
+/* ─── SLIDE 2 ─── */
+.funnel-wrap{position:relative;height:220px;margin:24px auto;width:300px}
+.app-icon{position:absolute;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);animation:fallDown 2s ease-in forwards}
+@keyframes fallDown{0%{transform:translateY(-120px) rotate(0deg);opacity:0}60%{opacity:1}100%{transform:translateY(180px) scale(0);opacity:0}}
+.chaos-text{font-family:var(--fd);font-size:clamp(3rem,8vw,6rem);font-weight:800;background:linear-gradient(135deg,#f44c7f,#ff6b35);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 80px rgba(244,76,127,.5);animation:neonPulse 2s ease-in-out infinite}
+@keyframes neonPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.4)}}
+
+/* ─── STAT COUNTERS ─── */
+.stat-row{display:flex;justify-content:center;gap:40px;margin-top:32px;flex-wrap:wrap}
+.stat-item{text-align:center}
+.stat-num{font-family:var(--fd);font-size:clamp(1.8rem,4vw,2.8rem);font-weight:800;background:var(--ag);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat-label{font-size:.78rem;color:var(--t2);margin-top:4px}
+
+/* ─── PROGRESS BARS ─── */
+.progress-list{text-align:left;margin-top:24px;display:flex;flex-direction:column;gap:14px;max-width:480px;margin-left:auto;margin-right:auto}
+.progress-item{display:flex;align-items:center;gap:14px}
+.progress-label{font-size:.83rem;color:var(--t2);width:160px;flex-shrink:0}
+.progress-bar{flex:1;height:8px;background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden}
+.progress-fill{height:100%;border-radius:999px;background:var(--ag);animation:fillBar 1.5s var(--ease,cubic-bezier(.16,1,.3,1)) forwards}
+@keyframes fillBar{from{width:0}to{width:var(--pct)}}
+.progress-pct{font-size:.78rem;font-weight:600;color:var(--t2);width:36px;text-align:right}
+
+/* ─── PIE / DONUT ─── */
+.donut-wrap{position:relative;width:200px;height:200px;margin:0 auto}
+.donut-wrap svg{transform:rotate(-90deg)}
+.donut-label{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
+.donut-segments circle{fill:none;stroke-width:28;stroke-dasharray:503;stroke-dashoffset:503;transition:stroke-dashoffset 1.5s ease}
+
+/* ─── ORBIT MODULES (slide 11) ─── */
+.eco-wrap{position:relative;width:360px;height:360px;margin:0 auto}
+.eco-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90px;height:90px;border-radius:50%;background:var(--ag);display:flex;align-items:center;justify-content:center;font-size:1.8rem;z-index:5;box-shadow:0 0 60px rgba(88,101,248,.6)}
+.eco-ring{position:absolute;inset:20px;border-radius:50%;border:1px dashed rgba(255,255,255,.1);animation:spin 30s linear infinite}
+.eco-module{position:absolute;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;border:2px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);cursor:pointer;transition:all .3s;z-index:4}
+.eco-module:hover{background:rgba(88,101,248,.3);border-color:var(--ac);transform:scale(1.2)}
+.eco-pulse{position:absolute;inset:0;border-radius:50%;background:var(--ag);opacity:.15;animation:ecoPulse 2s ease-in-out infinite}
+@keyframes ecoPulse{0%,100%{transform:scale(1);opacity:.15}50%{transform:scale(1.3);opacity:0}}
+.energy-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--ac2);animation:energyFlow linear infinite}
+@keyframes energyFlow{0%{offset-distance:0%;opacity:1}80%{opacity:1}100%{offset-distance:100%;opacity:0}}
+
+/* ─── TEAM CARDS ─── */
+.team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin-top:28px;max-width:680px;margin-left:auto;margin-right:auto}
+.team-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:20px 14px;text-align:center;transition:all .3s}
+.team-card:hover{transform:translateY(-6px);border-color:rgba(88,101,248,.4)}
+.team-avatar{width:62px;height:62px;border-radius:50%;background:var(--ag);display:flex;align-items:center;justify-content:center;font-size:1.5rem;margin:0 auto 12px}
+.team-name{font-family:var(--fd);font-size:.9rem;font-weight:700}
+.team-role{font-size:.74rem;color:var(--t2);margin-top:4px}
+
+/* ─── QR code ─── */
+.qr-box{width:120px;height:120px;border-radius:16px;background:#fff;padding:10px;margin:0 auto;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:1px}
+.qr-cell{background:#000;border-radius:1px}
+.qr-cell.w{background:#fff}
+
+/* ─── SLIDE BG COLORS ─── */
+#s1{background:radial-gradient(ellipse at 20% 30%,rgba(88,101,248,.15) 0%,transparent 60%),radial-gradient(ellipse at 80% 70%,rgba(6,205,212,.1) 0%,transparent 60%),var(--bg)}
+#s2{background:radial-gradient(ellipse at 50% 50%,rgba(244,76,127,.12) 0%,transparent 60%),var(--bg)}
+#s3{background:radial-gradient(ellipse at 30% 50%,rgba(244,185,64,.1) 0%,transparent 60%),var(--bg)}
+#s4{background:radial-gradient(ellipse at 70% 30%,rgba(6,205,212,.12) 0%,transparent 60%),var(--bg)}
+#s5{background:radial-gradient(ellipse at 50% 60%,rgba(18,209,142,.1) 0%,transparent 60%),var(--bg)}
+#s6{background:radial-gradient(ellipse at 40% 40%,rgba(155,92,246,.12) 0%,transparent 60%),var(--bg)}
+#s7{background:radial-gradient(ellipse at 60% 50%,rgba(255,107,53,.1) 0%,transparent 60%),var(--bg)}
+#s8{background:radial-gradient(ellipse at 30% 40%,rgba(88,101,248,.12) 0%,transparent 60%),var(--bg)}
+#s9{background:radial-gradient(ellipse at 50% 30%,rgba(244,185,64,.1) 0%,transparent 60%),var(--bg)}
+#s10{background:radial-gradient(ellipse at 70% 60%,rgba(6,205,212,.1) 0%,transparent 60%),var(--bg)}
+#s11{background:radial-gradient(ellipse at 50% 50%,rgba(155,92,246,.15) 0%,transparent 60%),var(--bg)}
+#s12{background:radial-gradient(ellipse at 50% 40%,rgba(88,101,248,.15) 0%,transparent 60%),var(--bg)}
+
+/* ─── GRID ─── */
+.slide::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at center,black 20%,transparent 75%);pointer-events:none;z-index:1}
+
+/* ─── TRUCK ANIMATION ─── */
+.map-container{position:relative;width:480px;height:240px;margin:24px auto;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);overflow:hidden}
+.map-road{position:absolute;top:50%;left:0;right:0;height:4px;background:rgba(255,255,255,.1);transform:translateY(-50%)}
+.map-truck{position:absolute;top:50%;left:5%;transform:translateY(-50%);font-size:1.8rem;animation:truckDrive 5s linear infinite}
+@keyframes truckDrive{0%{left:5%}100%{left:90%}}
+.map-trail{position:absolute;top:50%;left:5%;height:4px;background:linear-gradient(90deg,var(--ac2),transparent);transform:translateY(-50%);animation:trailGrow 5s linear infinite;border-radius:4px}
+@keyframes trailGrow{0%{width:0;left:5%}100%{width:85%;left:5%}}
+.delivery-status{display:flex;align-items:center;justify-content:center;gap:0;margin-top:20px}
+.status-step{display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.status-step::after{content:'';position:absolute;top:14px;left:50%;width:calc(100% + 40px);height:2px;background:rgba(255,255,255,.1);z-index:0}
+.status-step:last-child::after{display:none}
+.status-dot{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:.75rem;z-index:1;transition:all .5s}
+.status-dot.done{background:var(--ac2);border-color:var(--ac2);box-shadow:0 0 16px rgba(6,205,212,.5)}
+.status-lbl{font-size:.62rem;color:var(--t2);text-align:center;max-width:64px;line-height:1.3}
+
+/* ─── SPINNING COIN ─── */
+.coin-wrap{position:relative;width:120px;height:120px;margin:0 auto 20px;perspective:400px}
+.coin{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe98a,#f4b940,#c47d00);animation:coinSpin 3s ease-in-out infinite;box-shadow:0 0 40px rgba(244,185,64,.5),inset -10px -10px 20px rgba(0,0,0,.3)}
+@keyframes coinSpin{0%,100%{transform:rotateY(0deg)}50%{transform:rotateY(180deg)}}
+.coin-symbol{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:2.5rem;animation:coinSymbol 3s ease-in-out infinite}
+@keyframes coinSymbol{0%,100%{transform:translate(-50%,-50%) rotateY(0deg);opacity:1}45%{opacity:1}50%{opacity:0}55%{opacity:0}100%{opacity:1}}
+
+/* ─── TECH SPIRAL ─── */
+.spiral-wrap{position:relative;width:320px;height:320px;margin:0 auto}
+.tech-item{position:absolute;top:50%;left:50%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:6px 12px;font-size:.72rem;font-weight:600;white-space:nowrap;transition:all .3s;cursor:pointer}
+.tech-item:hover{background:rgba(88,101,248,.2);border-color:var(--ac);transform:scale(1.15)}
+
+/* ─── WAVE ANIMATION ─── */
+.wave{position:absolute;bottom:0;left:0;width:200%;height:80px;background:linear-gradient(transparent,rgba(88,101,248,.05));animation:waveAnim 6s linear infinite}
+@keyframes waveAnim{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+
+/* ─── STAR RATINGS ─── */
+.stars{color:var(--gold);font-size:.85rem;letter-spacing:2px}
+
+/* ─── SERVICE ICONS ─── */
+.services-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:24px;max-width:600px;margin-left:auto;margin-right:auto}
+.svc-item{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px;text-align:center;cursor:pointer;transition:all .3s}
+.svc-item:hover{transform:translateY(-4px) scale(1.05);background:rgba(255,107,53,.1);border-color:rgba(255,107,53,.3)}
+.svc-icon{font-size:1.6rem;margin-bottom:8px}
+.svc-lbl{font-size:.73rem;color:var(--t2)}
+
+/* ─── LANGUAGE FLAGS ─── */
+.flags-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.flag-item{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.2rem;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.1);transition:all .3s;animation:flagPulse 3s ease-in-out infinite}
+.flag-item:nth-child(1){animation-delay:0s}
+.flag-item:nth-child(2){animation-delay:.3s}
+.flag-item:nth-child(3){animation-delay:.6s}
+.flag-item:nth-child(4){animation-delay:.9s}
+.flag-item:nth-child(5){animation-delay:1.2s}
+.flag-item:nth-child(6){animation-delay:1.5s}
+.flag-item:nth-child(7){animation-delay:1.8s}
+.flag-item:nth-child(8){animation-delay:2.1s}
+@keyframes flagPulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 16px rgba(6,205,212,.4);border-color:var(--ac2)}}
+
+/* ─── BOOK ANIMATION ─── */
+.book-container{position:relative;width:140px;height:160px;margin:0 auto 20px;perspective:600px}
+.book{width:100%;height:100%;position:relative;transform-style:preserve-3d;animation:bookOpen 4s ease-in-out infinite}
+.book-cover,.book-page{position:absolute;width:100%;height:100%;border-radius:4px 12px 12px 4px;backface-visibility:hidden}
+.book-cover{background:linear-gradient(135deg,var(--ac),var(--ac2));display:flex;align-items:center;justify-content:center;font-size:2.5rem}
+.book-page{background:#fff;color:#333;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:.7rem;transform:rotateY(180deg);padding:10px;gap:4px}
+@keyframes bookOpen{0%,40%{transform:rotateY(0deg)}50%,90%{transform:rotateY(-180deg)}100%{transform:rotateY(0deg)}}
+
+/* ─── MONEY COUNTERS ─── */
+.money-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:24px;max-width:600px;margin-left:auto;margin-right:auto}
+.money-item{background:rgba(244,185,64,.06);border:1px solid rgba(244,185,64,.15);border-radius:16px;padding:16px;text-align:center}
+.money-num{font-family:var(--fd);font-size:1.4rem;font-weight:800;color:var(--gold)}
+.money-lbl{font-size:.72rem;color:var(--t2);margin-top:4px}
+
+/* glow BG for slide 3 */
+.glow-bg{position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(244,185,64,.12),transparent 70%);top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+
+/* region map */
+.region-list{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.region-badge{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 14px;font-size:.76rem;cursor:pointer;transition:all .3s}
+.region-badge:hover{background:rgba(88,101,248,.2);border-color:var(--ac);transform:scale(1.08)}
+
+/* COUNTER JS helper */
+.counting{display:inline-block}
+
+@media(max-width:768px){
+  .orbit-container,.eco-wrap,.spiral-wrap{width:240px;height:240px}
+  .map-container{width:320px;height:180px}
+  .cards-grid{grid-template-columns:1fr 1fr}
+  .services-grid{grid-template-columns:repeat(2,1fr)}
+  .money-grid{grid-template-columns:1fr}
+  .stat-row{gap:24px}
+}
+
+/* ─── SLIDE IN/OUT ─── */
+.slide{transform:scale(.98)}
+.slide.active{transform:scale(1);transition:opacity .5s ease,transform .5s ease}
+</style>
+</head>
+<body>
+
+<canvas id="pCanvas"></canvas>
+<div id="scanLine"></div>
+<div id="toast">🎉 Пасхалка найдена! Вы нашли секрет!</div>
+
+<!-- JURY MODE -->
+<div id="juryMode">
+  <h2 style="font-family:var(--fd);font-size:1.6rem;font-weight:800;" class="grad">🏆 РЕЖИМ ЖЮРИ</h2>
+  <div class="jury-grid">
+    <div class="jury-card"><div class="jury-num">12</div><div class="jury-label">Слайдов</div></div>
+    <div class="jury-card"><div class="jury-num">17+</div><div class="jury-label">Сервисов</div></div>
+    <div class="jury-card"><div class="jury-num">1000+</div><div class="jury-label">Бета-пользователей</div></div>
+    <div class="jury-card"><div class="jury-num">10</div><div class="jury-label">Языков</div></div>
+    <div class="jury-card"><div class="jury-num">12</div><div class="jury-label">Пасхалок</div></div>
+    <div class="jury-card"><div class="jury-num">0.5%</div><div class="jury-label">Самая низкая комиссия</div></div>
+  </div>
+  <button id="closeJury">Закрыть</button>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+<!-- SLIDE 1 — TITLE -->
+<div class="slide active" id="s1">
+  <div class="slide-inner">
+    <div style="position:relative;display:inline-block;margin-bottom:16px">
+      <!-- Globe SVG -->
+      <svg class="globe-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="g1" cx="40%" cy="35%">
+            <stop offset="0%" stop-color="#7b8bff"/>
+            <stop offset="100%" stop-color="#06080f"/>
+          </radialGradient>
+          <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <circle cx="100" cy="100" r="90" fill="url(#g1)" opacity=".9"/>
+        <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(88,101,248,.5)" stroke-width="1"/>
+        <ellipse cx="100" cy="100" rx="55" ry="90" fill="none" stroke="rgba(255,255,255,.2)" stroke-width=".7"/>
+        <ellipse cx="100" cy="100" rx="30" ry="90" fill="none" stroke="rgba(255,255,255,.15)" stroke-width=".7"/>
+        <ellipse cx="100" cy="100" rx="90" ry="28" fill="none" stroke="rgba(255,255,255,.15)" stroke-width=".7"/>
+        <ellipse cx="100" cy="100" rx="90" ry="55" fill="none" stroke="rgba(255,255,255,.12)" stroke-width=".7"/>
+        <!-- Tajikistan dot -->
+        <circle cx="115" cy="88" r="5" fill="#f4b940" filter="url(#glow)" opacity=".9"/>
+        <circle cx="115" cy="88" r="10" fill="rgba(244,185,64,.2)"/>
+        <!-- Laser beams -->
+        <line x1="115" y1="88" x2="140" y2="75" stroke="rgba(88,101,248,.8)" stroke-width="1.2" stroke-dasharray="3,2"/>
+        <line x1="115" y1="88" x2="90" y2="70" stroke="rgba(6,205,212,.7)" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="115" y1="88" x2="100" y2="110" stroke="rgba(244,185,64,.6)" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="115" y1="88" x2="145" y2="100" stroke="rgba(155,92,246,.7)" stroke-width="1" stroke-dasharray="3,2"/>
+      </svg>
+      <!-- Module cards -->
+      <div class="module-card" style="top:-10px;left:-60px;animation-delay:0s;color:#f4b940">💳 DOROSpay</div>
+      <div class="module-card" style="top:20px;right:-60px;animation-delay:.5s;color:#06cdd4">🛒 DOROShop</div>
+      <div class="module-card" style="bottom:10px;left:-55px;animation-delay:1s;color:#12d18e">🚚 DOROSgo</div>
+      <div class="module-card" style="bottom:30px;right:-55px;animation-delay:1.5s;color:#9b5cf6">🛠️ DOROService</div>
+    </div>
+    <div id="logo-click" style="cursor:pointer">
+      <h1 class="h1" style="margin-bottom:12px">
+        <span class="grad">DORO</span><span style="color:var(--ac2)">Sphere</span>
+      </h1>
+    </div>
+    <p class="sub" style="margin-bottom:28px">Kaspi + Yandex + Avito — <strong style="color:var(--t)">в одном флаконе</strong> для Центральной Азии</p>
+    <button class="btn btn-ac" onclick="goTo(1)">🚀 Начать путешествие</button>
+  </div>
+</div>
+
+<!-- SLIDE 2 — PROBLEM -->
+<div class="slide" id="s2">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">!</div>ПРОБЛЕМА</div>
+    <h2 class="h2" style="margin-bottom:12px">Цифровой <span class="grad">хаос</span></h2>
+    <p class="sub">Пользователи вынуждены переключаться между десятками приложений для одних и тех же задач</p>
+
+    <div class="funnel-wrap" style="margin:24px auto">
+      <div id="appIcons"></div>
+      <div style="position:absolute;bottom:20px;left:50%;transform:translateX(-50%);text-align:center">
+        <div class="chaos-text">ХАОС</div>
+      </div>
+    </div>
+
+    <div class="cards-grid" style="grid-template-columns:repeat(3,1fr);max-width:600px;margin:16px auto 0">
+      <div class="card" style="text-align:center"><div style="font-size:1.5rem;margin-bottom:6px">📱</div><div class="card-title">10+ приложений</div><div class="card-desc">Для ежедневных задач</div></div>
+      <div class="card" style="text-align:center"><div style="font-size:1.5rem;margin-bottom:6px">⏰</div><div class="card-title">Потеря времени</div><div class="card-desc">Разрозненный интерфейс</div></div>
+      <div class="card" style="text-align:center"><div style="font-size:1.5rem;margin-bottom:6px">💸</div><div class="card-title">Высокая комиссия</div><div class="card-desc">До 5% за переводы</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 3 — DOROSpay -->
+<div class="slide" id="s3">
+  <div class="glow-bg"></div>
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">💳</div>ФИНТЕХ-ЯДРО</div>
+    <h2 class="h2" style="margin-bottom:4px"><span style="color:var(--gold)">DOROS</span><span class="grad2">pay</span></h2>
+    <p class="sub" style="margin-bottom:20px">Платёжный шлюз нового поколения — быстро, дёшево, безопасно</p>
+
+    <div class="coin-wrap">
+      <div class="coin">
+        <div class="coin-symbol">💵</div>
+      </div>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat-item"><div class="stat-num">0.5%</div><div class="stat-label">Комиссия (самая низкая)</div></div>
+      <div class="stat-item"><div class="stat-num">&lt;2с</div><div class="stat-label">Скорость перевода</div></div>
+      <div class="stat-item"><div class="stat-num">256-bit</div><div class="stat-label">Шифрование</div></div>
+    </div>
+
+    <div class="progress-list" style="margin-top:20px">
+      <div class="progress-item">
+        <span class="progress-label">💳 QR-платежи</span>
+        <div class="progress-bar"><div class="progress-fill" style="--pct:90%"></div></div>
+        <span class="progress-pct">90%</span>
+      </div>
+      <div class="progress-item">
+        <span class="progress-label">🏦 Банк-трансфер</span>
+        <div class="progress-bar"><div class="progress-fill" style="--pct:80%;background:var(--ag2)"></div></div>
+        <span class="progress-pct">80%</span>
+      </div>
+      <div class="progress-item">
+        <span class="progress-label">🔐 Безопасность</span>
+        <div class="progress-bar"><div class="progress-fill" style="--pct:98%;background:linear-gradient(90deg,#12d18e,#06cdd4)"></div></div>
+        <span class="progress-pct">98%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 4 — DOROShop -->
+<div class="slide" id="s4">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🛒</div>МАРКЕТПЛЕЙС</div>
+    <h2 class="h2" style="margin-bottom:4px"><span style="color:var(--ac2)">DOROS</span><span class="grad">shop</span></h2>
+    <p class="sub" style="margin-bottom:20px">Всё что нужно — в одном месте. Быстро, удобно, выгодно.</p>
+
+    <div style="font-size:3rem;animation:bounce 1s ease-in-out infinite" id="shopCart">🛒</div>
+    <div style="margin-top:10px;margin-bottom:16px">
+      <div id="salesCounter" class="stat-num" style="font-size:clamp(2rem,5vw,3.5rem)">0</div>
+      <div style="font-size:.82rem;color:var(--t2)">заказов обработано</div>
+    </div>
+
+    <div class="cards-grid" style="grid-template-columns:repeat(4,1fr);max-width:700px;margin:0 auto">
+      <div class="card"><div class="card-icon">📱</div><div class="card-title">Электроника</div><div class="card-desc">Смартфоны и гаджеты</div></div>
+      <div class="card"><div class="card-icon">👟</div><div class="card-title">Одежда</div><div class="card-desc">Топовые бренды</div></div>
+      <div class="card"><div class="card-icon">🍎</div><div class="card-title">Продукты</div><div class="card-desc">Свежая доставка</div></div>
+      <div class="card"><div class="card-icon">📚</div><div class="card-title">Книги</div><div class="card-desc">Учёба и хобби</div></div>
+    </div>
+  </div>
+</div>
+
+@keyframes bounce{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-14px) scale(1.1)}}
+
+<!-- SLIDE 5 — DOROSgo -->
+<div class="slide" id="s5">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🚚</div>ЛОГИСТИКА</div>
+    <h2 class="h2" style="margin-bottom:4px"><span style="color:#12d18e">DOROS</span><span class="grad">go</span></h2>
+    <p class="sub" style="margin-bottom:16px">Курьерская доставка по всему Таджикистану</p>
+
+    <div class="map-container">
+      <div class="map-road"></div>
+      <div class="map-trail"></div>
+      <div class="map-truck">🚚</div>
+      <!-- Destination markers -->
+      <div style="position:absolute;left:5%;top:20%;font-size:1.1rem">📍<br><span style="font-size:.6rem;color:var(--t2)">Склад</span></div>
+      <div style="position:absolute;right:8%;top:20%;font-size:1.1rem">🏠<br><span style="font-size:.6rem;color:var(--t2)">Клиент</span></div>
+      <div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:.7rem;color:var(--t2)">Душанбе — в пути</div>
+    </div>
+
+    <div class="delivery-status">
+      <div class="status-step" style="margin:0 20px">
+        <div class="status-dot done">✓</div>
+        <div class="status-lbl">Создан</div>
+      </div>
+      <div class="status-step" style="margin:0 20px">
+        <div class="status-dot done" id="status2">🔍</div>
+        <div class="status-lbl">Курьер</div>
+      </div>
+      <div class="status-step" style="margin:0 20px">
+        <div class="status-dot" id="status3" style="animation:pulse 1.5s ease-in-out infinite">🚚</div>
+        <div class="status-lbl">В пути</div>
+      </div>
+      <div class="status-step" style="margin:0 20px">
+        <div class="status-dot" id="status4">📦</div>
+        <div class="status-lbl">Доставлен</div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;font-size:.9rem;color:var(--t2)">Стоимость доставки: <span id="delivCost" style="font-family:var(--fd);color:var(--ac2);font-weight:700">8</span> сомони</div>
+  </div>
+</div>
+
+<!-- SLIDE 6 — DOROSauto -->
+<div class="slide" id="s6">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🚗</div>АВТОХАБ</div>
+    <h2 class="h2" style="margin-bottom:4px"><span style="color:var(--ac3)">DOROS</span><span class="grad2">auto</span></h2>
+    <p class="sub" style="margin-bottom:20px">Автоконсьерж, попутчики и сервис в одном месте</p>
+
+    <div style="font-size:5rem;animation:carRock 2s ease-in-out infinite;display:inline-block;filter:drop-shadow(0 0 20px rgba(155,92,246,.4))">🚗</div>
+
+    <div class="cards-grid" style="grid-template-columns:repeat(3,1fr);max-width:600px;margin:20px auto 0">
+      <div class="card" style="text-align:center">
+        <div class="card-icon">🔧</div>
+        <div class="card-title">Автоконсьерж</div>
+        <div class="card-desc">от 50 сомони</div>
+      </div>
+      <div class="card" style="text-align:center;border-color:rgba(155,92,246,.3)">
+        <div class="card-icon">👥</div>
+        <div class="card-title">Попутчики</div>
+        <div class="card-desc" id="seatCounter">4 занято, 2 свободно</div>
+      </div>
+      <div class="card" style="text-align:center">
+        <div class="card-icon">🛡️</div>
+        <div class="card-title">Страховка</div>
+        <div class="card-desc">Каждая поездка</div>
+      </div>
+    </div>
+
+    <!-- Seat indicator -->
+    <div style="display:flex;justify-content:center;gap:8px;margin-top:20px">
+      <div style="font-size:.78rem;color:var(--t2);margin-right:8px;line-height:32px">Места:</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:var(--ac3);display:flex;align-items:center;justify-content:center">👤</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:var(--ac3);display:flex;align-items:center;justify-content:center">👤</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:var(--ac3);display:flex;align-items:center;justify-content:center">👤</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:var(--ac3);display:flex;align-items:center;justify-content:center">👤</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--t2)">+</div>
+      <div style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--t2)">+</div>
+    </div>
+  </div>
+</div>
+
+@keyframes carRock{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+
+<!-- SLIDE 7 — DOROService -->
+<div class="slide" id="s7">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🛠️</div>УСЛУГИ</div>
+    <h2 class="h2" style="margin-bottom:4px"><span style="color:#ff6b35">DOROS</span><span class="grad">ervice</span></h2>
+    <p class="sub" style="margin-bottom:20px">Лучшие мастера Таджикистана — проверенные и надёжные</p>
+
+    <div class="services-grid">
+      <div class="svc-item"><div class="svc-icon">🔧</div><div class="card-title" style="font-size:.82rem">Ремонт</div><div class="stars">★★★★★</div><div class="svc-lbl">4.9</div></div>
+      <div class="svc-item"><div class="svc-icon">🏗️</div><div class="card-title" style="font-size:.82rem">Строительство</div><div class="stars">★★★★★</div><div class="svc-lbl">4.8</div></div>
+      <div class="svc-item"><div class="svc-icon">🧹</div><div class="card-title" style="font-size:.82rem">Клининг</div><div class="stars">★★★★★</div><div class="svc-lbl">4.9</div></div>
+      <div class="svc-item"><div class="svc-icon">💇</div><div class="card-title" style="font-size:.82rem">Красота</div><div class="stars">★★★★½</div><div class="svc-lbl">4.7</div></div>
+    </div>
+
+    <div style="margin-top:24px">
+      <button class="btn btn-ac" onclick="hammerEffect(this)">🔨 Вызвать мастера</button>
+    </div>
+
+    <div class="stat-row" style="margin-top:20px">
+      <div class="stat-item"><div class="stat-num">500+</div><div class="stat-label">Мастеров</div></div>
+      <div class="stat-item"><div class="stat-num">4.8★</div><div class="stat-label">Средний рейтинг</div></div>
+      <div class="stat-item"><div class="stat-num">&lt;30 мин</div><div class="stat-label">Время отклика</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 8 — FAMDlearn -->
+<div class="slide" id="s8">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">📚</div>ОБРАЗОВАНИЕ</div>
+    <h2 class="h2" style="margin-bottom:4px"><span class="grad">FAMD</span><span style="color:var(--ac2)">learn</span></h2>
+    <p class="sub" style="margin-bottom:16px">Учись онлайн, получай сертификаты, развивайся с ИИ</p>
+
+    <div class="book-container">
+      <div class="book">
+        <div class="book-cover">📚</div>
+        <div class="book-page">
+          <div style="font-size:1rem">E=mc²</div>
+          <div style="font-size:.85rem">a²+b²=c²</div>
+          <div style="font-size:.8rem">∫f(x)dx</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="max-width:420px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:6px"><span>Прогресс обучения</span><span id="learnPct" style="color:var(--ac2)">0%</span></div>
+      <div style="height:10px;background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden">
+        <div id="learnBar" style="height:100%;width:0%;background:var(--ag);border-radius:999px;transition:width .05s linear"></div>
+      </div>
+    </div>
+
+    <div class="cards-grid" style="grid-template-columns:repeat(3,1fr);max-width:540px;margin:16px auto 0">
+      <div class="card" style="text-align:center"><div style="font-size:1.4rem">🎓</div><div class="card-title" style="font-size:.85rem">Сертификаты</div></div>
+      <div class="card" style="text-align:center"><div style="font-size:1.4rem">🤖</div><div class="card-title" style="font-size:.85rem">ИИ-помощник</div></div>
+      <div class="card" style="text-align:center"><div style="font-size:1.4rem">🌍</div><div class="card-title" style="font-size:.85rem">10 языков</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 9 — BUSINESS MODEL -->
+<div class="slide" id="s9">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">💰</div>БИЗНЕС-МОДЕЛЬ</div>
+    <h2 class="h2" style="margin-bottom:4px">Как мы <span class="grad">зарабатываем</span></h2>
+    <p class="sub" style="margin-bottom:20px">Диверсифицированные источники дохода</p>
+
+    <div style="display:flex;align-items:center;justify-content:center;gap:40px;flex-wrap:wrap">
+      <!-- Donut -->
+      <div class="donut-wrap">
+        <svg width="200" height="200" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="28"/>
+          <!-- 60% comission -->
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#5865f8" stroke-width="28" stroke-dasharray="503" stroke-dashoffset="503" id="d1" style="transition:stroke-dashoffset 1.5s ease"/>
+          <!-- 25% subscriptions -->
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#06cdd4" stroke-width="28" stroke-dasharray="503" stroke-dashoffset="503" id="d2" style="transition:stroke-dashoffset 1.5s .3s ease"/>
+          <!-- 10% courses -->
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#9b5cf6" stroke-width="28" stroke-dasharray="503" stroke-dashoffset="503" id="d3" style="transition:stroke-dashoffset 1.5s .6s ease"/>
+          <!-- 5% ads -->
+          <circle cx="100" cy="100" r="80" fill="none" stroke="#f4b940" stroke-width="28" stroke-dasharray="503" stroke-dashoffset="503" id="d4" style="transition:stroke-dashoffset 1.5s .9s ease"/>
+        </svg>
+        <div class="donut-label">
+          <div style="font-family:var(--fd);font-size:1.2rem;font-weight:800;color:var(--t)">100%</div>
+          <div style="font-size:.65rem;color:var(--t2)">доходов</div>
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div style="display:flex;flex-direction:column;gap:10px;text-align:left">
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:12px;height:12px;border-radius:3px;background:#5865f8;flex-shrink:0"></div><span style="font-size:.82rem">Комиссии — <strong>60%</strong></span></div>
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:12px;height:12px;border-radius:3px;background:#06cdd4;flex-shrink:0"></div><span style="font-size:.82rem">Подписки — <strong>25%</strong></span></div>
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:12px;height:12px;border-radius:3px;background:#9b5cf6;flex-shrink:0"></div><span style="font-size:.82rem">Курсы — <strong>10%</strong></span></div>
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:12px;height:12px;border-radius:3px;background:#f4b940;flex-shrink:0"></div><span style="font-size:.82rem">Реклама — <strong>5%</strong></span></div>
+      </div>
+    </div>
+
+    <div class="money-grid">
+      <div class="money-item"><div class="money-num">150 TJS</div><div class="money-lbl">в месяц (план)</div></div>
+      <div class="money-item"><div class="money-num">0.5%</div><div class="money-lbl">минимальная комиссия</div></div>
+      <div class="money-item"><div class="money-num">20 TJS</div><div class="money-lbl">в день (цель)</div></div>
+    </div>
+
+    <div class="region-list" style="margin-top:16px">
+      <div class="region-badge">🇹🇯 Душанбе</div>
+      <div class="region-badge">🇺🇿 Ташкент</div>
+      <div class="region-badge">🇰🇬 Бишкек</div>
+      <div class="region-badge">🇰🇿 Алматы</div>
+      <div class="region-badge">🇮🇷 Тегеран</div>
+      <div class="region-badge">🇦🇫 Кабул</div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 10 — TECH -->
+<div class="slide" id="s10">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">⚡</div>ТЕХНОЛОГИИ</div>
+    <h2 class="h2" style="margin-bottom:4px">Стек и <span class="grad">достижения</span></h2>
+    <p class="sub" style="margin-bottom:20px">Современные технологии, проверенные решения</p>
+
+    <div class="spiral-wrap" id="spiralWrap" style="margin-bottom:16px">
+      <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:2.5rem;z-index:5;animation:techPulse 2s ease-in-out infinite">⚡</div>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat-item"><div class="stat-num counting" data-target="1000">0</div><div class="stat-label">Активных пользователей</div></div>
+      <div class="stat-item"><div class="stat-num">17+</div><div class="stat-label">Сервисов</div></div>
+      <div class="stat-item"><div class="stat-num">50+</div><div class="stat-label">Инструментов</div></div>
+      <div class="stat-item"><div class="stat-num">10</div><div class="stat-label">Языков</div></div>
+    </div>
+  </div>
+</div>
+
+@keyframes techPulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.2)}}
+
+<!-- SLIDE 11 — ECOSYSTEM -->
+<div class="slide" id="s11">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🌐</div>ЭКОСИСТЕМА</div>
+    <h2 class="h2" style="margin-bottom:4px">Единое <span class="grad">цифровое пространство</span></h2>
+    <p class="sub" style="margin-bottom:20px">Все сервисы связаны — энергия течёт по экосистеме</p>
+
+    <div class="eco-wrap" id="ecoWrap">
+      <div class="eco-center">🌐</div>
+      <div class="eco-ring"></div>
+    </div>
+
+    <div class="flags-row">
+      <div class="flag-item">🇹🇯</div>
+      <div class="flag-item">🇷🇺</div>
+      <div class="flag-item">🇺🇿</div>
+      <div class="flag-item">🇰🇿</div>
+      <div class="flag-item">🇰🇬</div>
+      <div class="flag-item">🇦🇿</div>
+      <div class="flag-item">🇮🇷</div>
+      <div class="flag-item">🇦🇫</div>
+      <div class="flag-item">🇦🇲</div>
+      <div class="flag-item">🇬🇪</div>
+    </div>
+    <p style="font-size:.72rem;color:var(--t3);margin-top:8px">10 языков поддержки</p>
+  </div>
+</div>
+
+<!-- SLIDE 12 — TEAM + CTA -->
+<div class="slide" id="s12">
+  <div class="slide-inner">
+    <div class="pill"><div class="pill-dot">🏆</div>КОМАНДА</div>
+    <h2 class="h2" style="margin-bottom:16px" id="quoteTyper"><span class="grad">DOROSphere</span></h2>
+
+    <div class="team-grid">
+      <div class="team-card"><div class="team-avatar">👨‍💻</div><div class="team-name">Разработчик</div><div class="team-role">Full-stack</div></div>
+      <div class="team-card"><div class="team-avatar">🎨</div><div class="team-name">Дизайнер</div><div class="team-role">UI/UX</div></div>
+      <div class="team-card"><div class="team-avatar">📊</div><div class="team-name">Аналитик</div><div class="team-role">Product</div></div>
+      <div class="team-card"><div class="team-avatar">🚀</div><div class="team-name">CEO</div><div class="team-role">Стратегия</div></div>
+    </div>
+
+    <p style="font-size:.9rem;color:var(--t2);margin:20px auto 0;max-width:500px;font-style:italic">"DOROSphere — это Kaspi, Yandex и Avito в одном флаконе для Центральной Азии"</p>
+
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
+      <a href="sphere.html" class="btn btn-ac">🚀 Попробовать демо</a>
+      <button class="btn btn-ghost" onclick="showToast('📧 Сообщение отправлено! Мы свяжемся с вами.')">📩 Связаться</button>
+    </div>
+
+    <!-- QR -->
+    <div style="margin-top:20px">
+      <canvas id="qrCanvas" width="100" height="100" style="border-radius:12px;border:2px solid rgba(255,255,255,.1)"></canvas>
+      <p style="font-size:.65rem;color:var(--t3);margin-top:6px">QR-код на демо</p>
+    </div>
+  </div>
+</div>
+
+</div><!-- #app -->
+
+<!-- NAVIGATION -->
+<div id="dots"></div>
+<button id="prev" onclick="goTo(current-1)">◀</button>
+<div id="slideNum">1 / 12</div>
+<button id="next" onclick="goTo(current+1)">▶</button>
+
+<script>
+const TOTAL = 12;
+let current = 0;
+let logoClicks = 0;
+let animatedSlides = new Set();
+
+// ─── BUILD DOTS ───
+const dotsEl = document.getElementById('dots');
+for(let i=0;i<TOTAL;i++){
+  const d = document.createElement('button');
+  d.className='dot'+(i===0?' active':'');
+  d.onclick=()=>goTo(i);
+  dotsEl.appendChild(d);
+}
+
+// ─── NAVIGATE ───
+function goTo(n){
+  if(n<0||n>=TOTAL) return;
+  // scan effect
+  const scan = document.getElementById('scanLine');
+  scan.className='scanning';
+  scan.addEventListener('animationend',()=>{scan.className=''},{once:true});
+
+  document.querySelectorAll('.slide')[current].classList.remove('active');
+  current = n;
+  const slide = document.querySelectorAll('.slide')[current];
+  slide.classList.add('active');
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active',i===current));
+  document.getElementById('slideNum').textContent=(current+1)+' / '+TOTAL;
+
+  if(!animatedSlides.has(current)){
+    animatedSlides.add(current);
+    runSlideAnimations(current);
+  }
+}
+
+// keyboard
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowDown') goTo(current+1);
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp') goTo(current-1);
+  if(e.ctrlKey&&e.shiftKey&&e.key==='P'){e.preventDefault();showJury();}
+});
+
+// ─── SLIDE ANIMATIONS ───
+function runSlideAnimations(idx){
+  if(idx===1) animateFalling();
+  if(idx===3) animateSalesCounter();
+  if(idx===5) animateDelivCost();
+  if(idx===7) animateLearnBar();
+  if(idx===8) animateDonut();
+  if(idx===9) animateTechSpiral();
+  if(idx===10) animateEco();
+  if(idx===11) animateQuote();
+  if(idx===11) drawQR();
+  // count up numbers
+  document.querySelectorAll('.counting').forEach(el=>{
+    const target = parseInt(el.dataset.target);
+    let n=0; const step = Math.ceil(target/60);
+    const t = setInterval(()=>{
+      n=Math.min(n+step,target);
+      el.textContent=n.toLocaleString('ru')+'+';
+      if(n>=target) clearInterval(t);
+    },25);
+  });
+}
+
+// ─── SLIDE 2: FALLING APPS ───
+function animateFalling(){
+  const icons = ['📱','💻','🛒','🚗','💳','📦','🏦','🍕','🚕','💰'];
+  const wrap = document.getElementById('appIcons');
+  if(!wrap) return;
+  icons.forEach((icon,i)=>{
+    const el = document.createElement('div');
+    el.className='app-icon';
+    el.textContent=icon;
+    el.style.left = (10+i*9)+'%';
+    el.style.animationDelay = (i*0.15)+'s';
+    wrap.appendChild(el);
+  });
+}
+
+// ─── SLIDE 4: SALES COUNTER ───
+function animateSalesCounter(){
+  const el = document.getElementById('salesCounter');
+  if(!el) return;
+  let n=0;const step=167;
+  const t = setInterval(()=>{
+    n=Math.min(n+step,10000);
+    el.textContent=n.toLocaleString('ru');
+    if(n>=10000) clearInterval(t);
+  },16);
+}
+
+// ─── SLIDE 5: DELIVERY COST ───
+function animateDelivCost(){
+  const el = document.getElementById('delivCost');
+  if(!el) return;
+  let n=8;
+  const t = setInterval(()=>{
+    n=8+Math.round(Math.random()*42);
+    el.textContent=n;
+  },1500);
+}
+
+// ─── SLIDE 8: LEARN BAR ───
+function animateLearnBar(){
+  const bar = document.getElementById('learnBar');
+  const pct = document.getElementById('learnPct');
+  if(!bar) return;
+  let n=0;
+  const t = setInterval(()=>{
+    n=Math.min(n+1,68);
+    bar.style.width=n+'%';
+    pct.textContent=n+'%';
+    if(n>=68) clearInterval(t);
+  },25);
+}
+
+// ─── SLIDE 9: DONUT ───
+function animateDonut(){
+  const circumf = 2*Math.PI*80; // ~503
+  // segments: 60%, 25%, 10%, 5%
+  const segments=[
+    {id:'d1',pct:.6,offset:0},
+    {id:'d2',pct:.25,offset:.6},
+    {id:'d3',pct:.10,offset:.85},
+    {id:'d4',pct:.05,offset:.95}
+  ];
+  segments.forEach(s=>{
+    const el = document.getElementById(s.id);
+    if(!el) return;
+    el.style.strokeDasharray = circumf;
+    // dash = pct * circumf, offset to position
+    const dashLen = s.pct*circumf;
+    const rotateOffset = s.offset*circumf;
+    el.style.strokeDashoffset = circumf - dashLen;
+    el.style.transform = `rotate(${s.offset*360}deg)`;
+    el.style.transformOrigin = '100px 100px';
+  });
+}
+
+// ─── SLIDE 10: TECH SPIRAL ───
+function animateTechSpiral(){
+  const wrap = document.getElementById('spiralWrap');
+  if(!wrap) return;
+  const techs = ['Firebase','PWA','JS','CSS3','Google Sheets','10 языков','12 пасхалок','HTML5','REST API','WebPush'];
+  techs.forEach((t,i)=>{
+    const el = document.createElement('div');
+    el.className='tech-item';
+    const angle = (i/techs.length)*Math.PI*2;
+    const r = 110+Math.sin(i)*20;
+    const x = Math.cos(angle)*r;
+    const y = Math.sin(angle)*r*0.55;
+    el.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    el.style.animationDelay = (i*0.1)+'s';
+    el.textContent = t;
+    wrap.appendChild(el);
+  });
+}
+
+// ─── SLIDE 11: ECOSYSTEM ───
+function animateEco(){
+  const wrap = document.getElementById('ecoWrap');
+  if(!wrap) return;
+  const modules = [
+    {icon:'💳',label:'Pay',angle:0},
+    {icon:'🛒',label:'Shop',angle:60},
+    {icon:'🚚',label:'Go',angle:120},
+    {icon:'🚗',label:'Auto',angle:180},
+    {icon:'🛠️',label:'Service',angle:240},
+    {icon:'📚',label:'Learn',angle:300},
+  ];
+  modules.forEach(m=>{
+    const el = document.createElement('div');
+    el.className='eco-module';
+    const angle = m.angle*(Math.PI/180);
+    const r = 140;
+    const x = 180 + Math.cos(angle)*r - 26;
+    const y = 180 + Math.sin(angle)*r - 26;
+    el.style.left = x+'px';
+    el.style.top = y+'px';
+    el.innerHTML=m.icon;
+    el.title=m.label;
+    wrap.appendChild(el);
+
+    // energy dots
+    for(let i=0;i<3;i++){
+      const dot = document.createElement('div');
+      dot.className='energy-dot';
+      dot.style.animationDelay=(i*0.4)+'s';
+      dot.style.animationDuration='2s';
+      dot.style.offsetPath=`path('M${x+26},${y+26} L180,180')`;
+      wrap.appendChild(dot);
+    }
+  });
+}
+
+// ─── SLIDE 12: QUOTE TYPER ───
+function animateQuote(){
+  // Already rendered static
+}
+
+// ─── DRAW QR ───
+function drawQR(){
+  const canvas = document.getElementById('qrCanvas');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,100,100);
+  ctx.fillStyle='#000';
+  // simple fake QR pattern
+  const cells=10;
+  const size=100/cells;
+  const pattern=[
+    [1,1,1,1,1,1,1,0,1,0],
+    [1,0,0,0,0,0,1,0,0,1],
+    [1,0,1,1,1,0,1,1,0,0],
+    [1,0,1,1,1,0,1,0,1,1],
+    [1,0,1,1,1,0,1,0,0,1],
+    [1,0,0,0,0,0,1,1,1,0],
+    [1,1,1,1,1,1,1,0,1,0],
+    [0,0,0,0,0,0,0,1,0,1],
+    [0,1,0,1,1,0,1,1,0,0],
+    [1,0,1,0,0,1,1,0,1,1],
+  ];
+  pattern.forEach((row,r)=>row.forEach((cell,c)=>{
+    if(cell) ctx.fillRect(c*size,r*size,size,size);
+  }));
+}
+
+// ─── PARTICLES ───
+(function(){
+  const canvas = document.getElementById('pCanvas');
+  const ctx = canvas.getContext('2d');
+  let W,H,particles=[];
+  function resize(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight}
+  resize();
+  window.addEventListener('resize',resize);
+  for(let i=0;i<50;i++) particles.push({
+    x:Math.random()*W,y:Math.random()*H,
+    vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4,
+    r:Math.random()*2+.5,
+    a:Math.random()*.6+.1,
+    color:`hsl(${220+Math.random()*60},80%,70%)`
+  });
+  let mx=W/2,my=H/2;
+  document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY});
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    particles.forEach(p=>{
+      // subtle mouse attract
+      const dx=mx-p.x,dy=my-p.y,dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<200){p.vx+=dx*.0002;p.vy+=dy*.0002}
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.x<0||p.x>W) p.vx*=-1;
+      if(p.y<0||p.y>H) p.vy*=-1;
+      // connect nearby
+      particles.forEach(q=>{
+        const d=Math.sqrt((p.x-q.x)**2+(p.y-q.y)**2);
+        if(d<120){
+          ctx.strokeStyle=`rgba(88,101,248,${.08*(1-d/120)})`;
+          ctx.lineWidth=.6;
+          ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+        }
+      });
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=p.color;ctx.globalAlpha=p.a;ctx.fill();ctx.globalAlpha=1;
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ─── LOGO CLICK (easter egg) ───
+const logoEl = document.getElementById('logo-click');
+if(logoEl) logoEl.addEventListener('click',()=>{
+  logoClicks++;
+  if(logoClicks>=5){logoClicks=0;showConfetti();showToast('🎉 Пасхалка найдена! Тайный режим активирован!');}
+});
+
+// ─── CONFETTI ───
+function showConfetti(){
+  const colors=['#5865f8','#06cdd4','#f4b940','#9b5cf6','#12d18e','#f44c7f','#ff6b35'];
+  for(let i=0;i<80;i++){
+    const el=document.createElement('div');
+    el.className='confetti-piece';
+    el.style.left=Math.random()*100+'vw';
+    el.style.top='-10px';
+    el.style.background=colors[Math.floor(Math.random()*colors.length)];
+    el.style.animationDuration=(1.5+Math.random())+'s';
+    el.style.animationDelay=(Math.random()*.5)+'s';
+    el.style.borderRadius=Math.random()>0.5?'50%':'2px';
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),3000);
+  }
+}
+
+// ─── TOAST ───
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg||'🎉 Пасхалка найдена!';
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+// ─── JURY MODE ───
+function showJury(){
+  document.getElementById('juryMode').classList.add('vis');
+}
+document.getElementById('closeJury').onclick=()=>{
+  document.getElementById('juryMode').classList.remove('vis');
+};
+
+// ─── HAMMER EFFECT ───
+function hammerEffect(btn){
+  btn.style.transform='scale(.92)';
+  setTimeout(()=>btn.style.transform='',150);
+  showToast('🔨 Мастер вызван! Приедет через 30 минут');
+}
+
+// init first slide
+runSlideAnimations(0);
+</script>
+</body>
+</html>

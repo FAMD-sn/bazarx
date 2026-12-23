@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   Store,
   Sun,
@@ -110,6 +111,13 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           </div>
 
           <div className="flex items-center gap-4">
+            <Link
+              to="/app"
+              className="inline-flex items-center gap-1 hover:text-[#111111] transition-colors font-medium"
+            >
+              <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Приложение
+            </Link>
             <Link to="/seller" className="hover:text-[#111111] transition-colors font-medium">
               {t(locale, 'navSeller')}
             </Link>

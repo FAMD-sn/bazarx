@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Стать продавцом — DOROShop | Регистрация для бизнеса</title>
+<meta name="description" content="Откройте свой интернет-магазин на DOROShop. Регистрация 200 TJS на 6 месяцев! Удобная панель продавца.">
+<meta name="keywords" content="DOROShop, регистрация продавца, маркетплейс Таджикистан, открыть магазин онлайн, продавать товары">
+<meta name="author" content="DOROSfamd Team">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://dorosfamd.com/DOROShop">
+<link rel="icon" href="https://dorosfamd.com/doroshop.png" type="image/png">
+<link rel="apple-touch-icon" href="https://dorosfamd.com/doroshop.png">
+
+<!-- Open Graph -->
+<meta property="og:title" content="Станьте продавцом на DOROShop">
+<meta property="og:description" content="Откройте свой интернет-магазин на DOROShop. Регистрация 200 TJS на 6 месяцев! Удобная панель продавца.">
+<meta property="og:image" content="https://dorosfamd.com/doroshop.png">
+<meta property="og:url" content="https://dorosfamd.com/DOROShop">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DOROShop">
+
+<!-- Google Fonts + Font Awesome -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    /* Обновленный яркий фон для подчеркивания эффекта стекла */
+    background: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 50%, #eef2f6 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+  }
+
+  /* Современная карточка с эффектом глассморфизма */
+  .card {
+    max-width: 560px;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 24px;
+    box-shadow: 0 25px 45px -12px rgba(0, 0, 0, 0.15), 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    transition: transform 0.2s ease;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+  }
+
+  .card-header {
+    background: linear-gradient(135deg, rgba(30, 42, 94, 0.95) 0%, rgba(42, 58, 122, 0.95) 100%);
+    padding: 2rem 2rem 1.5rem;
+    text-align: center;
+    color: white;
+  }
+
+  .logo-icon {
+    background: rgba(255, 255, 255, 0.2);
+    width: 76px;
+    height: 76px;
+    margin: 0 auto 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 24px;
+    font-size: 2.2rem;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+
+  .card-header h1 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    margin-bottom: 0.3rem;
+  }
+
+  .card-header p {
+    font-size: 0.95rem;
+    opacity: 0.9;
+  }
+
+  .price-badge {
+    background: #FEF9E6;
+    margin: -1.5rem 2rem 0;
+    padding: 1.2rem;
+    border-radius: 1.5rem;
+    text-align: center;
+    border: 1px solid #FFE6B3;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+    position: relative;
+    z-index: 10;
+  }
+
+  .price-amount {
+    font-size: 2rem;
+    font-weight: 800;
+    color: #C4450C;
+    letter-spacing: -0.5px;
+  }
+
+  .price-sub {
+    font-size: 0.8rem;
+    color: #5B5B5B;
+    margin-top: 0.3rem;
+    font-weight: 500;
+  }
+
+  .card-body {
+    padding: 2rem;
+  }
+
+  .form-group {
+    margin-bottom: 1.3rem;
+  }
+
+  .form-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #1F2937;
+    margin-bottom: 0.6rem;
+  }
+
+  .form-label i {
+    color: #3B4E9E;
+    font-size: 0.9rem;
+    width: 20px;
+    text-align: center;
+  }
+
+  .required-star {
+    color: #E53E3E;
+    font-size: 0.9rem;
+    margin-left: 2px;
+  }
+
+  .form-control {
+    width: 100%;
+    padding: 1rem 1.2rem; /* Увеличено для мобильных */
+    font-size: 1rem;
+    font-family: 'Inter', sans-serif;
+    background: rgba(255, 255, 255, 0.8);
+    border: 1.5px solid #E2E8F0;
+    border-radius: 14px;
+    transition: all 0.2s;
+    color: #0F172A;
+  }
+
+  .form-control:focus {
+    outline: none;
+    border-color: #3B4E9E;
+    box-shadow: 0 0 0 4px rgba(59, 78, 158, 0.15);
+    background: #FFFFFF;
+  }
+
+  .form-control::placeholder {
+    color: #94A3B8;
+  }
+
+  .row-2cols {
+    display: flex;
+    gap: 1.2rem;
+  }
+  
+  .row-2cols .form-group {
+    flex: 1;
+    margin-bottom: 1.3rem;
+  }
+
+  .btn-primary {
+    width: 100%;
+    background: linear-gradient(105deg, #1E2A5E 0%, #2F3F8C 100%);
+    border: none;
+    padding: 1.2rem; /* Увеличено для удобства нажатия */
+    font-size: 1.05rem;
+    font-weight: 700;
+    border-radius: 18px;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: all 0.25s;
+    box-shadow: 0 10px 20px rgba(30, 42, 94, 0.25);
+    margin-top: 1rem;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(105deg, #16214F 0%, #253571 100%);
+    box-shadow: 0 14px 24px rgba(30, 42, 94, 0.3);
+  }
+
+  .btn-primary:active {
+    transform: translateY(1px);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .message {
+    margin-top: 1.2rem;
+    padding: 1rem;
+    border-radius: 12px;
+    display: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .message.success {
+    background: #E6F9ED;
+    color: #0B5E2E;
+    border: 1px solid #B2E0C2;
+    display: block;
+  }
+
+  .message.error {
+    background: #FFECEE;
+    color: #B91C1C;
+    border: 1px solid #FACDCF;
+    display: block;
+  }
+
+  .loading-overlay {
+    display: none;
+    text-align: center;
+    margin-top: 1rem;
+    padding: 0.5rem;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    border: 3px solid rgba(59, 78, 158, 0.2);
+    border-radius: 50%;
+    border-top-color: #2F3F8C;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .footer-links {
+    margin-top: 2rem;
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    border-top: 1px solid rgba(226, 232, 240, 0.8);
+    padding-top: 1.5rem;
+  }
+
+  .footer-links a {
+    color: #4B5B9E;
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: color 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .footer-links a:hover {
+    color: #1E2A5E;
+  }
+
+  small.hint {
+    font-size: 0.75rem;
+    color: #64748B;
+    display: block;
+    margin-top: 0.4rem;
+  }
+
+  /* Адаптивность для мобильных телефонов */
+  @media (max-width: 520px) {
+    body { padding: 1rem; }
+    .card { border-radius: 20px; }
+    .card-body { padding: 1.5rem; }
+    .card-header { padding: 1.5rem 1.5rem 2.5rem; }
+    .price-badge { margin: -2rem 1.5rem 0; padding: 1rem; }
+    .price-amount { font-size: 1.6rem; }
+    .row-2cols { flex-direction: column; gap: 0; }
+    .form-control { font-size: 16px; /* Предотвращает зум на iOS */ padding: 0.9rem 1rem; }
+    .btn-primary { padding: 1rem; font-size: 1rem; }
+    .footer-links { gap: 1rem; flex-direction: column; align-items: center; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="card-header">
+    <div class="logo-icon">
+      <i class="fas fa-store"></i>
+    </div>
+    <h1>DOROShop</h1>
+    <p>Станьте частью лучшего маркетплейса</p>
+  </div>
+
+  <div class="price-badge">
+    <span class="price-amount">200 TJS</span>
+    <span style="font-weight:600;"> / 6 месяцев</span>
+    <div class="price-sub">🔥 Меньше 8 сомони в неделю — окупится с первой продажи!</div>
+  </div>
+
+  <div class="card-body">
+    <form id="sellerRegisterForm">
+      <div class="form-group">
+        <label class="form-label"><i class="fas fa-store"></i> Название магазина <span class="required-star">*</span></label>
+        <input type="text" class="form-control" id="storeName" placeholder="Например: DORO Style" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"><i class="fas fa-phone-alt"></i> Телефон <span class="required-star">*</span></label>
+        <input type="tel" class="form-control" id="phone" placeholder="992XXXXXXXXX" value="" required>
+        <small class="hint">В формате 992XXXXXXXX (без пробелов)</small>
+      </div>
+
+      <div class="row-2cols">
+        <div class="form-group">
+          <label class="form-label"><i class="fab fa-whatsapp"></i> WhatsApp</label>
+          <input type="tel" class="form-control" id="whatsapp" placeholder="992XXXXXXXX">
+        </div>
+        <div class="form-group">
+          <label class="form-label"><i class="fas fa-map-marker-alt"></i> Город</label>
+          <input type="text" class="form-control" id="city" placeholder="Душанбе / Худжанд">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"><i class="fas fa-envelope"></i> Email <span class="required-star">*</span></label>
+        <input type="email" class="form-control" id="email" placeholder="example@mail.com" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"><i class="fas fa-lock"></i> Пароль для входа в кабинет <span class="required-star">*</span></label>
+        <input type="password" class="form-control" id="password" placeholder="Минимум 6 символов" required>
+        <small class="hint">Используйте надежный пароль для доступа к панели продавца</small>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"><i class="fas fa-tag"></i> Что планируете продавать?</label>
+        <input type="text" class="form-control" id="business" placeholder="Одежда, электроника, косметика...">
+      </div>
+
+      <button type="submit" class="btn-primary" id="submitBtn">
+        <i class="fas fa-rocket"></i> Зарегистрироваться и оплатить
+      </button>
+    </form>
+
+    <div id="messageBox" class="message"></div>
+    <div id="loadingIndicator" class="loading-overlay">
+      <div class="spinner"></div>
+      <p style="margin-top: 10px; font-size: 0.85rem; font-weight: 500;">Отправка данных, перенаправление...</p>
+    </div>
+
+    <div class="footer-links">
+      <a href="DOROShop.html"><i class="fas fa-arrow-left"></i> На маркетплейс</a>
+      <a href="dsp.html"><i class="fas fa-sign-in-alt"></i> Вход для продавцов</a>
+      <a href="https://t.me/dorosfamd" target="_blank"><i class="fab fa-telegram"></i> Поддержка</a>
+      <a href="https://dorosfamd.com/info" target="_blank"><i class="fas fa-info-circle"></i> Инструкция</a>
+    </div>
+  </div>
+</div>
+
+<script>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
+</script>
+</body>
+</html>

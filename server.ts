@@ -229,6 +229,10 @@ const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
   .filter(Boolean);
 const allowedOrigins = new Set<string>([
   'https://famd-sn.github.io',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
   'http://localhost:3000',
   'http://localhost:5173',
   ...configuredOrigins,

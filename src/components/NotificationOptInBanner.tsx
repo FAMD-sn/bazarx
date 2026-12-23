@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Bell, Download, X } from 'lucide-react';
+import { Bell, Download, Smartphone, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
+import { isNativeApp } from '../lib/appPlatform';
 import { isIosSafari, isStandalonePwa } from '../lib/pushNotifications';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -55,12 +57,13 @@ export function NotificationOptInBanner() {
     };
   }, []);
 
+  const inNative = isNativeApp();
   const showPushAsk = Boolean(
-    user && pushSupported && pushPermission === 'default' && !pushSubscribed && !dismissed
+    !inNative && user && pushSupported && pushPermission === 'default' && !pushSubscribed && !dismissed
   );
-  const showInstall = Boolean(installPrompt && !installed && !dismissed);
+  const showInstall = Boolean(!inNative && installPrompt && !installed && !dismissed);
   const showIosHint = Boolean(
-    user && isIosSafari() && !installed && pushPermission === 'default' && !dismissed && !showPushAsk
+    !inNative && user && isIosSafari() && !installed && pushPermission === 'default' && !dismissed && !showPushAsk
   );
 
   if (!showPushAsk && !showInstall && !showIosHint) return null;
@@ -121,6 +124,16 @@ export function NotificationOptInBanner() {
             {pushBusy ? 'Подключаю…' : 'Разрешить уведомления'}
           </button>
         )}
+        {showIosHint && (
+          <Link
+            to="/app"
+            onClick={dismiss}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111111] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2a2a2e]"
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            Инструкция для iPhone
+          </Link>
+        )}
         {installPrompt && !installed && (
           <button
             type="button"
@@ -138,6 +151,16 @@ export function NotificationOptInBanner() {
             <Download className="h-3.5 w-3.5" />
             Установить
           </button>
+        )}
+        {!inNative && !showIosHint && (
+          <Link
+            to="/app"
+            onClick={dismiss}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3 py-2 text-xs font-bold text-[#111111] hover:bg-[#E8E9EC]"
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            APK / iOS
+          </Link>
         )}
       </div>
     </div>

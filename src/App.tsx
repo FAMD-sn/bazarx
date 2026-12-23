@@ -4,6 +4,7 @@ import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { NativeAppBridge } from './components/NativeAppBridge';
 import { NotificationOptInBanner } from './components/NotificationOptInBanner';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
@@ -12,6 +13,7 @@ import { AuthPage } from './pages/AuthPage';
 import { CatalogPage } from './pages/CatalogPage';
 import { CategoryPage } from './pages/CategoryPage';
 import { ChatPage } from './pages/ChatPage';
+import { DownloadAppPage } from './pages/DownloadAppPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { HomePage } from './pages/HomePage';
 import { LegalPage } from './pages/LegalPage';
@@ -45,6 +47,7 @@ export default function App() {
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
         <ServiceWorkerNavigator />
+        <NativeAppBridge />
         <ScrollToTop />
         <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
@@ -58,6 +61,7 @@ export default function App() {
               <Route path="/store/:slug" element={<StorePage />} />
               <Route path="/favorites" element={<FavoritesPage />} />
               <Route path="/chat" element={<ChatPage />} />
+              <Route path="/app" element={<DownloadAppPage />} />
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/seller" element={<SellerPortal />} />
               <Route path="/admin" element={<AdminPortal />} />
