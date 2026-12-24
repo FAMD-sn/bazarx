@@ -105,7 +105,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/[0.92] dark:bg-[#111114]/[0.92] backdrop-blur-xl">
+    <header className="sticky top-0 z-40 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white/[0.92] dark:bg-[#111114]/[0.92] backdrop-blur-xl">
       {/* Slim Utility Bar: Country Flags + Separated Seller Link + Language Flag */}
       <div className="hidden sm:block border-b border-black/[0.05] dark:border-white/[0.06] bg-[#F5F5F7]/80 dark:bg-[#0B0B0D]/80">
         <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">

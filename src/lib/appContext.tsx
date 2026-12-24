@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { apiUrl, isStaticWithoutApi, safeParseJson, wsUrl } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import { translateApiError } from './errorI18n';
+import { purgeAllLocalUserData } from './localCleanup';
 import {
   getCurrentPushSubscription,
   isPushSupported,
@@ -35,6 +36,7 @@ interface AppStateContextValue {
   setCountryFilter: (c: CountryCode | 'ALL') => void;
   setCityFilter: (city: string) => void;
   setSession: (token: string | null, user: PublicUser | null) => void;
+  resetAllLocalState: () => Promise<void>;
   refreshUser: () => Promise<void>;
   refreshMeta: () => Promise<void>;
   apiFetch: <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
@@ -652,6 +654,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const resetAllLocalState = useCallback(async () => {
+    await purgeAllLocalUserData();
+    setToken(null);
+    setUser(null);
+    setNotifications([]);
+    setGuestFavs([]);
+    setLocalRecent([]);
+    setCart({});
+    setPushSubscribed(false);
+  }, []);
+
   return (
     <AppStateContext.Provider
       value={{
@@ -669,6 +682,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setCountryFilter,
         setCityFilter,
         setSession,
+        resetAllLocalState,
         refreshUser,
         refreshMeta,
         apiFetch,

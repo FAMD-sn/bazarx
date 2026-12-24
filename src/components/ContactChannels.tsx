@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { buildSafeExternalHref, buildSafeTelHref, extractHandlePreview } from '../lib/contacts';
+import { isNativePlatform, openExternalUrl } from '../lib/native';
 import { ordT } from '../lib/orderI18n';
 import { buildPrefilledTelegramUrl, buildPrefilledWhatsAppUrl } from '../lib/orderMessage';
 import type { StoreSummary } from '../lib/types';
@@ -55,6 +56,19 @@ export function ContactChannels({
         method: 'POST',
         keepalive: true,
       }).catch(() => {});
+    }
+  };
+
+  const handleExternalClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    channel: ContactChannelKind,
+    copyOrderForSocial = false,
+  ) => {
+    trackClick(channel, copyOrderForSocial);
+    if (isNativePlatform()) {
+      e.preventDefault();
+      void openExternalUrl(href);
     }
   };
 
@@ -116,7 +130,7 @@ export function ContactChannels({
         {telHref && contacts?.phone && (
           <a
             href={telHref}
-            onClick={() => trackClick('PHONE', false)}
+            onClick={(e) => handleExternalClick(e, telHref, 'PHONE', false)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#F0F1F4] font-semibold text-[#111111] hover:bg-[#E5E7EB] transition-colors ${btnSize}`}
           >
             <Phone className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -129,7 +143,7 @@ export function ContactChannels({
             href={telegramHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackClick('TELEGRAM', false)}
+            onClick={(e) => handleExternalClick(e, telegramHref, 'TELEGRAM', false)}
             title={extractHandlePreview(telegramHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#229ED9] font-semibold text-white hover:bg-[#1B8CC2] transition-colors ${btnSize}`}
           >
@@ -143,7 +157,7 @@ export function ContactChannels({
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackClick('WHATSAPP', false)}
+            onClick={(e) => handleExternalClick(e, whatsappHref, 'WHATSAPP', false)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#16A34A] font-semibold text-white hover:bg-[#15803D] transition-colors ${btnSize}`}
           >
             <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -156,7 +170,7 @@ export function ContactChannels({
             href={instagramHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackClick('INSTAGRAM', true)}
+            onClick={(e) => handleExternalClick(e, instagramHref, 'INSTAGRAM', true)}
             title={extractHandlePreview(instagramHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
@@ -170,7 +184,7 @@ export function ContactChannels({
             href={tiktokHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackClick('TIKTOK', true)}
+            onClick={(e) => handleExternalClick(e, tiktokHref, 'TIKTOK', true)}
             title={extractHandlePreview(tiktokHref)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
@@ -184,7 +198,7 @@ export function ContactChannels({
             href={websiteHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackClick('WEBSITE', true)}
+            onClick={(e) => handleExternalClick(e, websiteHref, 'WEBSITE', true)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white font-semibold text-[#111111] hover:bg-[#F5F5F7] transition-colors ${btnSize}`}
           >
             <Globe className="h-4 w-4 shrink-0" strokeWidth={1.75} />

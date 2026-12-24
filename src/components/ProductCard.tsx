@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { getCityLabel } from './CityPicker';
 import { useApp } from '../lib/appContext';
 import { formatApproxConversion, formatMoney, t } from '../lib/i18n';
+import { triggerHaptic } from '../lib/native';
 import type { ProductItem } from '../lib/types';
 
 interface ProductCardProps {
@@ -36,19 +37,23 @@ export function ProductCard({ product }: ProductCardProps) {
   const handleToggleFav = async (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    void triggerHaptic('light');
     const saved = await toggleFavorite(product.id);
+    if (saved) void triggerHaptic('success');
     toast(saved ? t(locale, 'inFavorites') : t(locale, 'tabFavorites'), 'success');
   };
 
   const handleAdd = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    void triggerHaptic('light');
     incrementCart(product.id);
   };
 
   const handleDec = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    void triggerHaptic('light');
     decrementCart(product.id);
   };
 
@@ -92,7 +97,7 @@ export function ProductCard({ product }: ProductCardProps) {
           type="button"
           onClick={handleToggleFav}
           aria-label={isFav ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}
-          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 dark:bg-[#111114]/85 text-[#111111] dark:text-white hover:bg-white transition-colors cursor-pointer shadow-sm"
+          className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 dark:bg-[#111114]/85 text-[#111111] dark:text-white hover:bg-white transition-transform active:scale-[0.9] cursor-pointer shadow-sm"
         >
           <Heart
             className={`h-[17px] w-[17px] ${isFav ? 'fill-[#FF2E4C] text-[#FF2E4C]' : ''}`}

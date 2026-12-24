@@ -5,7 +5,9 @@ import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { NativeBridge } from './components/NativeBridge';
 import { NotificationOptInBanner } from './components/NotificationOptInBanner';
+import { PullToRefresh } from './components/PullToRefresh';
 import { PwaLifecycleBridge } from './components/PwaLifecycleBridge';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
@@ -34,8 +36,14 @@ const DownloadAppPage = lazy(() =>
 const FavoritesPage = lazy(() =>
   import('./pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage }))
 );
+const DeleteAccountPage = lazy(() =>
+  import('./pages/DeleteAccountPage').then((m) => ({ default: m.DeleteAccountPage }))
+);
 const LegalPage = lazy(() =>
   import('./pages/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
 );
 const SellerLandingPage = lazy(() =>
   import('./pages/SellerLandingPage').then((m) => ({ default: m.SellerLandingPage }))
@@ -103,6 +111,8 @@ function AppShell() {
             <Route path="/seller" element={<SellerPortal />} />
             <Route path="/admin" element={<AdminPortal />} />
             <Route path="/legal" element={<LegalPage />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
           </Routes>
         </Suspense>
@@ -125,6 +135,8 @@ export default function App() {
   return (
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
+        <NativeBridge />
+        <PullToRefresh />
         <ServiceWorkerNavigator />
         <PwaLifecycleBridge />
         <ScrollToTop />

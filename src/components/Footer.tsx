@@ -140,6 +140,28 @@ export function Footer() {
               <Link to="/legal" className="hover:text-[#111111] dark:hover:text-white transition-colors">
                 {t(locale, 'footerLegal')}
               </Link>
+              <Link to="/privacy" className="hover:text-[#111111] dark:hover:text-white transition-colors">
+                {locale === 'en'
+                  ? 'Privacy Policy'
+                  : locale === 'tg'
+                    ? 'Сиёсати махфият'
+                    : locale === 'uz-Latn'
+                      ? 'Maxfiylik siyosati'
+                      : locale === 'uz-Cyrl'
+                        ? 'Махфийлик сиёсати'
+                        : 'Конфиденциальность'}
+              </Link>
+              <Link to="/delete-account" className="hover:text-[#111111] dark:hover:text-white transition-colors">
+                {locale === 'en'
+                  ? 'Delete account'
+                  : locale === 'tg'
+                    ? 'Нест кардани ҳисоб'
+                    : locale === 'uz-Latn'
+                      ? 'Akkauntni o‘chirish'
+                      : locale === 'uz-Cyrl'
+                        ? 'Аккаунтни ўчириш'
+                        : 'Удаление аккаунта'}
+              </Link>
               <span className="text-[#8C919B] font-normal">{t(locale, 'heroStatCommission')}</span>
             </div>
             <span className="text-[12px] text-[#8C919B]">

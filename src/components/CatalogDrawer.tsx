@@ -31,11 +31,17 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const onAndroidBack = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
+    window.addEventListener('bazarx:android-back', onAndroidBack);
     return () => {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('bazarx:android-back', onAndroidBack);
     };
   }, [open, onClose]);
 

@@ -982,6 +982,70 @@ app.patch('/api/auth/preferences', authRequired, (req: AuthedRequest, res) => {
   res.json({ user: sanitizeUser(user) });
 });
 
+app.delete(
+  '/api/auth/account',
+  rateLimit(5, 60_000, 'delete-account'),
+  authRequired,
+  async (req: AuthedRequest, res) => {
+    if (req.headers.origin && !verifyCsrfOrigin(req)) {
+      res.status(403).json({ error: 'CSRF check failed' });
+      return;
+    }
+    const schema = z.object({
+      password: z.string().min(1).max(200),
+      confirmation: z.literal('DELETE'),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please enter your password and type DELETE to confirm.' });
+      return;
+    }
+
+    const user = req.user!;
+    if (!verifyPassword(parsed.data.password, user.passwordHash, user.passwordSalt)) {
+      res.status(403).json({ error: 'Invalid password' });
+      return;
+    }
+
+    if (user.role === 'SUPER_ADMIN') {
+      const superAdmins = db.data.users.filter((u) => u.role === 'SUPER_ADMIN');
+      if (superAdmins.length <= 1) {
+        res.status(409).json({
+          error: 'Cannot delete the only remaining super administrator account.',
+        });
+        return;
+      }
+    }
+
+    const result = db.deleteUserAccountPermanently(user.id);
+    if (!result.deleted) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+
+    try {
+      if (result.deletedImageUrls.length > 0) {
+        await deleteProductImagesFromStorage(result.deletedImageUrls);
+      }
+    } catch {
+      // Non-fatal storage cleanup error
+    }
+
+    try {
+      await db.flushFirestoreSync();
+    } catch {
+      // Non-fatal cloud sync error (local snapshot already updated)
+    }
+
+    clearRefreshCookie(req, res);
+    res.json({
+      ok: true,
+      deletedStores: result.deletedStores,
+      deletedProducts: result.deletedProducts,
+    });
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Public Catalog / Products / Stores / Search
 // ─────────────────────────────────────────────────────────────────────────────

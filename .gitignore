@@ -7,3 +7,15 @@ coverage/
 .env*
 !.env.example
 data/
+
+# Android / Google Play signing & build artifacts (NEVER commit keystores or secrets)
+*.jks
+*.keystore
+*.p12
+*.pepk
+key.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/

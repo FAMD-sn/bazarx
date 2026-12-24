@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
   Bell,
   ChevronRight,
   Heart,
+  Lock,
   LogOut,
   MessageSquare,
   Moon,
@@ -12,8 +14,10 @@ import {
   Smartphone,
   Store,
   Sun,
+  Trash2,
   User,
 } from 'lucide-react';
+import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { FlagIcon, flagCodeForLocale } from '../components/FlagIcon';
 import { apiUrl, isStaticWithoutApi } from '../lib/api';
 import { useApp } from '../lib/appContext';
@@ -46,8 +50,31 @@ export function AccountPage() {
   const ux = getUxCopy(locale);
   const pwaCopy = getPwaCopy(locale);
   const navigate = useNavigate();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const isAdmin = user && ADMIN_ROLES.includes(user.role);
+
+  const deleteLabel =
+    locale === 'en'
+      ? 'Delete account forever'
+      : locale === 'tg'
+        ? 'Нест кардани ҳисоб'
+        : locale === 'uz-Latn'
+          ? 'Akkauntni butunlay o‘chirish'
+          : locale === 'uz-Cyrl'
+            ? 'Аккаунтни бутунлай ўчириш'
+            : 'Удалить аккаунт навсегда';
+
+  const privacyLabel =
+    locale === 'en'
+      ? 'Privacy Policy'
+      : locale === 'tg'
+        ? 'Сиёсати махфият'
+        : locale === 'uz-Latn'
+          ? 'Maxfiylik siyosati'
+          : locale === 'uz-Cyrl'
+            ? 'Махфийлик сиёсати'
+            : 'Политика конфиденциальности';
 
   const handleLogout = async () => {
     try {
@@ -350,8 +377,52 @@ export function AccountPage() {
               <ChevronRight className="h-4 w-4 text-[#8C919B]" />
             </Link>
           )}
+
+          <Link
+            to="/privacy"
+            className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+          >
+            <div className="flex items-center gap-3">
+              <Lock className="h-5 w-5 text-[#525866] dark:text-[#A1A1AA]" />
+              <span className="text-[14px] font-semibold text-[#111111] dark:text-white">
+                {privacyLabel}
+              </span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-[#8C919B]" />
+          </Link>
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className="mk-card p-4 bg-white dark:bg-[#16161B] border border-red-200 dark:border-red-500/30 flex items-center justify-between gap-3 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Trash2 className="h-5 w-5 text-[#DC2626] dark:text-red-400" />
+                <span className="text-[14px] font-semibold text-[#DC2626] dark:text-red-400">
+                  {deleteLabel}
+                </span>
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#DC2626]/70" />
+            </button>
+          ) : (
+            <Link
+              to="/delete-account"
+              className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+            >
+              <div className="flex items-center gap-3">
+                <Trash2 className="h-5 w-5 text-[#DC2626] dark:text-red-400" />
+                <span className="text-[14px] font-semibold text-[#111111] dark:text-white">
+                  {deleteLabel}
+                </span>
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#8C919B]" />
+            </Link>
+          )}
         </div>
       </section>
+
+      <DeleteAccountModal open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </main>
   );
 }

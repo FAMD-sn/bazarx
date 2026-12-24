@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BAZARX</string>
+    <string name="title_activity_main">BAZARX</string>
+    <string name="package_name">com.dorosfamd.marketplace</string>
+    <string name="custom_url_scheme">com.dorosfamd.marketplace</string>
+</resources>

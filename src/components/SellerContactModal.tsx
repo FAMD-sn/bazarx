@@ -32,8 +32,16 @@ export function SellerContactModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const onAndroidBack = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('bazarx:android-back', onAndroidBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('bazarx:android-back', onAndroidBack);
+    };
   }, [open, onClose]);
 
   if (!open) return null;

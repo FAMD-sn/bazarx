@@ -38,6 +38,9 @@ const ARRAY_COLLECTIONS = [
   'notifications',
   'pushSubscriptions',
   'dailyReadQuotas',
+  'reviews',
+  'reviewRateEvents',
+  'refreshSessions',
 ] as const;
 
 type ArrayCollectionKey = (typeof ARRAY_COLLECTIONS)[number];

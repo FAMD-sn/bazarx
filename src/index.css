@@ -380,6 +380,12 @@ html.dark .mk-skeleton {
 
 button, a, select, input, textarea {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, [role="button"], nav a {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 @keyframes bz-fade-up {

@@ -1337,6 +1337,122 @@ class BazarxDatabase {
     }
   }
 
+  public deleteUserAccountPermanently(userId: string): {
+    deleted: boolean;
+    deletedStores: number;
+    deletedProducts: number;
+    deletedImageUrls: string[];
+  } {
+    const targetUser = this.data.users.find((u) => u.id === userId);
+    if (!targetUser) {
+      return { deleted: false, deletedStores: 0, deletedProducts: 0, deletedImageUrls: [] };
+    }
+
+    const ownedStoreIds = new Set(
+      this.data.stores.filter((s) => s.ownerUserId === userId).map((s) => s.id)
+    );
+    const ownedProducts = this.data.products.filter(
+      (p) => p.ownerUserId === userId || ownedStoreIds.has(p.storeId)
+    );
+    const ownedProductIds = new Set(ownedProducts.map((p) => p.id));
+    const deletedImageUrls = ownedProducts.flatMap((p) =>
+      Array.isArray(p.images) ? p.images : []
+    );
+
+    const removedConvIds = new Set(
+      this.data.conversations
+        .filter((c) => {
+          const rec = c as unknown as {
+            buyerId?: string;
+            sellerId?: string;
+            buyerUserId?: string;
+            sellerUserId?: string;
+            storeId?: string;
+            participantIds?: string[];
+          };
+          return (
+            rec.buyerId === userId ||
+            rec.sellerId === userId ||
+            rec.buyerUserId === userId ||
+            rec.sellerUserId === userId ||
+            (rec.storeId && ownedStoreIds.has(rec.storeId)) ||
+            (Array.isArray(rec.participantIds) && rec.participantIds.includes(userId))
+          );
+        })
+        .map((c) => c.id)
+    );
+
+    // Purge user & all related records
+    this.data.users = this.data.users.filter((u) => u.id !== userId);
+    this.data.sessions = this.data.sessions.filter((s) => s.userId !== userId);
+    if (Array.isArray(this.data.refreshSessions)) {
+      this.data.refreshSessions = this.data.refreshSessions.filter((s) => s.userId !== userId);
+    }
+    this.data.businesses = this.data.businesses.filter((b) => b.ownerUserId !== userId);
+    this.data.stores = this.data.stores.filter((s) => s.ownerUserId !== userId);
+    this.data.products = this.data.products.filter((p) => !ownedProductIds.has(p.id));
+    this.data.subscriptions = this.data.subscriptions.filter((s) => !ownedStoreIds.has(s.storeId));
+    this.data.adBookings = this.data.adBookings.filter(
+      (b) => !ownedStoreIds.has(b.storeId) && (!b.productId || !ownedProductIds.has(b.productId))
+    );
+    this.data.paymentOrders = this.data.paymentOrders.filter(
+      (o) => o.userId !== userId && !ownedStoreIds.has(o.storeId)
+    );
+    this.data.orderInquiries = this.data.orderInquiries.filter(
+      (o) => o.buyerUserId !== userId && !ownedStoreIds.has(o.storeId)
+    );
+    this.data.telegramVerifications = this.data.telegramVerifications.filter(
+      (t) => t.userId !== userId
+    );
+    this.data.conversations = this.data.conversations.filter((c) => !removedConvIds.has(c.id));
+    this.data.messages = this.data.messages.filter((m) => {
+      const rec = m as unknown as { conversationId?: string; senderId?: string; senderUserId?: string };
+      return (
+        !removedConvIds.has(rec.conversationId || '') &&
+        rec.senderId !== userId &&
+        rec.senderUserId !== userId
+      );
+    });
+    if (Array.isArray(this.data.reviews)) {
+      this.data.reviews = this.data.reviews.filter(
+        (r) => r.userId !== userId && !ownedProductIds.has(r.productId)
+      );
+    }
+    this.data.notifications = this.data.notifications.filter((n) => n.userId !== userId);
+    this.data.pushSubscriptions = this.data.pushSubscriptions.filter((p) => p.userId !== userId);
+    this.data.reports = this.data.reports.filter((r) => {
+      const rec = r as unknown as { reporterUserId?: string; targetId?: string };
+      return (
+        rec.reporterUserId !== userId &&
+        !ownedProductIds.has(rec.targetId || '') &&
+        !ownedStoreIds.has(rec.targetId || '')
+      );
+    });
+
+    // Clean deleted product IDs from other users' saved lists
+    if (ownedProductIds.size > 0 || ownedStoreIds.size > 0) {
+      for (const u of this.data.users) {
+        if (ownedProductIds.size > 0) {
+          u.favoriteProductIds = (u.favoriteProductIds || []).filter((id) => !ownedProductIds.has(id));
+          u.savedForContactIds = (u.savedForContactIds || []).filter((id) => !ownedProductIds.has(id));
+          u.recentlyViewedIds = (u.recentlyViewedIds || []).filter((id) => !ownedProductIds.has(id));
+        }
+        if (ownedStoreIds.size > 0) {
+          u.favoriteStoreIds = (u.favoriteStoreIds || []).filter((id) => !ownedStoreIds.has(id));
+        }
+        u.blockedUserIds = (u.blockedUserIds || []).filter((id) => id !== userId);
+      }
+    }
+
+    this.save();
+    return {
+      deleted: true,
+      deletedStores: ownedStoreIds.size,
+      deletedProducts: ownedProductIds.size,
+      deletedImageUrls,
+    };
+  }
+
   public checkAndRecordReviewRateLimit(
     ipHash: string,
     limit = 5,
