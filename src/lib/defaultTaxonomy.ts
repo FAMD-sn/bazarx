@@ -1,4 +1,5 @@
 import type { AppMeta, Category, RegionInfo } from './types';
+import { STATIC_LEVEL3_CATEGORIES } from './taxonomyLevel3';
 
 export const STATIC_REGIONS: RegionInfo[] = [
   {
@@ -420,6 +421,7 @@ export const STATIC_CATEGORIES: Category[] = [
     sortOrder: 3,
     name: { ru: 'Услуги', tg: 'Хизматрасониҳо', 'uz-Latn': 'Xizmatlar', 'uz-Cyrl': 'Хизматлар', en: 'Services' },
   },
+  ...STATIC_LEVEL3_CATEGORIES,
 ];
 
 // Used only as fallback taxonomy when running as a static preview (e.g. GitHub Pages)

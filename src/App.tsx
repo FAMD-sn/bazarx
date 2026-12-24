@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { BrandMark } from './components/BrandMark';
 import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
@@ -16,6 +16,9 @@ import { ProductPage } from './pages/ProductPage';
 import { StorePage } from './pages/StorePage';
 
 // Lazy-load secondary & heavy portals so the initial mobile bundle stays fast and light
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountPage }))
+);
 const AdminPortal = lazy(() =>
   import('./pages/AdminPortal').then((m) => ({ default: m.AdminPortal }))
 );
@@ -33,6 +36,9 @@ const FavoritesPage = lazy(() =>
 );
 const LegalPage = lazy(() =>
   import('./pages/LegalPage').then((m) => ({ default: m.LegalPage }))
+);
+const SellerLandingPage = lazy(() =>
+  import('./pages/SellerLandingPage').then((m) => ({ default: m.SellerLandingPage }))
 );
 const SellerPortal = lazy(() =>
   import('./pages/SellerPortal').then((m) => ({ default: m.SellerPortal }))
@@ -67,9 +73,52 @@ function ServiceWorkerNavigator() {
   return null;
 }
 
-export default function App() {
+function AppShell() {
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const { pathname } = useLocation();
+  const isStandaloneSellerLanding = pathname === '/for-sellers';
 
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
+      {!isStandaloneSellerLanding && (
+        <>
+          <Header onOpenCatalog={() => setCatalogOpen(true)} />
+          <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
+        </>
+      )}
+      <div className="flex-1">
+        <Suspense fallback={<RouteLoader />}>
+          <Routes>
+            <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+            <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/category/:slug" element={<CategoryPage />} />
+            <Route path="/product/:slug" element={<ProductPage />} />
+            <Route path="/store/:slug" element={<StorePage />} />
+            <Route path="/favorites" element={<FavoritesPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/app" element={<DownloadAppPage />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/for-sellers" element={<SellerLandingPage />} />
+            <Route path="/seller" element={<SellerPortal />} />
+            <Route path="/admin" element={<AdminPortal />} />
+            <Route path="/legal" element={<LegalPage />} />
+            <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+          </Routes>
+        </Suspense>
+      </div>
+      {!isStandaloneSellerLanding && (
+        <>
+          <Footer />
+          <NotificationOptInBanner />
+          <MobileBottomNav onOpenCatalog={() => setCatalogOpen(true)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
   const baseUrl = import.meta.env.BASE_URL;
   const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
 
@@ -79,32 +128,7 @@ export default function App() {
         <ServiceWorkerNavigator />
         <PwaLifecycleBridge />
         <ScrollToTop />
-        <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
-          <Header onOpenCatalog={() => setCatalogOpen(true)} />
-          <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
-          <div className="flex-1">
-            <Suspense fallback={<RouteLoader />}>
-              <Routes>
-                <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-                <Route path="/catalog" element={<CatalogPage />} />
-                <Route path="/category/:slug" element={<CategoryPage />} />
-                <Route path="/product/:slug" element={<ProductPage />} />
-                <Route path="/store/:slug" element={<StorePage />} />
-                <Route path="/favorites" element={<FavoritesPage />} />
-                <Route path="/chat" element={<ChatPage />} />
-                <Route path="/app" element={<DownloadAppPage />} />
-                <Route path="/auth" element={<AuthPage />} />
-                <Route path="/seller" element={<SellerPortal />} />
-                <Route path="/admin" element={<AdminPortal />} />
-                <Route path="/legal" element={<LegalPage />} />
-                <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-              </Routes>
-            </Suspense>
-          </div>
-          <Footer />
-          <NotificationOptInBanner />
-          <MobileBottomNav onOpenCatalog={() => setCatalogOpen(true)} />
-        </div>
+        <AppShell />
       </BrowserRouter>
     </AppStateProvider>
   );

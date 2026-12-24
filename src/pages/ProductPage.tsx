@@ -15,16 +15,17 @@ import {
   Plus,
   Send,
   Share2,
+  Star,
   Truck,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatDeliverySummary, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
-import { ContactChannels } from '../components/ContactChannels';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
+import { ProductReviews } from '../components/ProductReviews';
+import { SellerContactModal } from '../components/SellerContactModal';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
-import { buildSafeExternalHref, buildSafeTelHref } from '../lib/contacts';
 import {
   formatApproxConversion,
   formatMoney,
@@ -33,7 +34,8 @@ import {
   t,
 } from '../lib/i18n';
 import { ordT } from '../lib/orderI18n';
-import { buildClientOrderDraft, buildPrefilledTelegramUrl } from '../lib/orderMessage';
+import { buildClientOrderDraft } from '../lib/orderMessage';
+import { getUxCopy } from '../lib/sellerLandingI18n';
 import type { Locale, OrderInquiryItem, ProductItem } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
@@ -47,10 +49,15 @@ export function ProductPage() {
     apiFetch,
     refreshUser,
     toast,
+    token,
+    isFavorite,
+    toggleFavorite,
+    trackProductView,
     cart,
     incrementCart,
     decrementCart,
   } = useApp();
+  const ux = getUxCopy(locale);
   const navigate = useNavigate();
 
   const [product, setProduct] = useState<ProductItem | null>(null);
@@ -62,6 +69,8 @@ export function ProductPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Inaccurate listing');
   const [reportDetails, setReportDetails] = useState('');
+  const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [liveReviewStats, setLiveReviewStats] = useState<{ avgRating: number; reviewCount: number } | null>(null);
 
   // Quick Order composer state
   const [orderQty, setOrderQty] = useState(1);
@@ -100,7 +109,12 @@ export function ProductPage() {
         setActiveImage(0);
         setFailedSrcs({});
         setGeneratedOrderCode(null);
+        setLiveReviewStats({
+          avgRating: res.product.avgRating || 0,
+          reviewCount: res.product.reviewCount || 0,
+        });
         setOrderQty(1);
+        trackProductView(res.product.id);
         document.title = `${res.product.translations[locale]?.title || res.product.brand} — BAZARX`;
       })
       .catch(() => {
@@ -112,7 +126,7 @@ export function ProductPage() {
     return () => {
       alive = false;
     };
-  }, [slug, apiFetch, locale]);
+  }, [slug, apiFetch, locale, trackProductView]);
 
   if (loading) {
     return (
@@ -151,10 +165,12 @@ export function ProductPage() {
   const text = product.translations[viewLang] || product.translations.ru || product.translations.en;
   const rate = meta?.settings.uzsPerTjs || 1185;
   const approx = formatApproxConversion(product.price, product.currency, rate, locale);
-  const isFav = user?.favoriteProductIds.includes(product.id) ?? false;
+  const isFav = isFavorite(product.id);
   const isSavedList = user?.savedForContactIds.includes(product.id) ?? false;
   const isCrossBorder = countryFilter !== 'ALL' && countryFilter !== product.country;
   const qty = cart[product.id] || 0;
+  const displayRating = liveReviewStats?.avgRating ?? product.avgRating ?? 0;
+  const displayReviewCount = liveReviewStats?.reviewCount ?? product.reviewCount ?? 0;
 
   const availabilityLabel =
     product.availability === 'IN_STOCK'
@@ -194,12 +210,14 @@ export function ProductPage() {
       return { inquiry: null, messageText: liveOrderDraft };
     }
     try {
-      const token =
-        typeof window !== 'undefined' ? localStorage.getItem('bazarx_token') : null;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BAZARX',
+      };
       if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(apiUrl('/api/orders/inquiry'), {
         method: 'POST',
+        credentials: 'include',
         headers,
         keepalive: true,
         body: JSON.stringify({
@@ -283,12 +301,8 @@ export function ProductPage() {
   };
 
   const handleToggleFav = async () => {
-    if (!user) {
-      navigate('/auth');
-      return;
-    }
-    await apiFetch(`/api/favorites/products/${product.id}`, { method: 'POST' });
-    await refreshUser();
+    const saved = await toggleFavorite(product.id);
+    toast(saved ? t(locale, 'inFavorites') : t(locale, 'tabFavorites'), 'success');
   };
 
   const handleToggleSavedList = async () => {
@@ -492,6 +506,16 @@ export function ProductPage() {
                 )}
               </button>
               <span className="font-semibold text-[#0F8A43]">{availabilityLabel}</span>
+              {displayReviewCount > 0 && (
+                <a
+                  href="#reviews"
+                  className="inline-flex items-center gap-1 font-semibold text-[#111111] dark:text-white hover:underline tabular-nums"
+                >
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                  {displayRating.toFixed(1)}
+                  <span className="font-normal text-[#8C919B]">({displayReviewCount})</span>
+                </a>
+              )}
               <span className="inline-flex items-center gap-0.5">
                 <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />{' '}
                 {product.country} · {getCityLabel(meta?.regions || [], product.city, locale)}
@@ -708,21 +732,14 @@ export function ProductPage() {
                 )}
               </div>
 
-              <ContactChannels
-                contacts={product.store.contacts}
-                productId={product.id}
-                prefillText={liveOrderDraft}
-                onChannelClick={(ch) => {
-                  if (ch !== 'WEBSITE') {
-                    void recordOrderInquiry(ch);
-                  } else {
-                    void recordOrderInquiry('COPY');
-                  }
-                }}
-                onOpenChat={handleOpenChat}
-                showHeading
-                showNote
-              />
+              <button
+                type="button"
+                onClick={() => setContactModalOpen(true)}
+                className="w-full h-12 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#0F8A43] hover:bg-[#0B7137] text-[14px] font-bold text-white shadow-sm transition-colors cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" strokeWidth={2} />
+                <span>{ux.contactSellerBtn}</span>
+              </button>
             </div>
           )}
 
@@ -768,9 +785,14 @@ export function ProductPage() {
         </aside>
       </div>
 
+      <ProductReviews
+        productId={product.id}
+        onStatsChange={(stats) => setLiveReviewStats(stats)}
+      />
+
       {similar.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-[20px] font-extrabold text-[#111111]">
+          <h2 className="font-display text-[20px] font-extrabold text-[#111111] dark:text-white">
             {t(locale, 'similarProducts')}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
@@ -781,62 +803,43 @@ export function ProductPage() {
         </section>
       )}
 
+      {product.store && (
+        <SellerContactModal
+          open={contactModalOpen}
+          onClose={() => setContactModalOpen(false)}
+          store={product.store}
+          productId={product.id}
+          prefillText={liveOrderDraft}
+          onOpenChat={handleOpenChat}
+          onChannelClick={(ch) => {
+            if (ch !== 'WEBSITE') {
+              void recordOrderInquiry(ch);
+            } else {
+              void recordOrderInquiry('COPY');
+            }
+          }}
+        />
+      )}
+
       {/* Mobile Sticky CTA Bar */}
-      {(() => {
-        const mobileTel = buildSafeTelHref(product.store?.contacts.phone);
-        const rawMobileTg = buildSafeExternalHref(product.store?.contacts.telegram);
-        const mobileTg = rawMobileTg
-          ? buildPrefilledTelegramUrl(rawMobileTg, liveOrderDraft) || rawMobileTg
-          : null;
-        return (
-          <div className="fixed bottom-[54px] inset-x-0 z-30 lg:hidden bg-white/[0.94] backdrop-blur-xl border-t border-black/[0.06] px-3 py-2 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="font-display text-[17px] font-extrabold text-[#111111] tabular-nums truncate">
-                {formatMoney(product.price * orderQty, product.currency, locale)}
-              </div>
-              <div className="text-[11px] text-[#8C919B] truncate">
-                {orderQty > 1 ? `${orderQty} × ${formatMoney(product.price, product.currency, locale)}` : approx.label}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {mobileTg && (
-                <a
-                  href={mobileTg}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => {
-                    void recordOrderInquiry('TELEGRAM');
-                  }}
-                  aria-label="Telegram"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#229ED9] text-white"
-                >
-                  <Send className="w-4 h-4" strokeWidth={1.75} />
-                </a>
-              )}
-              {mobileTel && (
-                <a
-                  href={mobileTel}
-                  onClick={() => {
-                    void recordOrderInquiry('PHONE');
-                  }}
-                  aria-label={uxT(locale, 'chCall')}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#F0F1F4] text-[#111111]"
-                >
-                  <Phone className="w-4 h-4" strokeWidth={1.75} />
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={handleOpenChat}
-                className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white cursor-pointer"
-              >
-                <MessageSquare className="w-4 h-4" strokeWidth={1.75} />
-                {uxT(locale, 'chChat')}
-              </button>
-            </div>
+      <div className="fixed bottom-[58px] inset-x-0 z-30 lg:hidden bg-white/[0.95] dark:bg-[#111114]/[0.95] backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.1] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white tabular-nums truncate">
+            {formatMoney(product.price * orderQty, product.currency, locale)}
           </div>
-        );
-      })()}
+          <div className="text-[11px] text-[#8C919B] truncate">
+            {orderQty > 1 ? `${orderQty} × ${formatMoney(product.price, product.currency, locale)}` : approx.label}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setContactModalOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] bg-[#0F8A43] hover:bg-[#0B7137] px-4 h-10 text-[13px] font-bold text-white cursor-pointer"
+        >
+          <MessageSquare className="w-4 h-4" strokeWidth={2} />
+          <span>{ux.contactSellerBtn}</span>
+        </button>
+      </div>
     </main>
   );
 }

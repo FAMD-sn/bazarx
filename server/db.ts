@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { generateSkuPrefix, hashPassword, hashToken } from './auth.ts';
 import { buildAllRegions } from './cities.ts';
+import { buildLevel3Categories } from './taxonomyLevel3.ts';
 import {
   initFirebaseAdmin,
   isFirebaseConfigured,
@@ -453,6 +454,7 @@ function buildCategories(): Category[] {
         en: 'Services',
       },
     },
+    ...buildLevel3Categories(),
   ];
 }
 
@@ -849,6 +851,9 @@ function buildCleanDb(): DatabaseSchema {
     notifications: [],
     pushSubscriptions: [],
     dailyReadQuotas: [],
+    reviews: [],
+    reviewRateEvents: [],
+    refreshSessions: [],
     regions: buildRegions(),
     settings: {
       platformCommissionPercent: 0,
@@ -950,10 +955,28 @@ class BazarxDatabase {
       this.data.dailyReadQuotas = [];
       changed = true;
     }
+    if (!Array.isArray(this.data.reviews)) {
+      this.data.reviews = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.data.reviewRateEvents)) {
+      this.data.reviewRateEvents = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.data.refreshSessions)) {
+      this.data.refreshSessions = [];
+      changed = true;
+    }
     const cutoffDay = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const freshQuotas = this.data.dailyReadQuotas.filter((q) => q && q.day >= cutoffDay);
     if (freshQuotas.length !== this.data.dailyReadQuotas.length) {
       this.data.dailyReadQuotas = freshQuotas;
+      changed = true;
+    }
+    const twoHoursAgo = Date.now() - 2 * 3_600_000;
+    const freshReviewEvents = this.data.reviewRateEvents.filter((e) => e && e.createdAt >= twoHoursAgo);
+    if (freshReviewEvents.length !== this.data.reviewRateEvents.length) {
+      this.data.reviewRateEvents = freshReviewEvents;
       changed = true;
     }
     // Prune expired sessions and cap audit logs & notifications to keep Firestore reads/storage minimal
@@ -961,6 +984,11 @@ class BazarxDatabase {
     const freshSessions = (this.data.sessions || []).filter((s) => s.expiresAt > nowIso);
     if (freshSessions.length !== (this.data.sessions || []).length) {
       this.data.sessions = freshSessions;
+      changed = true;
+    }
+    const freshRefresh = (this.data.refreshSessions || []).filter((s) => s && s.expiresAt > nowIso);
+    if (freshRefresh.length !== (this.data.refreshSessions || []).length) {
+      this.data.refreshSessions = freshRefresh;
       changed = true;
     }
     if (this.data.auditLogs && this.data.auditLogs.length > 300) {
@@ -1023,16 +1051,18 @@ class BazarxDatabase {
       changed = true;
     }
 
-    // Upgrade categories to exact 6-category taxonomy if outdated
+    // Upgrade categories to exact 6-category 3-level taxonomy if outdated
     const topSlugs = new Set(
       this.data.categories.filter((c) => !c.parentId).map((c) => c.slug)
     );
+    const hasLevel3 = this.data.categories.some((c) => c.id.startsWith('ssub_'));
     if (
       topSlugs.size !== 6 ||
       !topSlugs.has('wardrobe') ||
       !topSlugs.has('beauty-health-sport') ||
       !topSlugs.has('family-leisure') ||
-      !topSlugs.has('classifieds')
+      !topSlugs.has('classifieds') ||
+      !hasLevel3
     ) {
       this.data.categories = buildCategories();
       changed = true;
@@ -1239,6 +1269,107 @@ class BazarxDatabase {
     const tokenHash = hashToken(rawToken);
     this.data.sessions = this.data.sessions.filter((s) => s.tokenHash !== tokenHash);
     this.save();
+  }
+
+  public createRefreshSession(userId: string, tokenHash: string, userAgentHash?: string) {
+    const now = Date.now();
+    const expiresAt = new Date(now + 30 * 86_400_000).toISOString();
+    const createdAt = new Date(now).toISOString();
+    if (!Array.isArray(this.data.refreshSessions)) this.data.refreshSessions = [];
+    this.data.refreshSessions = this.data.refreshSessions.filter(
+      (s) => s && new Date(s.expiresAt).getTime() > now
+    );
+    // Keep at most 10 active device sessions per user
+    const others = this.data.refreshSessions.filter((s) => s.userId !== userId);
+    const mine = this.data.refreshSessions
+      .filter((s) => s.userId === userId)
+      .slice(-9);
+    this.data.refreshSessions = [
+      ...others,
+      ...mine,
+      { tokenHash, userId, expiresAt, createdAt, userAgentHash },
+    ];
+    this.save();
+    return expiresAt;
+  }
+
+  public rotateRefreshSession(
+    oldRawToken: string,
+    newTokenHash: string,
+    userAgentHash?: string
+  ): { user: User; expiresAt: string } | undefined {
+    if (!Array.isArray(this.data.refreshSessions)) return undefined;
+    const oldHash = hashToken(oldRawToken);
+    const now = Date.now();
+    const idx = this.data.refreshSessions.findIndex((s) => s && s.tokenHash === oldHash);
+    if (idx < 0) return undefined;
+    const existing = this.data.refreshSessions[idx];
+    if (new Date(existing.expiresAt).getTime() < now) {
+      this.data.refreshSessions.splice(idx, 1);
+      this.save();
+      return undefined;
+    }
+    const user = this.data.users.find((u) => u.id === existing.userId);
+    if (!user) {
+      this.data.refreshSessions.splice(idx, 1);
+      this.save();
+      return undefined;
+    }
+    const expiresAt = new Date(now + 30 * 86_400_000).toISOString();
+    this.data.refreshSessions[idx] = {
+      tokenHash: newTokenHash,
+      userId: user.id,
+      expiresAt,
+      createdAt: new Date(now).toISOString(),
+      userAgentHash: userAgentHash || existing.userAgentHash,
+    };
+    this.save();
+    return { user, expiresAt };
+  }
+
+  public removeRefreshSession(rawToken: string) {
+    if (!Array.isArray(this.data.refreshSessions)) return;
+    const tokenHash = hashToken(rawToken);
+    const before = this.data.refreshSessions.length;
+    this.data.refreshSessions = this.data.refreshSessions.filter((s) => s.tokenHash !== tokenHash);
+    if (this.data.refreshSessions.length !== before) {
+      this.save();
+    }
+  }
+
+  public checkAndRecordReviewRateLimit(
+    ipHash: string,
+    limit = 5,
+    windowMs = 3_600_000
+  ): { allowed: boolean; remaining: number; retryAfterSec: number } {
+    if (!Array.isArray(this.data.reviewRateEvents)) {
+      this.data.reviewRateEvents = [];
+    }
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    this.data.reviewRateEvents = this.data.reviewRateEvents.filter((e) => e && e.createdAt >= cutoff);
+    const recentForIp = this.data.reviewRateEvents
+      .filter((e) => e.ipHash === ipHash)
+      .sort((a, b) => a.createdAt - b.createdAt);
+    if (recentForIp.length >= limit) {
+      const oldest = recentForIp[0].createdAt;
+      const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+      return { allowed: false, remaining: 0, retryAfterSec };
+    }
+    this.data.reviewRateEvents.push({
+      id: createId('rre'),
+      ipHash,
+      createdAt: now,
+    });
+    this.save();
+    return { allowed: true, remaining: Math.max(0, limit - recentForIp.length - 1), retryAfterSec: 0 };
+  }
+
+  public getProductReviewStats(productId: string): { avgRating: number; reviewCount: number } {
+    const list = (this.data.reviews || []).filter((r) => r.productId === productId);
+    if (list.length === 0) return { avgRating: 0, reviewCount: 0 };
+    const sum = list.reduce((acc, r) => acc + r.rating, 0);
+    return { avgRating: Math.round((sum / list.length) * 10) / 10, reviewCount: list.length };
   }
 
   public logAudit(

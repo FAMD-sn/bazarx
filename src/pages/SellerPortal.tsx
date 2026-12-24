@@ -40,6 +40,8 @@ import type {
   ProductItem,
   StoreSummary,
 } from '../lib/types';
+import { exportCatalogCsv, exportCatalogExcel, exportCatalogJson } from '../lib/exportCatalog';
+import { getUxCopy } from '../lib/sellerLandingI18n';
 import { clampText, readDraft, useDraftSaver } from '../lib/usePersistentDraft';
 import { uxStatusLabel, uxT } from '../lib/uxI18n';
 
@@ -836,13 +838,25 @@ export function SellerPortal() {
   const handleExportBackup = async () => {
     try {
       const payload = await apiFetch<Record<string, unknown>>('/api/seller/backup');
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `bazarx-catalog-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      exportCatalogJson(payload, new Date().toISOString().slice(0, 10));
+      toast(t(locale, 'saved'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed', 'error');
+    }
+  };
+
+  const handleExportCsv = () => {
+    try {
+      exportCatalogCsv(overview?.products || [], new Date().toISOString().slice(0, 10));
+      toast(t(locale, 'saved'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed', 'error');
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      await exportCatalogExcel(overview?.products || [], new Date().toISOString().slice(0, 10));
       toast(t(locale, 'saved'), 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Export failed', 'error');
@@ -1455,9 +1469,18 @@ export function SellerPortal() {
                 </span>
               )}
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              {overview?.store?.name || t(locale, 'sellerPortalTitle')}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
+                {overview?.store?.name || t(locale, 'sellerPortalTitle')}
+              </h1>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                {getUxCopy(locale).backToStorefront}
+              </Link>
+            </div>
           </div>
 
           {overview?.quota && (
@@ -2777,20 +2800,41 @@ export function SellerPortal() {
 
       {/* TAB: BACKUP */}
       {tab === 'backup' && (
-        <div className="mk-card max-w-xl p-5 sm:p-7 space-y-4">
-          <h2 className="font-display text-lg font-extrabold text-slate-900">
-            {t(locale, 'sellerTabBackup')}
-          </h2>
-          <div className="flex flex-wrap gap-3">
+        <div className="mk-card max-w-2xl p-5 sm:p-7 space-y-5">
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-extrabold text-slate-900">
+              {t(locale, 'sellerTabBackup')}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6E737D]">
+              {getUxCopy(locale).exportSubtitle}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0F8A43] hover:bg-[#0c7237] px-4 py-2.5 text-xs sm:text-sm font-bold text-white cursor-pointer transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              {getUxCopy(locale).exportExcel}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#111111] hover:bg-[#2a2a2e] px-4 py-2.5 text-xs sm:text-sm font-bold text-white cursor-pointer transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              {getUxCopy(locale).exportCsv}
+            </button>
             <button
               type="button"
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#111111] hover:bg-[#2a2a2e] px-5 py-2.5 text-xs sm:text-sm font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 hover:border-black/30 cursor-pointer transition-colors"
             >
               <Download className="h-4 w-4" />
-              {t(locale, 'sellerExportJson')}
+              {getUxCopy(locale).exportJson}
             </button>
-            <label className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-xs sm:text-sm font-bold text-slate-800 hover:border-black/30 cursor-pointer">
+            <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 hover:border-black/30 cursor-pointer transition-colors">
               <Upload className="h-4 w-4" />
               JSON
               <input type="file" accept="application/json" onChange={handleImportBackup} className="hidden" />

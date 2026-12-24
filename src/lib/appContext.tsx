@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl, isStaticWithoutApi, safeParseJson, wsUrl } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
+import { translateApiError } from './errorI18n';
 import {
   getCurrentPushSubscription,
   isPushSupported,
@@ -23,6 +24,7 @@ interface AppStateContextValue {
   meta: AppMeta | null;
   user: PublicUser | null;
   token: string | null;
+  authReady: boolean;
   locale: Locale;
   theme: ThemeMode;
   setTheme: (next: ThemeMode) => void;
@@ -39,11 +41,20 @@ interface AppStateContextValue {
   currencyPreview: CurrencyCode;
   setCurrencyPreview: (c: CurrencyCode) => void;
   toast: (message: string, kind?: 'info' | 'error' | 'success') => void;
+  // Guest + synced Favorites
+  favoriteIds: string[];
+  isFavorite: (productId: string) => boolean;
+  toggleFavorite: (productId: string) => Promise<boolean>;
+  // Recently viewed (works for guests too)
+  recentlyViewedIds: string[];
+  trackProductView: (productId: string) => void;
+  // Cart (works for guests too)
   cart: Record<string, number>;
   cartCount: number;
   setCartQty: (productId: string, qty: number) => void;
   incrementCart: (productId: string) => void;
   decrementCart: (productId: string) => void;
+  clearCart: () => void;
   // Real-time notifications & background Web Push
   notifications: NotificationItem[];
   unreadNotifications: number;
@@ -63,12 +74,29 @@ const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 const CART_STORAGE_KEY = 'bazarx_cart_v1';
 const THEME_STORAGE_KEY = 'bazarx_theme_v1';
+const GUEST_FAVS_KEY = 'bazarx_guest_favs_v1';
+const RECENT_VIEWED_KEY = 'bazarx_recent_v1';
+
+function readStringArray(key: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 100)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [meta, setMeta] = useState<AppMeta | null>(STATIC_META_FALLBACK);
-  // Bearer token held strictly in memory (never localStorage) per security policy
+  // Bearer access token held strictly in memory (never localStorage); persistent login uses HttpOnly refresh cookie
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [pushSupported] = useState<boolean>(() => isPushSupported());
@@ -85,6 +113,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     return 'ru';
   });
+  const localeRef = useRef<Locale>(locale);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     if (typeof window === 'undefined') return 'light';
@@ -120,6 +152,43 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
+
+  // Guest favorites (localStorage) — works without signing in, syncs automatically upon login
+  const [guestFavs, setGuestFavs] = useState<string[]>(() => readStringArray(GUEST_FAVS_KEY));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(GUEST_FAVS_KEY, JSON.stringify(guestFavs.slice(0, 100)));
+    } catch {
+      // ignore
+    }
+  }, [guestFavs]);
+
+  // Recently viewed (localStorage) — works for guests and signed-in users
+  const [localRecent, setLocalRecent] = useState<string[]>(() => readStringArray(RECENT_VIEWED_KEY));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RECENT_VIEWED_KEY, JSON.stringify(localRecent.slice(0, 24)));
+    } catch {
+      // ignore
+    }
+  }, [localRecent]);
+
+  const trackProductView = useCallback((productId: string) => {
+    if (!productId) return;
+    setLocalRecent((prev) => [productId, ...prev.filter((id) => id !== productId)].slice(0, 24));
+  }, []);
+
+  const recentlyViewedIds = useMemo(() => {
+    const merged = [...localRecent, ...(user?.recentlyViewedIds || [])];
+    return Array.from(new Set(merged)).slice(0, 24);
+  }, [localRecent, user?.recentlyViewedIds]);
+
+  const favoriteIds = useMemo(() => {
+    if (user) {
+      return Array.from(new Set([...(user.favoriteProductIds || []), ...guestFavs]));
+    }
+    return guestFavs;
+  }, [user, guestFavs]);
 
   const [cart, setCart] = useState<Record<string, number>>(() => {
     if (typeof window === 'undefined') return {};
@@ -173,6 +242,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const clearCart = useCallback(() => {
+    setCart({});
+  }, []);
+
   const cartCount = useMemo(
     () => Object.values(cart).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0),
     [cart]
@@ -193,13 +266,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const apiFetch = useCallback(
     async <T = unknown,>(path: string, init: RequestInit = {}): Promise<T> => {
       const headers = new Headers(init.headers || {});
+      headers.set('X-Requested-With', 'BAZARX');
       if (!headers.has('Content-Type') && init.body && typeof init.body === 'string') {
         headers.set('Content-Type', 'application/json');
       }
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
       }
-      const res = await fetch(apiUrl(path), { credentials: 'include', ...init, headers });
+      let res: Response;
+      try {
+        res = await fetch(apiUrl(path), { credentials: 'include', ...init, headers });
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : 'Network error';
+        throw new Error(translateApiError(raw, localeRef.current));
+      }
       const contentType = res.headers.get('content-type') || '';
       const payload = contentType.includes('application/json') ? await res.json() : await res.text();
       if (!res.ok) {
@@ -219,11 +299,51 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
-        throw new Error(message);
+        throw new Error(translateApiError(message, localeRef.current));
       }
       return payload as T;
     },
     [token]
+  );
+
+  const isFavorite = useCallback(
+    (productId: string) => favoriteIds.includes(productId),
+    [favoriteIds]
+  );
+
+  const toggleFavorite = useCallback(
+    async (productId: string): Promise<boolean> => {
+      if (!token || !user || isStaticWithoutApi()) {
+        let added = false;
+        setGuestFavs((prev) => {
+          if (prev.includes(productId)) {
+            added = false;
+            return prev.filter((id) => id !== productId);
+          }
+          added = true;
+          return [productId, ...prev].slice(0, 100);
+        });
+        return added;
+      }
+      try {
+        const res = await apiFetch<{ saved: boolean; favoriteProductIds: string[] }>(
+          `/api/favorites/products/${productId}`,
+          { method: 'POST' }
+        );
+        setUser((prev) =>
+          prev ? { ...prev, favoriteProductIds: res.favoriteProductIds } : prev
+        );
+        setGuestFavs((prev) => prev.filter((id) => id !== productId));
+        return res.saved;
+      } catch {
+        // Fallback to local favorite if offline
+        setGuestFavs((prev) =>
+          prev.includes(productId) ? prev.filter((id) => id !== productId) : [productId, ...prev]
+        );
+        return false;
+      }
+    },
+    [token, user, apiFetch]
   );
 
   const refreshMeta = useCallback(async () => {
@@ -250,6 +370,67 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
     }
   }, [apiFetch, token]);
+
+  // Persistent auto-login on boot via HttpOnly rotating refresh cookie
+  useEffect(() => {
+    if (isStaticWithoutApi()) {
+      setAuthReady(true);
+      return;
+    }
+    let alive = true;
+    fetch(apiUrl('/api/auth/refresh'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'BAZARX' },
+    })
+      .then(async (res) => {
+        if (!alive || !res.ok) return;
+        const { isJson, data } = await safeParseJson<{ token?: string; user?: PublicUser }>(res);
+        if (isJson && data?.token && data?.user) {
+          setToken(data.token);
+          setUser(data.user);
+          if (!window.localStorage.getItem('bazarx_locale')) {
+            setLocaleState(data.user.preferredLocale);
+          }
+          setCurrencyPreview(data.user.preferredCurrency);
+        }
+      })
+      .catch(() => {
+        // Not signed in or offline
+      })
+      .finally(() => {
+        if (alive) setAuthReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Merge guest favorites & cart IDs into the server account after login
+  const syncDoneForUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!token || !user || isStaticWithoutApi()) {
+      syncDoneForUserRef.current = null;
+      return;
+    }
+    if (syncDoneForUserRef.current === user.id) return;
+    syncDoneForUserRef.current = user.id;
+    const localFavIds = readStringArray(GUEST_FAVS_KEY);
+    if (localFavIds.length === 0) return;
+    apiFetch<{ favoriteProductIds: string[] }>('/api/favorites/sync', {
+      method: 'POST',
+      body: JSON.stringify({ favoriteProductIds: localFavIds }),
+    })
+      .then((res) => {
+        setUser((prev) =>
+          prev ? { ...prev, favoriteProductIds: res.favoriteProductIds } : prev
+        );
+        setGuestFavs([]);
+      })
+      .catch(() => {
+        // Keep local copy for retry
+      });
+  }, [token, user, apiFetch]);
 
   const refreshNotifications = useCallback(async () => {
     if (!token || isStaticWithoutApi()) {
@@ -477,6 +658,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         meta,
         user,
         token,
+        authReady,
         locale,
         theme,
         setTheme,
@@ -493,11 +675,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         currencyPreview,
         setCurrencyPreview,
         toast,
+        favoriteIds,
+        isFavorite,
+        toggleFavorite,
+        recentlyViewedIds,
+        trackProductView,
         cart,
         cartCount,
         setCartQty,
         incrementCart,
         decrementCart,
+        clearCart,
         notifications,
         unreadNotifications,
         refreshNotifications,
@@ -518,10 +706,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           role="status"
           className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 rounded-xl border px-4 py-3 text-sm font-medium transition-opacity max-w-md shadow-lg ${
             toastMsg.kind === 'error'
-              ? 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/40 dark:bg-red-950/90 dark:text-red-100'
               : toastMsg.kind === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-neutral-200 bg-[#111111] text-white'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-100'
+                : 'border-neutral-200 bg-[#111111] text-white dark:border-white/20 dark:bg-white dark:text-[#111111]'
           }`}
         >
           {toastMsg.text}

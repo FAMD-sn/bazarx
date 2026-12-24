@@ -106,6 +106,7 @@ export interface ProductItem {
   sku: string;
   categoryId: string;
   subcategoryId?: string;
+  subsubcategoryId?: string;
   brand: string;
   model: string;
   condition: 'NEW' | 'OPEN_BOX' | 'REFURBISHED';
@@ -136,11 +137,26 @@ export interface ProductItem {
   categoryName?: LocalizedText | null;
   subcategorySlug?: string;
   subcategoryName?: LocalizedText | null;
+  subsubcategorySlug?: string;
+  subsubcategoryName?: LocalizedText | null;
+  avgRating?: number;
+  reviewCount?: number;
   viewsCount: number;
   contactClicks: number;
   favoriteCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductReviewItem {
+  id: string;
+  productId: string;
+  userId?: string;
+  authorName: string;
+  isVerifiedBuyer: boolean;
+  rating: number;
+  comment: string;
+  createdAt: string;
 }
 
 export interface SubscriptionPlan {

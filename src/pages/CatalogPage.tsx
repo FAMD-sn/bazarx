@@ -1,521 +1,870 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { SearchableCitySelect } from '../components/CityPicker';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronRight, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
+import { FlagIcon } from '../components/FlagIcon';
 import { Pagination } from '../components/Pagination';
 import { ProductCard } from '../components/ProductCard';
-import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
-import { formatMoney, pickLocalized, t } from '../lib/i18n';
-import { ordStatusLabel, ordT } from '../lib/orderI18n';
-import type { CountryCode, OrderInquiryItem, ProductItem } from '../lib/types';
+import {
+  getConditionLabel,
+  getDynamicFiltersForCategory,
+  getPopularBrandsForCategory,
+  serializeAttrFilters,
+} from '../lib/categoryFilters';
+import { pickLocalized, t } from '../lib/i18n';
+import { getUxCopy } from '../lib/sellerLandingI18n';
+import type { OrderInquiryItem, ProductItem } from '../lib/types';
 
-export function CatalogPage() {
-  const { meta, locale, countryFilter } = useApp();
-  const [params, setParams] = useSearchParams();
+export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string }) {
+  const { locale, meta, countryFilter, setCountryFilter, cityFilter, setCityFilter, token } = useApp();
+  const ux = getUxCopy(locale);
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [query, setQuery] = useState(params.get('q') || '');
-  const [category, setCategory] = useState(params.get('category') || '');
-  const [subcategory, setSubcategory] = useState(params.get('subcategory') || '');
-  const [country, setCountry] = useState(
-    params.get('country') || (countryFilter === 'ALL' ? '' : countryFilter)
-  );
-  const [city, setCity] = useState(params.get('city') || '');
-  const [availability, setAvailability] = useState(params.get('availability') || '');
-  const [minPrice, setMinPrice] = useState(params.get('minPrice') || '');
-  const [maxPrice, setMaxPrice] = useState(params.get('maxPrice') || '');
-  const [sort, setSort] = useState(params.get('sort') || 'featured');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const initialQ = searchParams.get('q') || '';
+  const initialCategory = fixedCategorySlug || searchParams.get('category') || '';
+  const initialSub = searchParams.get('subcategory') || '';
+  const initialSubSub = searchParams.get('subsubcategory') || '';
+  const initialSort = searchParams.get('sort') || 'featured';
+  const initialAi = searchParams.get('ai') === '1';
+
+  const [category, setCategory] = useState(initialCategory);
+  const [subcategory, setSubcategory] = useState(initialSub);
+  const [subsubcategory, setSubsubcategory] = useState(initialSubSub);
+  const [currency, setCurrency] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [condition, setCondition] = useState('');
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [selectedAttrs, setSelectedAttrs] = useState<Record<string, string[]>>({});
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [sort, setSort] = useState(initialSort);
+  const [page, setPage] = useState(1);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const [items, setItems] = useState<ProductItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(Math.max(1, Number(params.get('page')) || 1));
   const [totalPages, setTotalPages] = useState(1);
-  const PAGE_SIZE = 20;
   const [matchedOrder, setMatchedOrder] = useState<OrderInquiryItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [aiNote, setAiNote] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-
-  const allCategories = meta?.categories || [];
-  const topCategories = allCategories
-    .filter((c) => !c.parentId)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-  const activeTop = topCategories.find((c) => c.slug === category);
-  const subCategories = activeTop
-    ? allCategories
-        .filter((c) => c.parentId === activeTop.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-    : [];
+  const [apiUnavailable, setApiUnavailable] = useState(false);
+  const [quotaError, setQuotaError] = useState<string | null>(null);
+  const [aiParsedSummary, setAiParsedSummary] = useState<string | null>(null);
+  const filterKeyRef = useRef('');
 
   useEffect(() => {
-    setQuery(params.get('q') || '');
-    setCategory(params.get('category') || '');
-    setSubcategory(params.get('subcategory') || '');
-    setPage(Math.max(1, Number(params.get('page')) || 1));
-  }, [params]);
+    setCategory(fixedCategorySlug || searchParams.get('category') || '');
+    setSubcategory(searchParams.get('subcategory') || '');
+    setSubsubcategory(searchParams.get('subsubcategory') || '');
+    setSort(searchParams.get('sort') || 'featured');
+    setPage(1);
+  }, [fixedCategorySlug, searchParams]);
 
-  const loadStandard = async (targetPage = page) => {
-    setLoading(true);
-    setAiNote(null);
-    setAiError(null);
-    const sp = new URLSearchParams();
-    if (query.trim()) sp.set('q', query.trim());
-    if (category) sp.set('category', category);
-    if (subcategory) sp.set('subcategory', subcategory);
-    if (country) sp.set('country', country);
-    if (city) sp.set('city', city);
-    if (availability) sp.set('availability', availability);
-    if (minPrice) sp.set('minPrice', minPrice);
-    if (maxPrice) sp.set('maxPrice', maxPrice);
-    if (sort) sp.set('sort', sort);
-    sp.set('page', String(targetPage));
-    sp.set('limit', String(PAGE_SIZE));
+  const categories = meta?.categories || [];
+  const topCategories = useMemo(
+    () => categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories]
+  );
 
-    if (isStaticWithoutApi()) {
-      setItems([]);
-      setTotal(0);
-      setTotalPages(1);
-      setMatchedOrder(null);
-      setLoading(false);
-      return;
-    }
+  const activeCategoryObj = useMemo(
+    () => categories.find((c) => c.slug === category || c.id === category) || null,
+    [categories, category]
+  );
 
-    try {
-      const res = await fetch(apiUrl(`/api/products?${sp.toString()}`));
-      const { isJson, data } = await safeParseJson<{
-        items?: ProductItem[];
-        total?: number;
-        page?: number;
-        totalPages?: number;
-        matchedOrder?: OrderInquiryItem | null;
-      }>(res);
-      setItems(isJson && data && Array.isArray(data.items) ? data.items : []);
-      setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
-      setTotalPages(
-        isJson && data && typeof data.totalPages === 'number' ? Math.max(1, data.totalPages) : 1
-      );
-      setMatchedOrder(isJson && data && data.matchedOrder ? data.matchedOrder : null);
-    } catch {
-      setItems([]);
-      setTotal(0);
-      setTotalPages(1);
-      setMatchedOrder(null);
-    } finally {
-      setLoading(false);
-    }
+  const subcategories = useMemo(() => {
+    if (!activeCategoryObj) return [];
+    return categories
+      .filter((c) => c.parentId === activeCategoryObj.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [categories, activeCategoryObj]);
+
+  const activeSubcategoryObj = useMemo(
+    () => categories.find((c) => c.slug === subcategory || c.id === subcategory) || null,
+    [categories, subcategory]
+  );
+
+  const subsubcategories = useMemo(() => {
+    if (!activeSubcategoryObj) return [];
+    return categories
+      .filter((c) => c.parentId === activeSubcategoryObj.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [categories, activeSubcategoryObj]);
+
+  const activeSubSubcategoryObj = useMemo(
+    () => categories.find((c) => c.slug === subsubcategory || c.id === subsubcategory) || null,
+    [categories, subsubcategory]
+  );
+
+  // Dynamic category-specific filters
+  const dynamicGroups = useMemo(
+    () => getDynamicFiltersForCategory(category, subcategory),
+    [category, subcategory]
+  );
+  const popularBrands = useMemo(() => getPopularBrandsForCategory(category), [category]);
+
+  const toggleBrand = (brandName: string) => {
+    setSelectedBrands((prev) =>
+      prev.includes(brandName) ? prev.filter((b) => b !== brandName) : [...prev, brandName]
+    );
+    setPage(1);
   };
 
-  useEffect(() => {
-    const wantAi = params.get('ai') === '1' && query.trim().length >= 2;
-    if (wantAi) {
-      runAiSearch();
-    } else {
-      loadStandard(page);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, subcategory, country, city, availability, sort, page, params]);
+  const toggleAttr = (groupKey: string, val: string) => {
+    setSelectedAttrs((prev) => {
+      const curr = prev[groupKey] || [];
+      const next = curr.includes(val) ? curr.filter((v) => v !== val) : [...curr, val];
+      return { ...prev, [groupKey]: next };
+    });
+    setPage(1);
+  };
 
-  const runAiSearch = async () => {
-    if (query.trim().length < 2) return;
-    setAiBusy(true);
-    setLoading(true);
-    setAiError(null);
-    setMatchedOrder(null);
+  const activeFilterCount = useMemo(() => {
+    let n = 0;
+    if (countryFilter !== 'ALL') n++;
+    if (cityFilter) n++;
+    if (currency) n++;
+    if (availability) n++;
+    if (condition) n++;
+    if (minPrice) n++;
+    if (maxPrice) n++;
+    n += selectedBrands.length;
+    n += Object.values(selectedAttrs).reduce((acc, arr) => acc + arr.length, 0);
+    return n;
+  }, [countryFilter, cityFilter, currency, availability, condition, minPrice, maxPrice, selectedBrands, selectedAttrs]);
+
+  const fetchProducts = useCallback(async () => {
     if (isStaticWithoutApi()) {
-      setAiError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
-      setAiBusy(false);
+      setItems([]);
+      setTotal(0);
+      setTotalPages(1);
+      setApiUnavailable(true);
       setLoading(false);
       return;
     }
+
+    const attrsStr = serializeAttrFilters(selectedAttrs);
+    const key = [
+      initialQ,
+      category,
+      subcategory,
+      subsubcategory,
+      countryFilter,
+      cityFilter,
+      currency,
+      availability,
+      condition,
+      selectedBrands.join(','),
+      attrsStr,
+      minPrice,
+      maxPrice,
+      sort,
+    ].join('|');
+
+    if (filterKeyRef.current !== key) {
+      filterKeyRef.current = key;
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
+
+    setLoading(true);
+    setApiUnavailable(false);
+    setQuotaError(null);
+    setAiParsedSummary(null);
+
     try {
-      const res = await fetch(apiUrl('/api/ai/search'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query.trim(), locale }),
+      let queryToRun = initialQ;
+      let effCat = category;
+      let effCountry = countryFilter === 'ALL' ? '' : countryFilter;
+      let effCity = cityFilter;
+      let effCur = currency;
+      let effMin = minPrice;
+      let effMax = maxPrice;
+
+      if (initialAi && initialQ.trim()) {
+        const res = await fetch(apiUrl('/api/search/ai-parse'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: initialQ, locale }),
+        });
+        if (res.ok) {
+          const { isJson, data: parsed } = await safeParseJson<{
+            keywords?: string;
+            categorySlug?: string | null;
+            country?: 'UZ' | 'TJ' | null;
+            city?: string | null;
+            currency?: string | null;
+            minPrice?: number | null;
+            maxPrice?: number | null;
+            aiUsed?: boolean;
+          }>(res);
+          if (isJson && parsed) {
+            if (parsed.keywords) queryToRun = parsed.keywords;
+            if (!effCat && parsed.categorySlug) effCat = parsed.categorySlug;
+            if (!effCountry && parsed.country) effCountry = parsed.country;
+            if (!effCity && parsed.city) effCity = parsed.city;
+            if (!effCur && parsed.currency) effCur = parsed.currency;
+            if (!effMin && parsed.minPrice) effMin = String(parsed.minPrice);
+            if (!effMax && parsed.maxPrice) effMax = String(parsed.maxPrice);
+            setAiParsedSummary(parsed.aiUsed ? t(locale, 'aiSearchBadge') : null);
+          }
+        }
+      }
+
+      const params = new URLSearchParams();
+      if (queryToRun.trim()) params.set('q', queryToRun.trim());
+      if (effCat) params.set('category', effCat);
+      if (subcategory) params.set('subcategory', subcategory);
+      if (subsubcategory) params.set('subsubcategory', subsubcategory);
+      if (effCountry) params.set('country', effCountry);
+      if (effCity) params.set('city', effCity);
+      if (effCur) params.set('currency', effCur);
+      if (availability) params.set('availability', availability);
+      if (condition) params.set('condition', condition);
+      if (selectedBrands.length > 0) params.set('brand', selectedBrands.join(','));
+      if (attrsStr) params.set('attrs', attrsStr);
+      if (effMin) params.set('minPrice', effMin);
+      if (effMax) params.set('maxPrice', effMax);
+      if (sort) params.set('sort', sort);
+      params.set('page', String(page));
+      params.set('limit', '24');
+
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(apiUrl(`/api/products?${params.toString()}`), {
+        credentials: 'include',
+        headers,
       });
       const { isJson, data } = await safeParseJson<{
-        error?: string;
-        explanation?: string;
+        total?: number;
+        totalPages?: number;
         items?: ProductItem[];
+        matchedOrder?: OrderInquiryItem | null;
+        error?: string;
       }>(res);
-      if (!isJson || !data) {
-        setAiError(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
+      if (res.status === 429) {
         setItems([]);
         setTotal(0);
+        setTotalPages(1);
+        setQuotaError(data?.error || 'Daily limit reached.');
         return;
       }
-      if (!res.ok) {
-        setAiError(data.error || t(locale, 'noResultsTitle'));
-        await loadStandard();
+      if (!res.ok || !isJson || !data) {
+        setItems([]);
+        setTotal(0);
+        setTotalPages(1);
+        setApiUnavailable(true);
         return;
       }
-      setAiNote(data.explanation || null);
-      const list = Array.isArray(data.items) ? data.items : [];
-      setItems(list);
-      setTotal(list.length);
+      setItems(Array.isArray(data.items) ? data.items : []);
+      setTotal(Number(data.total) || 0);
+      setTotalPages(Math.max(1, Number(data.totalPages) || 1));
+      setMatchedOrder(data.matchedOrder || null);
     } catch {
-      setAiError(t(locale, 'noResultsDesc'));
+      setItems([]);
+      setTotal(0);
+      setTotalPages(1);
+      setApiUnavailable(true);
     } finally {
-      setAiBusy(false);
       setLoading(false);
     }
-  };
+  }, [
+    initialQ,
+    category,
+    subcategory,
+    subsubcategory,
+    countryFilter,
+    cityFilter,
+    currency,
+    availability,
+    condition,
+    selectedBrands,
+    selectedAttrs,
+    minPrice,
+    maxPrice,
+    sort,
+    page,
+    initialAi,
+    locale,
+    token,
+  ]);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const next = new URLSearchParams();
-    if (query.trim()) next.set('q', query.trim());
-    if (category) next.set('category', category);
-    if (subcategory) next.set('subcategory', subcategory);
-    setPage(1);
-    setParams(next);
-    loadStandard(1);
-  };
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
 
-  const handlePageChange = (nextPage: number) => {
-    setPage(nextPage);
-    const next = new URLSearchParams(params);
-    if (nextPage > 1) next.set('page', String(nextPage));
-    else next.delete('page');
-    setParams(next);
-  };
-
-  const resetAll = () => {
-    setQuery('');
-    setCategory('');
+  const handleResetAll = () => {
+    setCategory(fixedCategorySlug || '');
     setSubcategory('');
-    setCountry('');
-    setCity('');
+    setSubsubcategory('');
+    setCountryFilter('ALL');
+    setCityFilter('');
+    setCurrency('');
     setAvailability('');
+    setCondition('');
+    setSelectedBrands([]);
+    setSelectedAttrs({});
     setMinPrice('');
     setMaxPrice('');
     setSort('featured');
     setPage(1);
-    setMatchedOrder(null);
-    setAiNote(null);
-    setAiError(null);
-    setParams({});
+    if (!fixedCategorySlug) {
+      setSearchParams({});
+    } else {
+      navigate('/catalog');
+    }
   };
 
-  const selectClass =
-    'w-full rounded-[10px] border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-[13px] text-[#111111] focus:border-[#111111]/40 focus:bg-white focus:outline-none min-h-[40px]';
+  const handleClearQuery = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('q');
+    next.delete('ai');
+    setSearchParams(next);
+  };
 
-  const filterBody = (
-    <div className="space-y-3.5">
-      <div>
-        <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-          {t(locale, 'categoryLabel')}
-        </label>
-        <select
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            setSubcategory('');
-          }}
-          className={selectClass}
-        >
-          <option value="">{t(locale, 'allCategories')}</option>
-          {topCategories.map((c) => (
-            <option key={c.id} value={c.slug}>
-              {pickLocalized(c.name, locale)}
-            </option>
-          ))}
-        </select>
-      </div>
+  const selectCategory = (slug: string) => {
+    setCategory(slug);
+    setSubcategory('');
+    setSubsubcategory('');
+    setSelectedBrands([]);
+    setSelectedAttrs({});
+    setPage(1);
+  };
 
-      {subCategories.length > 0 && (
-        <div>
-          <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-            {t(locale, 'subcategoryLabel')}
-          </label>
-          <select
-            value={subcategory}
-            onChange={(e) => setSubcategory(e.target.value)}
-            className={selectClass}
+  const selectSubcategory = (slug: string) => {
+    setSubcategory(slug);
+    setSubsubcategory('');
+    setSelectedAttrs({});
+    setPage(1);
+  };
+
+  const selectSubSubcategory = (slug: string) => {
+    setSubsubcategory(slug);
+    setPage(1);
+  };
+
+  const filterPanelContent = (
+    <div className="space-y-5 text-[13px]">
+      {/* Header + Reset */}
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+        <span className="font-display text-[16px] font-bold text-[#111111] dark:text-white">
+          {ux.filtersTitle}
+        </span>
+        {(activeFilterCount > 0 || category || subcategory || subsubcategory || initialQ) && (
+          <button
+            type="button"
+            onClick={handleResetAll}
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white cursor-pointer"
           >
-            <option value="">{t(locale, 'viewAll')}</option>
-            {subCategories.map((s) => (
-              <option key={s.id} value={s.slug}>
-                {pickLocalized(s.name, locale)}
-              </option>
-            ))}
-          </select>
+            <RotateCcw className="h-3.5 w-3.5" />
+            {ux.resetFilters}
+          </button>
+        )}
+      </div>
+
+      {/* 3-Level Category Hierarchy */}
+      <div className="space-y-2">
+        <p className="text-[12px] font-semibold text-[#111111] dark:text-white">
+          {t(locale, 'navCatalog')}
+        </p>
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => selectCategory('')}
+            className={`w-full text-left rounded-[8px] px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer ${
+              !category
+                ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111] font-semibold'
+                : 'text-[#4B5563] dark:text-[#D4D4D8] hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            {ux.allCategories}
+          </button>
+          {topCategories.map((cat) => {
+            const isActive = category === cat.slug;
+            return (
+              <div key={cat.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => selectCategory(cat.slug)}
+                  className={`w-full flex items-center justify-between text-left rounded-[8px] px-2.5 py-1.5 text-[13px] transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111] font-semibold'
+                      : 'text-[#4B5563] dark:text-[#D4D4D8] hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <span className="truncate">{pickLocalized(cat.name, locale)}</span>
+                  <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${isActive ? 'rotate-90' : 'opacity-50'}`} />
+                </button>
+
+                {/* Level 2: Subcategories */}
+                {isActive && subcategories.length > 0 && (
+                  <div className="ml-3 pl-2.5 border-l border-black/[0.08] dark:border-white/[0.12] space-y-1 py-1">
+                    {subcategories.map((sub) => {
+                      const isSubActive = subcategory === sub.slug;
+                      return (
+                        <div key={sub.id} className="space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => selectSubcategory(isSubActive ? '' : sub.slug)}
+                            className={`w-full flex items-center justify-between text-left rounded-[7px] px-2 py-1 text-[12px] transition-colors cursor-pointer ${
+                              isSubActive
+                                ? 'bg-black/[0.08] dark:bg-white/[0.14] font-semibold text-[#111111] dark:text-white'
+                                : 'text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <span className="truncate">{pickLocalized(sub.name, locale)}</span>
+                            <ChevronRight className={`h-3 w-3 shrink-0 transition-transform ${isSubActive ? 'rotate-90' : 'opacity-40'}`} />
+                          </button>
+
+                          {/* Level 3: Sub-subcategories */}
+                          {isSubActive && subsubcategories.length > 0 && (
+                            <div className="ml-2.5 pl-2 border-l border-black/[0.08] dark:border-white/[0.1] space-y-0.5 py-0.5">
+                              {subsubcategories.map((ssub) => {
+                                const isSSubActive = subsubcategory === ssub.slug;
+                                return (
+                                  <button
+                                    key={ssub.id}
+                                    type="button"
+                                    onClick={() => selectSubSubcategory(isSSubActive ? '' : ssub.slug)}
+                                    className={`w-full text-left rounded-[6px] px-2 py-1 text-[12px] transition-colors cursor-pointer ${
+                                      isSSubActive
+                                        ? 'font-semibold text-[#111111] dark:text-white bg-[#111111]/[0.06] dark:bg-white/[0.1]'
+                                        : 'text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
+                                    }`}
+                                  >
+                                    {pickLocalized(ssub.name, locale)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      )}
-
-      <div>
-        <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-          {t(locale, 'countryLabel')}
-        </label>
-        <select
-          value={country}
-          onChange={(e) => {
-            setCountry(e.target.value);
-            setCity('');
-          }}
-          className={selectClass}
-        >
-          <option value="">{t(locale, 'allCountries')}</option>
-          <option value="UZ">UZ · UZS</option>
-          <option value="TJ">TJ · TJS</option>
-        </select>
       </div>
 
-      <div>
-        <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-          {t(locale, 'cityLabel')}
+      {/* Price Range */}
+      <div className="space-y-2 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
+        <label className="block text-[12px] font-semibold text-[#111111] dark:text-white">
+          {t(locale, 'priceLabel')}
         </label>
-        <SearchableCitySelect
-          value={city}
-          onChange={(slug) => setCity(slug)}
-          country={(country as CountryCode) || ''}
-          allowEmpty
-          emptyLabel={t(locale, 'allCities')}
-        />
-      </div>
-
-      <div>
-        <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-          {t(locale, 'availabilityLabel')}
-        </label>
-        <select
-          value={availability}
-          onChange={(e) => setAvailability(e.target.value)}
-          className={selectClass}
-        >
-          <option value="">{t(locale, 'anyAvailability')}</option>
-          <option value="IN_STOCK">{t(locale, 'inStock')}</option>
-          <option value="LIMITED">{t(locale, 'limited')}</option>
-          <option value="PREORDER">{t(locale, 'preorder')}</option>
-        </select>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-            {t(locale, 'priceFrom')}
-          </label>
+        <div className="grid grid-cols-2 gap-2">
           <input
             type="number"
             min="0"
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
-            className={`${selectClass} tabular-nums`}
+            placeholder={t(locale, 'priceFrom')}
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
           />
-        </div>
-        <div>
-          <label className="block text-[12px] font-semibold text-[#6E737D] mb-1">
-            {t(locale, 'priceTo')}
-          </label>
           <input
             type="number"
             min="0"
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
-            className={`${selectClass} tabular-nums`}
+            placeholder={t(locale, 'priceTo')}
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
           />
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 pt-2">
-        <button
-          type="button"
-          onClick={() => {
-            loadStandard();
-            setFiltersOpen(false);
-          }}
-          className="w-full rounded-[10px] bg-[#111111] h-10 text-[13px] font-semibold text-white hover:bg-[#262626] cursor-pointer"
-        >
-          {t(locale, 'applyFilters')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            resetAll();
-            setFiltersOpen(false);
-          }}
-          className="w-full rounded-[10px] bg-[#F0F1F4] h-10 text-[13px] font-semibold text-[#6E737D] hover:text-[#111111] cursor-pointer"
-        >
-          {t(locale, 'resetFilters')}
-        </button>
+      {/* Dynamic Category-Specific Attribute Filters */}
+      {dynamicGroups.map((group) => {
+        const chosen = selectedAttrs[group.key] || [];
+        return (
+          <div key={group.key} className="space-y-2 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
+            <p className="text-[12px] font-semibold text-[#111111] dark:text-white">
+              {pickLocalized(group.label, locale)}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {group.options.map((opt) => {
+                const active = chosen.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => toggleAttr(group.key, opt.value)}
+                    className={`rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                        : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25 dark:hover:border-white/30'
+                    }`}
+                  >
+                    {pickLocalized(opt.label, locale)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Popular Brands for active category */}
+      {popularBrands.length > 0 && (
+        <div className="space-y-2 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
+          <p className="text-[12px] font-semibold text-[#111111] dark:text-white">
+            {ux.brandFilterLabel}
+          </p>
+          <div className="space-y-1.5">
+            {popularBrands.map((b) => {
+              const checked = selectedBrands.includes(b);
+              return (
+                <label
+                  key={b}
+                  className="flex items-center gap-2.5 text-[13px] text-[#374151] dark:text-[#E4E4E7] cursor-pointer hover:text-[#111111] dark:hover:text-white"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleBrand(b)}
+                    className="h-4 w-4 rounded accent-[#111111] dark:accent-white cursor-pointer"
+                  />
+                  <span>{b}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Condition */}
+      <div className="space-y-2 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
+        <p className="text-[12px] font-semibold text-[#111111] dark:text-white">
+          {ux.conditionLabel}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {['', 'NEW', 'OPEN_BOX', 'REFURBISHED'].map((cond) => (
+            <button
+              key={cond || 'all'}
+              type="button"
+              onClick={() => setCondition(cond)}
+              className={`rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium cursor-pointer transition-colors ${
+                condition === cond
+                  ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                  : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7]'
+              }`}
+            >
+              {cond ? getConditionLabel(cond, locale) : ux.allCategories.split(' ')[0]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Country with round flags + City */}
+      <div className="space-y-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
+        <div className="space-y-1.5">
+          <label className="block text-[12px] font-semibold text-[#111111] dark:text-white">
+            {t(locale, 'allCountries')}
+          </label>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['ALL', 'UZ', 'TJ'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setCountryFilter(code)}
+                className={`inline-flex h-9 items-center justify-center gap-1 rounded-[8px] border text-[12px] font-semibold cursor-pointer transition-colors ${
+                  countryFilter === code
+                    ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                    : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7]'
+                }`}
+              >
+                <FlagIcon code={code === 'ALL' ? 'all' : code === 'UZ' ? 'uz' : 'tg'} size={13} />
+                <span>{code === 'ALL' ? 'UZ/TJ' : code}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="block text-[12px] font-semibold text-[#111111] dark:text-white">
+            {t(locale, 'allCities')}
+          </label>
+          <SearchableCitySelect
+            value={cityFilter}
+            onChange={(slug) => setCityFilter(slug)}
+            country={countryFilter === 'ALL' ? '' : countryFilter}
+            allowEmpty
+            emptyLabel={t(locale, 'allCities')}
+            placeholder={t(locale, 'allCities')}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className="block text-[12px] font-semibold text-[#111111] dark:text-white">
+            {t(locale, 'allCurrencies')}
+          </label>
+          <select
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
+          >
+            <option value="">{t(locale, 'allCurrencies')}</option>
+            <option value="UZS">UZS</option>
+            <option value="TJS">TJS</option>
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label className="block text-[12px] font-semibold text-[#111111] dark:text-white">
+            {t(locale, 'inStock')}
+          </label>
+          <select
+            value={availability}
+            onChange={(e) => setAvailability(e.target.value)}
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
+          >
+            <option value="">{ux.allCategories.split(' ')[0]}</option>
+            <option value="IN_STOCK">{t(locale, 'inStock')}</option>
+            <option value="LIMITED">{t(locale, 'limited')}</option>
+            <option value="PREORDER">{t(locale, 'preorder')}</option>
+          </select>
+        </div>
       </div>
     </div>
   );
 
+  const pageTitle = initialQ.trim()
+    ? ux.searchResultsLabel(initialQ.trim(), total)
+    : activeSubSubcategoryObj
+      ? pickLocalized(activeSubSubcategoryObj.name, locale)
+      : activeSubcategoryObj
+        ? pickLocalized(activeSubcategoryObj.name, locale)
+        : activeCategoryObj
+          ? pickLocalized(activeCategoryObj.name, locale)
+          : t(locale, 'navCatalog');
+
   return (
     <main className="mk-container py-4 sm:py-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="font-display text-[22px] sm:text-[26px] font-extrabold text-[#111111]">
-            {activeTop ? pickLocalized(activeTop.name, locale) : t(locale, 'navCatalog')}
+      {/* Compact Breadcrumbs */}
+      <nav className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
+        <Link to="/" className="hover:text-[#111111] dark:hover:text-white">
+          {t(locale, 'navHome')}
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 opacity-60" strokeWidth={1.75} />
+        <button
+          type="button"
+          onClick={() => selectCategory('')}
+          className="hover:text-[#111111] dark:hover:text-white cursor-pointer"
+        >
+          {t(locale, 'navCatalog')}
+        </button>
+        {activeCategoryObj && (
+          <>
+            <ChevronRight className="w-3.5 h-3.5 opacity-60" strokeWidth={1.75} />
+            <button
+              type="button"
+              onClick={() => {
+                setSubcategory('');
+                setSubsubcategory('');
+              }}
+              className="hover:text-[#111111] dark:hover:text-white cursor-pointer"
+            >
+              {pickLocalized(activeCategoryObj.name, locale)}
+            </button>
+          </>
+        )}
+        {activeSubcategoryObj && (
+          <>
+            <ChevronRight className="w-3.5 h-3.5 opacity-60" strokeWidth={1.75} />
+            <button
+              type="button"
+              onClick={() => setSubsubcategory('')}
+              className="hover:text-[#111111] dark:hover:text-white cursor-pointer"
+            >
+              {pickLocalized(activeSubcategoryObj.name, locale)}
+            </button>
+          </>
+        )}
+        {activeSubSubcategoryObj && (
+          <>
+            <ChevronRight className="w-3.5 h-3.5 opacity-60" strokeWidth={1.75} />
+            <span className="font-semibold text-[#111111] dark:text-white">
+              {pickLocalized(activeSubSubcategoryObj.name, locale)}
+            </span>
+          </>
+        )}
+      </nav>
+
+      {/* Compact Result Header (no duplicate mobile search input!) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h1 className="font-display text-[20px] sm:text-[24px] font-extrabold tracking-tight text-[#111111] dark:text-white leading-tight">
+            {pageTitle}
           </h1>
-          <span className="text-[13px] text-[#8C919B] tabular-nums">
-            {total} {t(locale, 'itemsCount')}
-          </span>
+          {!initialQ.trim() && (
+            <span className="text-[13px] font-medium text-[#8C919B] tabular-nums">
+              · {ux.catalogCountLabel(total)}
+            </span>
+          )}
+          {initialQ.trim() && (
+            <button
+              type="button"
+              onClick={handleClearQuery}
+              className="inline-flex items-center gap-1 rounded-[8px] bg-[#F0F1F4] dark:bg-white/[0.1] px-2.5 py-1 text-[12px] font-semibold text-[#111111] dark:text-white hover:bg-[#E5E7EB] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+              {ux.clearSearch}
+            </button>
+          )}
+          {aiParsedSummary && (
+            <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#111111] dark:bg-white px-2 py-0.5 text-[11px] font-semibold text-white dark:text-[#111111]">
+              <Sparkles className="h-3 w-3" />
+              {aiParsedSummary}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileFilterOpen(true)}
+            className="lg:hidden inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#16161B] px-3.5 text-[13px] font-semibold text-[#111111] dark:text-white cursor-pointer"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {ux.filtersTitle}
+            {activeFilterCount > 0 && (
+              <span className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#111111] dark:bg-white px-1 text-[11px] font-bold text-white dark:text-[#111111] tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            aria-label={t(locale, 'sortLabel')}
-            className="rounded-[10px] border border-black/[0.08] bg-white px-3 h-9 text-[13px] font-medium text-[#111111] focus:outline-none"
+            aria-label={t(locale, 'sortFeatured')}
+            className="h-10 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#16161B] px-3 text-[13px] font-semibold text-[#111111] dark:text-white focus:outline-none cursor-pointer"
           >
             <option value="featured">{t(locale, 'sortFeatured')}</option>
-            <option value="newest">{t(locale, 'sortNewest')}</option>
             <option value="popular">{t(locale, 'sortPopular')}</option>
+            <option value="rating">{ux.sortRating}</option>
+            <option value="newest">{t(locale, 'sortNewest')}</option>
             <option value="price_asc">{t(locale, 'sortPriceAsc')}</option>
             <option value="price_desc">{t(locale, 'sortPriceDesc')}</option>
           </select>
-
-          <button
-            type="button"
-            onClick={() => setFiltersOpen(true)}
-            className="lg:hidden inline-flex items-center gap-1.5 rounded-[10px] bg-white border border-black/[0.08] px-3 h-9 text-[13px] font-semibold text-[#111111] cursor-pointer"
-          >
-            <SlidersHorizontal className="w-4 h-4" strokeWidth={1.75} />
-            <span>{t(locale, 'filters')}</span>
-          </button>
         </div>
       </div>
 
-      {/* Inline Search & Instant Chips */}
-      <div className="space-y-1.5">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <form onSubmit={handleSubmit} className="flex-1 flex gap-2">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t(locale, 'searchPlaceholder')}
-              className="flex-1 rounded-[12px] bg-white border border-black/[0.06] px-3.5 h-10 text-[14px] text-[#111111] focus:border-[#111111]/30 focus:outline-none"
-            />
+      {/* Horizontal quick-jump pills for Level 2 / Level 3 subcategories */}
+      {(subcategories.length > 0 && !subcategory) && (
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {subcategories.map((sub) => (
             <button
-              type="submit"
-              className="rounded-[12px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white hover:bg-[#262626] cursor-pointer whitespace-nowrap"
-            >
-              {t(locale, 'searchBtn')}
-            </button>
-            <button
+              key={sub.id}
               type="button"
-              onClick={runAiSearch}
-              disabled={aiBusy || query.trim().length < 2}
-              className="inline-flex items-center gap-1.5 rounded-[12px] bg-white border border-black/[0.08] px-3.5 h-10 text-[13px] font-semibold text-[#111111] hover:bg-[#F0F1F4] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+              onClick={() => selectSubcategory(sub.slug)}
+              className="shrink-0 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] px-3.5 py-2 text-[13px] font-medium text-[#111111] dark:text-white hover:border-[#111111] dark:hover:border-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4" strokeWidth={1.75} />
-              <span className="hidden sm:inline">{t(locale, 'aiSearchLabel')}</span>
+              {pickLocalized(sub.name, locale)}
             </button>
-          </form>
+          ))}
         </div>
-        <p className="text-[11px] text-[#8C919B] px-1">
-          {ordT(locale, 'orderLookupHint')}
-        </p>
-      </div>
+      )}
+      {subsubcategories.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {subsubcategories.map((ssub) => (
+            <button
+              key={ssub.id}
+              type="button"
+              onClick={() => selectSubSubcategory(subsubcategory === ssub.slug ? '' : ssub.slug)}
+              className={`shrink-0 rounded-[10px] border px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                subsubcategory === ssub.slug
+                  ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
+                  : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25'
+              }`}
+            >
+              {pickLocalized(ssub.name, locale)}
+            </button>
+          ))}
+        </div>
+      )}
 
+      {/* Order code match banner */}
       {matchedOrder && (
-        <div className="rounded-[16px] bg-white border border-[#0F8A43]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
-              <span className="font-semibold text-[#0F8A43]">
-                {ordT(locale, 'orderMatchedBadge')}
-              </span>
-              <span className="font-mono font-bold text-[#111111]">
-                {matchedOrder.orderCode}
-              </span>
-              <span className="text-[#8C919B]">·</span>
-              <span className="font-mono text-[#6E737D]">
-                {t(locale, 'skuLabel')}: {matchedOrder.productSku}
-              </span>
-            </div>
-            <p className="text-[14px] font-bold text-[#111111] truncate">
-              {matchedOrder.productTitle}
-            </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6E737D]">
-              <span className="tabular-nums">
-                {matchedOrder.quantity} × {formatMoney(matchedOrder.unitPrice, matchedOrder.currency, locale)} ={' '}
-                <strong className="text-[#111111]">
-                  {formatMoney(matchedOrder.totalPrice, matchedOrder.currency, locale)}
-                </strong>
-              </span>
-              {matchedOrder.buyerCity && (
-                <span>
-                  {ordT(locale, 'orderCityLabel')}: {matchedOrder.buyerCity}
-                </span>
-              )}
-              {matchedOrder.comment && (
-                <span className="italic">«{matchedOrder.comment}»</span>
-              )}
-            </div>
-          </div>
-          <div className="shrink-0 flex sm:flex-col items-start sm:items-end gap-1.5">
-            <span className="rounded-[8px] bg-[#0F8A43]/[0.08] px-2.5 py-1 text-[12px] font-semibold text-[#0F8A43]">
-              {ordStatusLabel(locale, matchedOrder.status)}
-            </span>
-            <span className="text-[11px] font-mono text-[#8C919B]">
-              {matchedOrder.channel}
+        <div className="rounded-2xl border border-[#0F8A43]/30 bg-[#0F8A43]/[0.06] p-4 text-[13px] text-[#111111] dark:text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="font-mono font-bold text-[#0F8A43] mr-2">{matchedOrder.orderCode}</span>
+            <span className="font-semibold">{matchedOrder.productTitle}</span>
+            <span className="text-[#6E737D] dark:text-[#A1A1AA] ml-2">
+              × {matchedOrder.quantity} · {matchedOrder.storeName}
             </span>
           </div>
+          {matchedOrder.buyerCity && (
+            <span className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
+              {getCityLabel(meta?.regions || [], matchedOrder.buyerCity, locale)}
+            </span>
+          )}
         </div>
       )}
 
-      {aiNote && (
-        <div className="rounded-[12px] bg-white border border-black/[0.06] px-4 py-2.5 text-[13px] text-[#111111]">
-          <strong className="font-semibold">{t(locale, 'aiSearchBadge')}:</strong> {aiNote}
-        </div>
-      )}
-      {aiError && (
-        <div className="rounded-[12px] bg-amber-50 border border-amber-200 px-4 py-2.5 text-[13px] text-amber-900">
-          {aiError}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 mk-card p-4 border border-black/[0.05] sticky top-[116px]">
-          <h2 className="font-display text-[15px] font-bold text-[#111111] mb-3">
-            {t(locale, 'filters')}
-          </h2>
-          {filterBody}
+      {/* Main 12-col layout with wider, clean Filter Sidebar (lg:col-span-3) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+        <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[112px] mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#16161B] max-h-[calc(100vh-132px)] overflow-y-auto">
+          {filterPanelContent}
         </aside>
 
-        {filtersOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex justify-end">
-            <div className="fixed inset-0 bg-black/40" onClick={() => setFiltersOpen(false)} />
-            <div className="relative z-10 w-full max-w-xs bg-white h-full overflow-y-auto p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-[17px] font-bold text-[#111111]">
-                  {t(locale, 'filters')}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setFiltersOpen(false)}
-                  className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#F0F1F4]"
-                >
-                  <X className="w-4 h-4" strokeWidth={1.75} />
-                </button>
-              </div>
-              {filterBody}
+        {/* Product Grid */}
+        <section className="lg:col-span-9 space-y-6 min-w-0">
+          {quotaError && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-950">
+              {quotaError}
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="lg:col-span-9 xl:col-span-10">
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3.5">
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                <div key={i} className="mk-card p-2.5 sm:p-3 space-y-2.5">
-                  <div className="aspect-[4/5] rounded-[14px] mk-skeleton" />
-                  <div className="h-5 w-2/3 rounded-md mk-skeleton" />
-                  <div className="h-3.5 w-full rounded-md mk-skeleton" />
-                  <div className="h-[38px] w-full rounded-[10px] mk-skeleton" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="mk-card overflow-hidden border border-black/[0.05] dark:border-white/[0.08]">
+                  <div className="aspect-square mk-skeleton" />
+                  <div className="p-3 space-y-2">
+                    <div className="h-5 w-1/2 rounded mk-skeleton" />
+                    <div className="h-4 w-5/6 rounded mk-skeleton" />
+                    <div className="h-9 w-full rounded-[10px] mk-skeleton" />
+                  </div>
                 </div>
               ))}
             </div>
-          ) : items.length > 0 ? (
+          ) : items.length === 0 ? (
+            /* Clean Empty State: ONLY Reset Filters & Go Home (NO "List your product" CTA!) */
+            <div className="mk-card p-10 sm:p-14 text-center flex flex-col items-center border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#16161B]">
+              <EmptyStateSvg className="w-20 h-20 mb-4" />
+              <h2 className="font-display text-[20px] font-bold text-[#111111] dark:text-white">
+                {apiUnavailable ? t(locale, 'authErrorDefault') : ux.emptyNoMatchTitle}
+              </h2>
+              <p className="mt-2 max-w-md text-[14px] text-[#6E737D] dark:text-[#A1A1AA] leading-relaxed">
+                {apiUnavailable ? t(locale, 'noResultsDesc') : ux.emptyNoMatchSub}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[#111111] dark:bg-white px-5 text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  {ux.resetFilters}
+                </button>
+                <Link
+                  to="/"
+                  className="inline-flex h-11 items-center justify-center rounded-[12px] border border-black/[0.12] dark:border-white/[0.16] bg-white dark:bg-[#1E1E24] px-5 text-[14px] font-semibold text-[#111111] dark:text-white hover:bg-[#F5F5F7] dark:hover:bg-white/[0.08] transition-colors"
+                >
+                  {ux.goHome}
+                </Link>
+              </div>
+            </div>
+          ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {items.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
@@ -524,37 +873,51 @@ export function CatalogPage() {
                 page={page}
                 totalPages={totalPages}
                 totalItems={total}
-                pageSize={PAGE_SIZE}
+                pageSize={24}
                 locale={locale}
-                onPageChange={handlePageChange}
+                onPageChange={(next) => {
+                  setPage(next);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               />
             </>
-          ) : (
-            <div className="mk-card p-10 text-center flex flex-col items-center border border-black/[0.05]">
-              <EmptyStateSvg className="w-20 h-20 mb-3" />
-              <h3 className="font-display text-[18px] font-bold text-[#111111]">
-                {t(locale, 'noResultsTitle')}
-              </h3>
-              <p className="mt-1 max-w-md text-[13px] text-[#6E737D]">{t(locale, 'noResultsDesc')}</p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={resetAll}
-                  className="rounded-[10px] bg-[#F0F1F4] px-4 h-10 text-[13px] font-semibold text-[#111111] cursor-pointer"
-                >
-                  {t(locale, 'resetFilters')}
-                </button>
-                <Link
-                  to="/seller"
-                  className="rounded-[10px] bg-[#111111] px-4 h-10 text-[13px] font-semibold text-white inline-flex items-center"
-                >
-                  {t(locale, 'cleanLaunchCta')}
-                </Link>
-              </div>
-            </div>
           )}
-        </div>
+        </section>
       </div>
+
+      {/* Mobile Filters Drawer */}
+      {mobileFilterOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex justify-end bg-black/50 backdrop-blur-xs"
+          onClick={() => setMobileFilterOpen(false)}
+        >
+          <div
+            className="w-full max-w-[340px] h-full bg-white dark:bg-[#16161B] p-5 overflow-y-auto shadow-2xl space-y-4 bz-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                aria-label="Close"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {filterPanelContent}
+            <div className="sticky bottom-0 pt-3 pb-safe bg-white dark:bg-[#16161B] border-t border-black/[0.06] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="w-full h-11 rounded-[12px] bg-[#111111] dark:bg-white text-[14px] font-semibold text-white dark:text-[#111111] cursor-pointer"
+              >
+                {ux.catalogCountLabel(total)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

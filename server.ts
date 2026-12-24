@@ -245,7 +245,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token'
+      'Content-Type, Authorization, X-Requested-With, X-Telegram-Bot-Api-Secret-Token'
     );
     res.setHeader(
       'Access-Control-Expose-Headers',
@@ -265,11 +265,127 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "script-src 'self' 'unsafe-inline'",
+      "connect-src 'self' https: wss: http://localhost:3000 ws://localhost:3000 http://localhost:5173 ws://localhost:5173",
+      "worker-src 'self' blob:",
+    ].join('; ')
+  );
   if (process.env.NODE_ENV === 'production') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   next();
 });
+
+const REFRESH_COOKIE_NAME = 'bx_rt';
+const REFRESH_TTL_SEC = 30 * 86_400;
+
+function parseCookies(reqOrHeader: express.Request | string | undefined): Record<string, string> {
+  const header = typeof reqOrHeader === 'string' ? reqOrHeader : reqOrHeader?.headers?.cookie;
+  if (!header) return {};
+  const out: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isSecureRequest(req: express.Request): boolean {
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim() === 'https') return true;
+  if (req.secure) return true;
+  return process.env.NODE_ENV === 'production';
+}
+
+function setRefreshCookie(req: express.Request, res: express.Response, rawToken: string) {
+  const secure = isSecureRequest(req);
+  const parts = [
+    `${REFRESH_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
+    'Path=/api/auth',
+    `Max-Age=${REFRESH_TTL_SEC}`,
+    'HttpOnly',
+  ];
+  if (secure) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearRefreshCookie(req: express.Request, res: express.Response) {
+  const secure = isSecureRequest(req);
+  const parts = [
+    `${REFRESH_COOKIE_NAME}=`,
+    'Path=/api/auth',
+    'Max-Age=0',
+    'HttpOnly',
+  ];
+  if (secure) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function verifyCsrfOrigin(req: express.Request): boolean {
+  const origin = req.headers.origin;
+  if (origin) {
+    return allowedOrigins.has(origin.trim().replace(/\/+$/, ''));
+  }
+  const xrw = req.headers['x-requested-with'];
+  if (typeof xrw === 'string' && xrw.toUpperCase() === 'BAZARX') {
+    return true;
+  }
+  return false;
+}
+
+function sanitizePlainText(raw: string, maxLen: number): string {
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function getClientIpHash(req: express.Request): string {
+  const xff = req.headers['x-forwarded-for'];
+  const firstIp =
+    typeof xff === 'string' && xff.trim()
+      ? xff.split(',')[0].trim()
+      : req.ip || req.socket.remoteAddress || 'unknown';
+  return sha256Hex(`ip:${firstIp}`);
+}
+
+function getUserAgentHash(req: express.Request): string {
+  const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+  return sha256Hex(`ua:${ua.slice(0, 200)}`);
+}
+
+function issueAuthSession(req: express.Request, res: express.Response, userId: string): string {
+  const { rawToken, tokenHash } = createSessionToken();
+  db.createSession(userId, tokenHash);
+  const refreshPair = createSessionToken();
+  db.createRefreshSession(userId, refreshPair.tokenHash, getUserAgentHash(req));
+  setRefreshCookie(req, res, refreshPair.rawToken);
+  return rawToken;
+}
 
 app.get('/api/health', (_req, res) => {
   const fb = getFirebasePersistenceStatus();
@@ -353,6 +469,7 @@ const productSpecSchema = z.object({
 const productCreateSchema = z.object({
   categoryId: z.string().min(2).max(40),
   subcategoryId: z.string().max(40).optional(),
+  subsubcategoryId: z.string().max(40).optional(),
   brand: z.string().min(1).max(80),
   model: z.string().min(1).max(120),
   condition: z.enum(['NEW', 'OPEN_BOX', 'REFURBISHED']).default('NEW'),
@@ -381,6 +498,7 @@ const productCreateSchema = z.object({
 const productUpdateSchema = z.object({
   categoryId: z.string().min(2).max(40).optional(),
   subcategoryId: z.string().max(40).nullable().optional(),
+  subsubcategoryId: z.string().max(40).nullable().optional(),
   brand: z.string().trim().min(1).max(80).optional(),
   model: z.string().trim().min(1).max(120).optional(),
   condition: z.enum(['NEW', 'OPEN_BOX', 'REFURBISHED']).optional(),
@@ -501,25 +619,6 @@ function resolveStoreContacts(store: Store): Store['contacts'] {
 const DAILY_PRODUCT_READ_LIMIT = 1000;
 const DEVICE_COOKIE_NAME = 'bx_did';
 
-function parseCookies(cookieHeader: string | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!cookieHeader) return out;
-  for (const part of cookieHeader.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx <= 0) continue;
-    const k = part.slice(0, idx).trim();
-    const v = part.slice(idx + 1).trim();
-    if (k && v) {
-      try {
-        out[k] = decodeURIComponent(v);
-      } catch {
-        out[k] = v;
-      }
-    }
-  }
-  return out;
-}
-
 function resolveAndSetDeviceId(req: express.Request, res: express.Response): string {
   const cookies = parseCookies(req.headers.cookie);
   const raw = cookies[DEVICE_COOKIE_NAME] || '';
@@ -618,6 +717,10 @@ function enrichProduct(p: Product, promotedIds: Set<string>, apiBaseUrl?: string
   const subcategory = p.subcategoryId
     ? db.data.categories.find((c) => c.id === p.subcategoryId)
     : undefined;
+  const subsubcategory = p.subsubcategoryId
+    ? db.data.categories.find((c) => c.id === p.subsubcategoryId)
+    : undefined;
+  const reviewStats = db.getProductReviewStats(p.id);
   return {
     ...p,
     images: (p.images || []).map((img) => normalizeProductImageUrl(img, apiBaseUrl)),
@@ -643,6 +746,10 @@ function enrichProduct(p: Product, promotedIds: Set<string>, apiBaseUrl?: string
     categoryName: category?.name || null,
     subcategorySlug: subcategory?.slug || '',
     subcategoryName: subcategory?.name || null,
+    subsubcategorySlug: subsubcategory?.slug || '',
+    subsubcategoryName: subsubcategory?.name || null,
+    avgRating: reviewStats.avgRating,
+    reviewCount: reviewStats.reviewCount,
   };
 }
 
@@ -745,13 +852,12 @@ app.post('/api/auth/admin-setup', rateLimit(5, 60_000, 'admin-setup'), (req, res
     createdAt: now,
   };
   db.data.users.push(adminUser);
-  const { rawToken, tokenHash } = createSessionToken();
-  db.createSession(adminUser.id, tokenHash);
+  const rawToken = issueAuthSession(req, res, adminUser.id);
   db.logAudit(adminUser, 'ADMIN_SETUP', 'USER', adminUser.id, 'First-run SUPER_ADMIN created');
   res.status(201).json({ token: rawToken, user: sanitizeUser(adminUser) });
 });
 
-app.post('/api/auth/register', rateLimit(15, 60_000, 'register'), (req, res) => {
+app.post('/api/auth/register', rateLimit(8, 60_000, 'register'), (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid registration data', issues: parsed.error.issues });
@@ -767,7 +873,7 @@ app.post('/api/auth/register', rateLimit(15, 60_000, 'register'), (req, res) => 
   const user = {
     id: createId('usr'),
     email,
-    name: parsed.data.name.trim(),
+    name: sanitizePlainText(parsed.data.name, 80),
     passwordHash: hash,
     passwordSalt: salt,
     role: parsed.data.role,
@@ -775,7 +881,7 @@ app.post('/api/auth/register', rateLimit(15, 60_000, 'register'), (req, res) => 
     preferredCountry: parsed.data.preferredCountry,
     preferredCity: parsed.data.preferredCity,
     preferredCurrency: (parsed.data.preferredCountry === 'TJ' ? 'TJS' : 'UZS') as CurrencyCode,
-    phone: parsed.data.phone?.trim(),
+    phone: parsed.data.phone ? sanitizePlainText(parsed.data.phone, 32) : undefined,
     telegramVerified: false,
     blockedUserIds: [],
     favoriteProductIds: [],
@@ -785,12 +891,11 @@ app.post('/api/auth/register', rateLimit(15, 60_000, 'register'), (req, res) => 
     createdAt: now,
   };
   db.data.users.push(user);
-  const { rawToken, tokenHash } = createSessionToken();
-  db.createSession(user.id, tokenHash);
+  const rawToken = issueAuthSession(req, res, user.id);
   res.status(201).json({ token: rawToken, user: sanitizeUser(user) });
 });
 
-app.post('/api/auth/login', rateLimit(20, 60_000, 'login'), (req, res) => {
+app.post('/api/auth/login', rateLimit(12, 60_000, 'login'), (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid credentials format' });
@@ -802,13 +907,46 @@ app.post('/api/auth/login', rateLimit(20, 60_000, 'login'), (req, res) => {
     res.status(401).json({ error: 'Invalid email or password' });
     return;
   }
-  const { rawToken, tokenHash } = createSessionToken();
-  db.createSession(user.id, tokenHash);
+  const rawToken = issueAuthSession(req, res, user.id);
   res.json({ token: rawToken, user: sanitizeUser(user) });
 });
 
-app.post('/api/auth/logout', authRequired, (req: AuthedRequest, res) => {
+app.post('/api/auth/refresh', rateLimit(30, 60_000, 'refresh'), (req, res) => {
+  if (!verifyCsrfOrigin(req)) {
+    res.status(403).json({ error: 'CSRF check failed' });
+    return;
+  }
+  const cookies = parseCookies(req);
+  const oldRefresh = cookies[REFRESH_COOKIE_NAME];
+  if (!oldRefresh || oldRefresh.length < 16) {
+    clearRefreshCookie(req, res);
+    res.status(401).json({ error: 'No active session' });
+    return;
+  }
+  const nextRefresh = createSessionToken();
+  const rotated = db.rotateRefreshSession(oldRefresh, nextRefresh.tokenHash, getUserAgentHash(req));
+  if (!rotated) {
+    clearRefreshCookie(req, res);
+    res.status(401).json({ error: 'Invalid or expired session' });
+    return;
+  }
+  const accessPair = createSessionToken();
+  db.createSession(rotated.user.id, accessPair.tokenHash);
+  setRefreshCookie(req, res, nextRefresh.rawToken);
+  res.json({ token: accessPair.rawToken, user: sanitizeUser(rotated.user) });
+});
+
+app.post('/api/auth/logout', optionalAuth, (req: AuthedRequest, res) => {
+  if (req.headers.origin && !verifyCsrfOrigin(req)) {
+    res.status(403).json({ error: 'CSRF check failed' });
+    return;
+  }
   if (req.rawToken) db.removeSession(req.rawToken);
+  const cookies = parseCookies(req);
+  if (cookies[REFRESH_COOKIE_NAME]) {
+    db.removeRefreshSession(cookies[REFRESH_COOKIE_NAME]);
+  }
+  clearRefreshCookie(req, res);
   res.json({ ok: true });
 });
 
@@ -874,12 +1012,16 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
     q = '',
     category = '',
     subcategory = '',
+    subsubcategory = '',
     country = '',
     city = '',
     currency = '',
     minPrice = '',
     maxPrice = '',
     availability = '',
+    condition = '',
+    brand = '',
+    attrs = '',
     sort = 'featured',
     storeSlug = '',
     page = '1',
@@ -912,6 +1054,13 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
     items = sub ? items.filter((p) => p.subcategoryId === sub.id) : [];
   }
 
+  if (subsubcategory) {
+    const ssub = db.data.categories.find(
+      (c) => c.slug === subsubcategory || c.id === subsubcategory
+    );
+    items = ssub ? items.filter((p) => p.subsubcategoryId === ssub.id) : [];
+  }
+
   if (country === 'UZ' || country === 'TJ') {
     items = items.filter((p) => p.country === country);
   }
@@ -933,13 +1082,59 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
   if (availability) {
     items = items.filter((p) => p.availability === availability);
   }
+  if (condition === 'NEW' || condition === 'OPEN_BOX' || condition === 'REFURBISHED') {
+    items = items.filter((p) => p.condition === condition);
+  }
+  if (brand.trim()) {
+    const brandTokens = brand
+      .split(',')
+      .map((b) => b.trim().toLowerCase())
+      .filter(Boolean);
+    if (brandTokens.length > 0) {
+      items = items.filter((p) => brandTokens.some((bt) => p.brand.toLowerCase().includes(bt)));
+    }
+  }
+  if (attrs.trim()) {
+    // Format: key:value1,value2|key2:value
+    const pairs = attrs
+      .split('|')
+      .map((chunk) => {
+        const idx = chunk.indexOf(':');
+        if (idx <= 0) return null;
+        const k = chunk.slice(0, idx).trim().toLowerCase();
+        const vals = chunk
+          .slice(idx + 1)
+          .split(',')
+          .map((v) => v.trim().toLowerCase())
+          .filter(Boolean);
+        return k && vals.length > 0 ? { k, vals } : null;
+      })
+      .filter((x): x is { k: string; vals: string[] } => Boolean(x));
+
+    if (pairs.length > 0) {
+      items = items.filter((p) => {
+        const allSpecs = [
+          ...(p.translations.ru?.specs || []),
+          ...(p.translations.en?.specs || []),
+          ...(p.translations['uz-Latn']?.specs || []),
+          ...(p.translations.tg?.specs || []),
+        ];
+        const blob = `${p.brand} ${p.model} ${p.translations.ru?.title || ''} ${p.translations.ru?.description || ''} ${allSpecs.map((s) => `${s.key} ${s.value}`).join(' ')}`.toLowerCase();
+        return pairs.every(({ vals }) =>
+          vals.some((v) =>
+            allSpecs.some((s) => s.value.toLowerCase().includes(v)) || blob.includes(v)
+          )
+        );
+      });
+    }
+  }
   const minP = Number(minPrice);
   const maxP = Number(maxPrice);
   if (minPrice && Number.isFinite(minP)) items = items.filter((p) => p.price >= minP);
   if (maxPrice && Number.isFinite(maxP)) items = items.filter((p) => p.price <= maxP);
 
   // Allow direct lookup by Order Code (e.g. BX-7F3K9M)
-  const trimmedQ = q.trim();
+  const trimmedQ = sanitizePlainText(q, 120);
   const matchedOrder = trimmedQ
     ? db.data.orderInquiries.find(
         (o) => o.orderCode.toLowerCase() === trimmedQ.toLowerCase()
@@ -1005,6 +1200,14 @@ app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
         break;
       case 'popular':
         items.sort((a, b) => b.viewsCount - a.viewsCount);
+        break;
+      case 'rating':
+        items.sort((a, b) => {
+          const ra = db.getProductReviewStats(a.id);
+          const rb = db.getProductReviewStats(b.id);
+          if (rb.avgRating !== ra.avgRating) return rb.avgRating - ra.avgRating;
+          return rb.reviewCount - ra.reviewCount;
+        });
         break;
       default:
         items.sort((a, b) => {
@@ -1079,7 +1282,7 @@ app.get('/api/products/:slug', optionalAuth, (req: AuthedRequest, res) => {
   });
 });
 
-app.post('/api/products/:id/contact-click', optionalAuth, (req, res) => {
+app.post('/api/products/:id/contact-click', optionalAuth, rateLimit(60, 60_000, 'contact-click'), (req, res) => {
   const product = db.data.products.find((p) => p.id === req.params.id);
   if (!product) {
     res.status(404).json({ error: 'Product not found' });
@@ -1088,8 +1291,130 @@ app.post('/api/products/:id/contact-click', optionalAuth, (req, res) => {
   product.contactClicks += 1;
   const store = db.data.stores.find((s) => s.id === product.storeId);
   if (store) store.contactsClickedCount += 1;
-  db.save();
+  db.saveLazy();
   res.json({ ok: true });
+});
+
+// Product Reviews (public read, strict IP rate-limit: max 5 reviews/hour/IP)
+app.get('/api/products/:id/reviews', rateLimit(120, 60_000, 'reviews-read'), (req, res) => {
+  const param = req.params.id;
+  const product = db.data.products.find((p) => p.id === param || p.slug === param);
+  if (!product) {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+  const all = (db.data.reviews || [])
+    .filter((r) => r.productId === product.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(Math.max(1, Number(req.query.limit) || 10), 50);
+  const total = all.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const slice = all.slice((page - 1) * limit, page * limit);
+  const breakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  for (const r of all) {
+    const k = Math.min(5, Math.max(1, Math.round(r.rating)));
+    breakdown[k] += 1;
+  }
+  const stats = db.getProductReviewStats(product.id);
+  res.json({
+    items: slice.map(({ ipHash: _ip, ...pub }) => pub),
+    total,
+    page,
+    totalPages,
+    avgRating: stats.avgRating,
+    reviewCount: stats.reviewCount,
+    breakdown,
+  });
+});
+
+app.post('/api/products/:id/reviews', optionalAuth, (req: AuthedRequest, res) => {
+  const ipHash = getClientIpHash(req);
+  const quota = db.checkAndRecordReviewRateLimit(ipHash, 5, 3_600_000);
+  if (!quota.allowed) {
+    res.setHeader('Retry-After', String(quota.retryAfterSec));
+    res.status(429).json({
+      error: 'Too many reviews from your IP address. Maximum 5 reviews per hour.',
+      retryAfterSec: quota.retryAfterSec,
+    });
+    return;
+  }
+
+  const param = req.params.id;
+  const product = db.data.products.find((p) => p.id === param || p.slug === param);
+  if (!product || !product.isActive || product.moderationStatus !== 'APPROVED') {
+    res.status(404).json({ error: 'Product not found' });
+    return;
+  }
+
+  const schema = z.object({
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().min(3).max(1000),
+    authorName: z.string().min(2).max(60).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid review data', issues: parsed.error.issues });
+    return;
+  }
+
+  const comment = sanitizePlainText(parsed.data.comment, 1000);
+  if (comment.length < 3) {
+    res.status(400).json({ error: 'Review text must be at least 3 characters' });
+    return;
+  }
+  const rawAuthor = req.user?.name || parsed.data.authorName || 'Guest';
+  const authorName = sanitizePlainText(rawAuthor, 60) || 'Guest';
+
+  if (!Array.isArray(db.data.reviews)) db.data.reviews = [];
+  const review = {
+    id: createId('rev'),
+    productId: product.id,
+    userId: req.user?.id,
+    authorName,
+    isVerifiedBuyer: Boolean(req.user),
+    rating: parsed.data.rating,
+    comment,
+    ipHash,
+    createdAt: new Date().toISOString(),
+  };
+  db.data.reviews.unshift(review);
+  // Keep global reviews bounded sensibly
+  if (db.data.reviews.length > 5000) {
+    db.data.reviews = db.data.reviews.slice(0, 5000);
+  }
+  db.save();
+  const stats = db.getProductReviewStats(product.id);
+  const { ipHash: _ip, ...pub } = review;
+  res.status(201).json({
+    review: pub,
+    avgRating: stats.avgRating,
+    reviewCount: stats.reviewCount,
+    remainingThisHour: quota.remaining,
+  });
+});
+
+app.delete('/api/reviews/:id', authRequired, (req: AuthedRequest, res) => {
+  if (!Array.isArray(db.data.reviews)) {
+    res.status(404).json({ error: 'Review not found' });
+    return;
+  }
+  const idx = db.data.reviews.findIndex((r) => r.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Review not found' });
+    return;
+  }
+  const rev = db.data.reviews[idx];
+  const isAllowed = rev.userId === req.user!.id || isAdminRole(req.user!.role);
+  if (!isAllowed) {
+    res.status(403).json({ error: 'Insufficient permissions' });
+    return;
+  }
+  db.data.reviews.splice(idx, 1);
+  db.save();
+  const stats = db.getProductReviewStats(rev.productId);
+  res.json({ ok: true, avgRating: stats.avgRating, reviewCount: stats.reviewCount });
 });
 
 // Create a tracked Order Inquiry with unique BX-XXXXXX code and pre-filled message
@@ -1451,6 +1776,44 @@ app.post('/api/saved-list/:id', authRequired, (req: AuthedRequest, res) => {
   }
   db.save();
   res.json({ saved, savedForContactIds: user.savedForContactIds });
+});
+
+app.post('/api/favorites/sync', authRequired, rateLimit(30, 60_000, 'fav-sync'), (req: AuthedRequest, res) => {
+  const schema = z.object({
+    favoriteProductIds: z.array(z.string().max(80)).max(200).optional(),
+    savedForContactIds: z.array(z.string().max(80)).max(200).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid sync payload' });
+    return;
+  }
+  const user = req.user!;
+  const validProductIds = new Set(db.data.products.map((p) => p.id));
+  let changed = false;
+  for (const id of parsed.data.favoriteProductIds || []) {
+    if (validProductIds.has(id) && !user.favoriteProductIds.includes(id)) {
+      user.favoriteProductIds.unshift(id);
+      const p = db.data.products.find((item) => item.id === id);
+      if (p) p.favoriteCount += 1;
+      changed = true;
+    }
+  }
+  for (const id of parsed.data.savedForContactIds || []) {
+    if (validProductIds.has(id) && !user.savedForContactIds.includes(id)) {
+      user.savedForContactIds.unshift(id);
+      changed = true;
+    }
+  }
+  if (changed) {
+    user.favoriteProductIds = user.favoriteProductIds.slice(0, 200);
+    user.savedForContactIds = user.savedForContactIds.slice(0, 200);
+    db.save();
+  }
+  res.json({
+    favoriteProductIds: user.favoriteProductIds,
+    savedForContactIds: user.savedForContactIds,
+  });
 });
 
 app.get('/api/favorites', authRequired, (req: AuthedRequest, res) => {
@@ -2096,6 +2459,7 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
     sku,
     categoryId: parsed.data.categoryId,
     subcategoryId: parsed.data.subcategoryId || undefined,
+    subsubcategoryId: parsed.data.subsubcategoryId || undefined,
     brand: parsed.data.brand.trim(),
     model: parsed.data.model.trim(),
     condition: parsed.data.condition,
@@ -2302,6 +2666,9 @@ app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, r
   if (next.categoryId !== undefined) product.categoryId = next.categoryId;
   if (next.subcategoryId !== undefined) {
     product.subcategoryId = next.subcategoryId || undefined;
+  }
+  if (next.subsubcategoryId !== undefined) {
+    product.subsubcategoryId = next.subsubcategoryId || undefined;
   }
   product.brand = nextBrand;
   product.model = nextModel;

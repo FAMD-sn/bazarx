@@ -1,21 +1,27 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
+import { FlagIcon, flagCodeForCountry } from '../components/FlagIcon';
 import { apiUrl, isStaticWithoutApi, safeParseJson, STATIC_BACKEND_MESSAGE } from '../lib/api';
 import { useApp } from '../lib/appContext';
+import { translateApiError } from '../lib/errorI18n';
 import { t } from '../lib/i18n';
 import type { CountryCode, PublicUser } from '../lib/types';
 
 export function AuthPage() {
   const { locale, setSession, toast, meta, refreshMeta } = useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [role, setRole] = useState<'BUYER' | 'SELLER'>('BUYER');
+  const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
+  const initialRole = searchParams.get('role')?.toUpperCase() === 'SELLER' ? 'SELLER' : 'BUYER';
+
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [role, setRole] = useState<'BUYER' | 'SELLER'>(initialRole);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [country, setCountry] = useState<CountryCode>('TJ');
+  const [country, setCountry] = useState<CountryCode>('UZ');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +57,11 @@ export function AuthPage() {
             };
       const res = await fetch(apiUrl(endpoint), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BAZARX',
+        },
         body: JSON.stringify(body),
       });
       const { isJson, data } = await safeParseJson<{
@@ -63,7 +73,7 @@ export function AuthPage() {
         throw new Error(STATIC_BACKEND_MESSAGE[locale] || STATIC_BACKEND_MESSAGE.ru);
       }
       if (!res.ok || !data.token || !data.user) {
-        throw new Error(data.error || t(locale, 'authErrorDefault'));
+        throw new Error(translateApiError(data.error || t(locale, 'authErrorDefault'), locale));
       }
       setSession(data.token, data.user);
       if (needsAdminSetup) await refreshMeta();
@@ -75,7 +85,8 @@ export function AuthPage() {
       else if (data.user.role === 'SELLER') navigate('/seller');
       else navigate('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, 'authErrorDefault'));
+      const rawMsg = err instanceof Error ? err.message : t(locale, 'authErrorDefault');
+      setError(translateApiError(rawMsg, locale));
     } finally {
       setBusy(false);
     }
@@ -172,14 +183,26 @@ export function AuthPage() {
                   <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
                     {t(locale, 'authCountry')}
                   </label>
-                  <select
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value as CountryCode)}
-                    className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
-                  >
-                    <option value="TJ">TJ · TJS</option>
-                    <option value="UZ">UZ · UZS</option>
-                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      { code: 'UZ' as CountryCode, label: 'UZ · UZS' },
+                      { code: 'TJ' as CountryCode, label: 'TJ · TJS' },
+                    ]).map((opt) => (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => setCountry(opt.code)}
+                        className={`flex items-center justify-center gap-2 rounded-[10px] border h-[44px] text-[13px] font-semibold transition-colors cursor-pointer ${
+                          country === opt.code
+                            ? 'border-[#111111] bg-[#111111] text-white'
+                            : 'border-black/[0.08] bg-[#F0F1F4] text-[#111111] hover:border-black/25'
+                        }`}
+                      >
+                        <FlagIcon code={flagCodeForCountry(opt.code)} size={16} />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </>

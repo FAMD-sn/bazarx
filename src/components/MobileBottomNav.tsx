@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, MessageSquare, ShoppingBag, Store, User } from 'lucide-react';
+import { Home, MessageSquare, ShoppingBag, User } from 'lucide-react';
 import { useApp } from '../lib/appContext';
 import { t } from '../lib/i18n';
+import { getUxCopy } from '../lib/sellerLandingI18n';
 import { CatalogGridIcon } from './MarketplaceIcons';
 
 interface MobileBottomNavProps {
@@ -11,6 +12,7 @@ interface MobileBottomNavProps {
 
 export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
   const { locale, user, cartCount, apiFetch } = useApp();
+  const ux = getUxCopy(locale);
   const [unreadChats, setUnreadChats] = useState(0);
 
   useEffect(() => {
@@ -44,13 +46,13 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
 
   const itemClass = ({ isActive }: { isActive: boolean }) =>
     `relative flex flex-col items-center justify-center gap-0.5 min-h-[58px] px-0.5 text-[10px] font-medium transition-transform active:scale-[0.92] ${
-      isActive ? 'text-[#111111] font-bold' : 'text-[#6E737D] hover:text-[#111111]'
+      isActive ? 'text-[#111111] dark:text-white font-bold' : 'text-[#6E737D] dark:text-[#9CA3AF] hover:text-[#111111] dark:hover:text-white'
     }`;
 
   return (
     <nav
       aria-label={t(locale, 'navHome')}
-      className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-black/[0.08] bg-white/95 backdrop-blur-xl pb-safe"
+      className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-black/[0.08] dark:border-white/[0.1] bg-white/95 dark:bg-[#111114]/95 backdrop-blur-xl pb-safe"
     >
       <div className="grid grid-cols-5 items-center max-w-lg mx-auto">
         <NavLink to="/" end className={itemClass}>
@@ -58,7 +60,7 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
             <>
               <span
                 className={`absolute top-1 h-[3px] w-6 rounded-full transition-opacity ${
-                  isActive ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                  isActive ? 'bg-[#111111] dark:bg-white opacity-100' : 'opacity-0'
                 }`}
               />
               <Home className="h-[21px] w-[21px]" strokeWidth={isActive ? 2.2 : 1.85} />
@@ -70,7 +72,7 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
         <button
           type="button"
           onClick={onOpenCatalog}
-          className="flex flex-col items-center justify-center gap-0.5 min-h-[58px] px-0.5 text-[10px] font-medium text-[#6E737D] active:text-[#111111] active:scale-[0.92] transition-transform cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 min-h-[58px] px-0.5 text-[10px] font-medium text-[#6E737D] dark:text-[#9CA3AF] active:text-[#111111] dark:active:text-white active:scale-[0.92] transition-transform cursor-pointer"
         >
           <CatalogGridIcon className="h-[21px] w-[21px]" />
           <span className="truncate max-w-full">{t(locale, 'navCatalog')}</span>
@@ -81,7 +83,7 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
             <>
               <span
                 className={`absolute top-1 h-[3px] w-6 rounded-full transition-opacity ${
-                  isActive ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                  isActive ? 'bg-[#111111] dark:bg-white opacity-100' : 'opacity-0'
                 }`}
               />
               <div className="relative">
@@ -102,7 +104,7 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
             <>
               <span
                 className={`absolute top-1 h-[3px] w-6 rounded-full transition-opacity ${
-                  isActive ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                  isActive ? 'bg-[#111111] dark:bg-white opacity-100' : 'opacity-0'
                 }`}
               />
               <div className="relative">
@@ -113,26 +115,22 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
                   </span>
                 )}
               </div>
-              <span className="truncate max-w-full">{t(locale, 'tabSavedForContact')}</span>
+              <span className="truncate max-w-full">{ux.cartTitle}</span>
             </>
           )}
         </NavLink>
 
-        <NavLink to={user ? '/seller' : '/auth'} className={itemClass}>
+        <NavLink to="/account" className={itemClass}>
           {({ isActive }) => (
             <>
               <span
                 className={`absolute top-1 h-[3px] w-6 rounded-full transition-opacity ${
-                  isActive ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                  isActive ? 'bg-[#111111] dark:bg-white opacity-100' : 'opacity-0'
                 }`}
               />
-              {user ? (
-                <Store className="h-[21px] w-[21px]" strokeWidth={isActive ? 2.2 : 1.85} />
-              ) : (
-                <User className="h-[21px] w-[21px]" strokeWidth={isActive ? 2.2 : 1.85} />
-              )}
+              <User className="h-[21px] w-[21px]" strokeWidth={isActive ? 2.2 : 1.85} />
               <span className="truncate max-w-full">
-                {user ? t(locale, 'navAccount') : t(locale, 'signIn')}
+                {user ? t(locale, 'navAccount') : ux.accountTitle.split(' ')[0]}
               </span>
             </>
           )}

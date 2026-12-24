@@ -1,10 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Globe,
   Heart,
   LogOut,
-  MapPin,
   MessageSquare,
   Moon,
   Search,
@@ -12,16 +10,18 @@ import {
   ShoppingBag,
   Smartphone,
   Sparkles,
-  Store,
   Sun,
   User,
+  X,
 } from 'lucide-react';
 import { apiUrl, isStaticWithoutApi } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { LOCALE_OPTIONS, t } from '../lib/i18n';
 import { getPwaCopy } from '../lib/pwaI18n';
+import { getUxCopy } from '../lib/sellerLandingI18n';
 import type { CountryCode, Locale } from '../lib/types';
 import { BrandMark } from './BrandMark';
+import { FlagIcon, flagCodeForCountry, flagCodeForLocale } from './FlagIcon';
 import { CatalogGridIcon } from './MarketplaceIcons';
 import { NotificationsBell } from './NotificationsBell';
 
@@ -42,21 +42,41 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     countryFilter,
     setCountryFilter,
     setSession,
+    favoriteIds,
     cartCount,
   } = useApp();
-  const [query, setQuery] = useState('');
-  const [aiMode, setAiMode] = useState(false);
+  const location = useLocation();
   const navigate = useNavigate();
   const pwaCopy = getPwaCopy(locale);
+  const ux = getUxCopy(locale);
+
+  const [query, setQuery] = useState(() => {
+    const sp = new URLSearchParams(location.search);
+    return sp.get('q') || '';
+  });
+  const [aiMode, setAiMode] = useState(false);
+
+  // Sync search input with URL ?q= when navigating between catalog/search pages
+  useEffect(() => {
+    if (location.pathname.startsWith('/catalog') || location.pathname.startsWith('/category')) {
+      const sp = new URLSearchParams(location.search);
+      const qParam = sp.get('q') || '';
+      setQuery(qParam);
+    }
+  }, [location.pathname, location.search]);
 
   const isAdmin = user && ADMIN_ROLES.includes(user.role);
 
   const handleLogout = async () => {
     try {
-      if (token && !isStaticWithoutApi()) {
+      if (!isStaticWithoutApi()) {
         await fetch(apiUrl('/api/auth/logout'), {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+          headers: {
+            'X-Requested-With': 'BAZARX',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
         });
       }
     } finally {
@@ -74,63 +94,85 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     navigate(`/catalog${params.toString() ? `?${params.toString()}` : ''}`);
   };
 
+  const handleClearSearch = () => {
+    setQuery('');
+    if (location.pathname.startsWith('/catalog')) {
+      const sp = new URLSearchParams(location.search);
+      sp.delete('q');
+      const next = sp.toString();
+      navigate(`/catalog${next ? `?${next}` : ''}`);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/[0.88] backdrop-blur-xl">
-      {/* Slim Utility Bar: Country + Language */}
-      <div className="hidden sm:block border-b border-black/[0.05] bg-[#F5F5F7]/70">
-        <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D]">
+    <header className="sticky top-0 z-40 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/[0.92] dark:bg-[#111114]/[0.92] backdrop-blur-xl">
+      {/* Slim Utility Bar: Country Flags + Separated Seller Link + Language Flag */}
+      <div className="hidden sm:block border-b border-black/[0.05] dark:border-white/[0.06] bg-[#F5F5F7]/80 dark:bg-[#0B0B0D]/80">
+        <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 text-[#111111] font-medium">
-              <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </span>
             <button
               type="button"
               onClick={() => setCountryFilter('ALL')}
-              className={`cursor-pointer transition-colors ${
-                countryFilter === 'ALL' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                countryFilter === 'ALL'
+                  ? 'font-semibold text-[#111111] dark:text-white'
+                  : 'hover:text-[#111111] dark:hover:text-white'
               }`}
             >
-              {t(locale, 'allCountries')}
+              <FlagIcon code="all" size={14} />
+              <span>{t(locale, 'allCountries')}</span>
             </button>
             <button
               type="button"
               onClick={() => setCountryFilter('UZ' as CountryCode)}
-              className={`cursor-pointer transition-colors ${
-                countryFilter === 'UZ' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                countryFilter === 'UZ'
+                  ? 'font-semibold text-[#111111] dark:text-white'
+                  : 'hover:text-[#111111] dark:hover:text-white'
               }`}
             >
-              UZ · UZS
+              <FlagIcon code="uz" size={14} />
+              <span>UZ · UZS</span>
             </button>
             <button
               type="button"
               onClick={() => setCountryFilter('TJ' as CountryCode)}
-              className={`cursor-pointer transition-colors ${
-                countryFilter === 'TJ' ? 'font-semibold text-[#111111]' : 'hover:text-[#111111]'
+              className={`inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                countryFilter === 'TJ'
+                  ? 'font-semibold text-[#111111] dark:text-white'
+                  : 'hover:text-[#111111] dark:hover:text-white'
               }`}
             >
-              TJ · TJS
+              <FlagIcon code="tg" size={14} />
+              <span>TJ · TJS</span>
             </button>
           </div>
 
           <div className="flex items-center gap-4">
             <Link
               to="/app"
-              className="inline-flex items-center gap-1 hover:text-[#111111] transition-colors font-medium"
+              className="inline-flex items-center gap-1.5 hover:text-[#111111] dark:hover:text-white transition-colors font-medium"
             >
               <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
               {pwaCopy.appShort}
             </Link>
-            <Link to="/seller" className="hover:text-[#111111] transition-colors font-medium">
-              {t(locale, 'navSeller')}
+            <Link
+              to={user?.role === 'SELLER' ? '/seller' : '/for-sellers'}
+              className="hover:text-[#111111] dark:hover:text-white transition-colors font-semibold text-[#111111] dark:text-white"
+            >
+              {user?.role === 'SELLER' ? t(locale, 'navSeller') : ux.becomeSeller}
             </Link>
             {isAdmin && (
-              <Link to="/admin" className="inline-flex items-center gap-1 text-[#111111] font-semibold">
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1 text-[#111111] dark:text-white font-semibold"
+              >
                 <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {t(locale, 'navAdmin')}
               </Link>
             )}
-            <div className="flex items-center gap-1">
-              <Globe className="h-3.5 w-3.5 text-[#8C919B]" strokeWidth={1.75} />
+            <div className="inline-flex items-center gap-1.5">
+              <FlagIcon code={flagCodeForLocale(locale)} size={14} />
               <label htmlFor="lang-select" className="sr-only">
                 Language
               </label>
@@ -138,7 +180,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 id="lang-select"
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as Locale)}
-                className="bg-transparent text-[12px] font-semibold text-[#111111] focus:outline-none cursor-pointer"
+                className="bg-transparent text-[12px] font-semibold text-[#111111] dark:text-white focus:outline-none cursor-pointer"
               >
                 {LOCALE_OPTIONS.map((opt) => (
                   <option key={opt.code} value={opt.code}>
@@ -152,7 +194,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               onClick={toggleTheme}
               title={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
               aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
-              className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[12px] font-medium text-[#111111] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-[8px] px-2 py-0.5 text-[12px] font-medium text-[#111111] dark:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -167,13 +209,13 @@ export function Header({ onOpenCatalog }: HeaderProps) {
         </div>
       </div>
 
-      {/* Main Sticky Header (68px desktop height) */}
-      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 py-2 md:py-0 md:h-[68px]">
+      {/* Main Sticky Header (tight 8px modular rhythm) */}
+      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 py-2 md:py-0 md:h-[64px]">
         {/* Left: Logo + Catalog Button */}
-        <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
-          <Link to="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <Link to="/" className="flex items-center gap-2 shrink-0">
             <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
-            <span className="font-display text-[17px] sm:text-[21px] font-extrabold tracking-tight text-[#111111]">
+            <span className="font-display text-[17px] sm:text-[20px] font-extrabold tracking-tight text-[#111111] dark:text-white">
               BAZARX
             </span>
           </Link>
@@ -181,41 +223,45 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <button
             type="button"
             onClick={onOpenCatalog}
-            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-[10px] sm:rounded-[12px] bg-[#111111] px-3 sm:px-4 h-9 sm:h-11 text-[13px] sm:text-[14px] font-semibold text-white hover:bg-[#262626] transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-[10px] sm:rounded-[12px] bg-[#111111] dark:bg-white px-3 sm:px-4 h-9 sm:h-10 text-[13px] sm:text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors whitespace-nowrap cursor-pointer"
           >
             <CatalogGridIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
             <span>{t(locale, 'navCatalog')}</span>
           </button>
         </div>
 
-        {/* Mobile Quick Controls */}
+        {/* Mobile Quick Controls with round circular flags */}
         <div className="flex sm:hidden items-center gap-1.5 ml-auto">
           <button
             type="button"
             onClick={() =>
               setCountryFilter(countryFilter === 'ALL' ? 'TJ' : countryFilter === 'TJ' ? 'UZ' : 'ALL')
             }
-            className="rounded-[9px] bg-[#F0F1F4] px-2 h-9 text-[11px] font-semibold text-[#111111] tabular-nums cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2 h-9 text-[11px] font-semibold text-[#111111] dark:text-white tabular-nums cursor-pointer"
           >
-            {countryFilter === 'ALL' ? 'UZ·TJ' : countryFilter}
+            <FlagIcon code={flagCodeForCountry(countryFilter)} size={14} />
+            <span>{countryFilter === 'ALL' ? 'UZ·TJ' : countryFilter}</span>
           </button>
-          <select
-            aria-label="Language"
-            value={locale}
-            onChange={(e) => setLocale(e.target.value as Locale)}
-            className="rounded-[9px] bg-[#F0F1F4] px-2 h-9 text-[11px] font-semibold text-[#111111] focus:outline-none"
-          >
-            {LOCALE_OPTIONS.map((opt) => (
-              <option key={opt.code} value={opt.code}>
-                {opt.short}
-              </option>
-            ))}
-          </select>
+          <div className="inline-flex items-center gap-1 rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] pl-2 pr-1 h-9">
+            <FlagIcon code={flagCodeForLocale(locale)} size={14} />
+            <select
+              aria-label="Language"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+              className="bg-transparent text-[11px] font-semibold text-[#111111] dark:text-white focus:outline-none"
+            >
+              {LOCALE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.short}
+                </option>
+              ))}
+            </select>
+          </div>
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
-            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] active:scale-[0.95] transition cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white active:scale-[0.95] transition cursor-pointer"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4" strokeWidth={1.75} />
@@ -226,28 +272,39 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <NotificationsBell compact />
         </div>
 
-        {/* Center (~55%): Smart Search Bar */}
+        {/* Center (~52%): Single Unified Smart Search Bar with Clear (×) Button */}
         <form
           onSubmit={handleSearch}
-          className="order-3 md:order-none w-full md:flex-1 md:max-w-[55%]"
+          className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%]"
         >
-          <div className="flex items-center h-11 rounded-[12px] bg-[#F0F1F4] border border-transparent focus-within:bg-white focus-within:border-[#111111]/25 transition-colors px-3 gap-2">
-            <Search className="h-[18px] w-[18px] text-[#6E737D] shrink-0" strokeWidth={1.75} />
+          <div className="flex items-center h-10 sm:h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#111111]/25 dark:focus-within:border-white/25 transition-colors px-3 gap-2">
+            <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none min-w-0"
+              className="w-full bg-transparent text-[15px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
             />
+            {query.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label={ux.clearSearch}
+                title={ux.clearSearch}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={2.2} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAiMode((v) => !v)}
               title={t(locale, 'aiSearchBadge')}
               className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 aiMode
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#6E737D] hover:text-[#111111] hover:bg-black/[0.05]'
+                  ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]'
+                  : 'text-[#6E737D] dark:text-[#9CA3AF] hover:text-[#111111] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -256,40 +313,40 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           </div>
         </form>
 
-        {/* Right: Favorites, Chat, Cart/List with Live Counter, Profile */}
+        {/* Right: Favorites (works for guests!), Chat, Cart, Account */}
         <div className="hidden md:flex items-center gap-1 shrink-0">
           <Link
             to="/favorites"
-            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[60px]"
+            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[60px]"
           >
             <Heart className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
               {t(locale, 'navFavorites')}
             </span>
-            {user && user.favoriteProductIds.length > 0 && (
+            {favoriteIds.length > 0 && (
               <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
-                {user.favoriteProductIds.length > 9 ? '9+' : user.favoriteProductIds.length}
+                {favoriteIds.length > 99 ? '99+' : favoriteIds.length}
               </span>
             )}
           </Link>
 
           <Link
             to="/chat"
-            className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+            className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[56px]"
           >
             <MessageSquare className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
               {t(locale, 'navChat')}
             </span>
           </Link>
 
           <Link
             to="/favorites?tab=cart"
-            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[60px]"
+            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[60px]"
           >
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
-              {t(locale, 'tabSavedForContact')}
+            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
+              {ux.cartTitle}
             </span>
             {cartCount > 0 && (
               <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
@@ -302,11 +359,11 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             <div className="flex items-center gap-1">
               <NotificationsBell />
               <Link
-                to="/seller"
-                className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+                to="/account"
+                className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[56px]"
               >
-                <Store className="h-5 w-5" strokeWidth={1.75} />
-                <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+                <User className="h-5 w-5" strokeWidth={1.75} />
+                <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
                   {t(locale, 'navAccount')}
                 </span>
               </Link>
@@ -314,7 +371,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 type="button"
                 onClick={handleLogout}
                 title={t(locale, 'signOut')}
-                className="flex h-10 w-10 items-center justify-center rounded-[12px] text-[#6E737D] hover:bg-[#F0F1F4] hover:text-[#111111] transition-colors cursor-pointer"
+                className="flex h-10 w-10 items-center justify-center rounded-[12px] text-[#6E737D] dark:text-[#A1A1AA] hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] hover:text-[#111111] dark:hover:text-white transition-colors cursor-pointer"
               >
                 <LogOut className="h-[18px] w-[18px]" strokeWidth={1.75} />
               </button>
@@ -322,10 +379,10 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           ) : (
             <Link
               to="/auth"
-              className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] hover:bg-[#F0F1F4] transition-colors min-w-[56px]"
+              className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[56px]"
             >
               <User className="h-5 w-5" strokeWidth={1.75} />
-              <span className="text-[11px] font-medium text-[#6E737D] mt-0.5 whitespace-nowrap">
+              <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
                 {t(locale, 'signIn')}
               </span>
             </Link>

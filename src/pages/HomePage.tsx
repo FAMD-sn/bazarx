@@ -15,6 +15,7 @@ import { ProductCard } from '../components/ProductCard';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
+import { getUxCopy } from '../lib/sellerLandingI18n';
 import type { ProductItem, StoreSummary } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
@@ -23,7 +24,8 @@ interface HomePageProps {
 }
 
 export function HomePage({ onOpenCatalog }: HomePageProps) {
-  const { meta, locale, countryFilter, setCountryFilter } = useApp();
+  const { meta, locale, countryFilter, setCountryFilter, recentlyViewedIds } = useApp();
+  const ux = getUxCopy(locale);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,35 +105,40 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     { num: '03', title: uxT(locale, 'howSeller3Title'), desc: uxT(locale, 'howSeller3Desc') },
   ];
 
+  const recentProducts = recentlyViewedIds
+    .map((id) => products.find((p) => p.id === id))
+    .filter((p): p is ProductItem => Boolean(p))
+    .slice(0, 6);
+
   return (
-    <main className="mk-container pt-3 sm:pt-5 pb-12 space-y-8 sm:space-y-10">
-      {/* 1. CLEAR FIRST-IMPRESSION HERO: What is BAZARX + Buyer / Seller Navigator */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-3.5">
-        <div className="lg:col-span-8 rounded-[20px] sm:rounded-[24px] bg-[#141416] text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6 border border-black/[0.06] overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-3.5 max-w-[500px] min-w-0">
-              <p className="text-[12px] sm:text-[13px] font-medium text-white/65 tracking-[0.01em]">
+    <main className="mk-container pt-3 sm:pt-4 pb-8 space-y-6 sm:space-y-8">
+      {/* 1. COMPACT FIRST-IMPRESSION HERO: Buyer / Seller Navigator */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+        <div className="lg:col-span-8 rounded-[20px] bg-[#141416] text-white p-5 sm:p-7 flex flex-col justify-between gap-4 border border-black/[0.06] overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-2.5 max-w-[500px] min-w-0">
+              <p className="text-[12px] font-medium text-white/65 tracking-[0.01em]">
                 {uxT(locale, 'heroEyebrow')}
               </p>
-              <h1 className="font-display text-[26px] sm:text-[34px] lg:text-[40px] font-extrabold leading-[1.06] tracking-[-0.03em]">
+              <h1 className="font-display text-[24px] sm:text-[30px] lg:text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em]">
                 {uxT(locale, 'heroHeadline')}
               </h1>
-              <p className="text-[14px] sm:text-[15px] leading-[1.5] text-white/75 max-w-lg">
+              <p className="text-[13px] sm:text-[14px] leading-[1.45] text-white/75 max-w-lg">
                 {uxT(locale, 'heroSubline')}
               </p>
-              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <div className="pt-1 flex flex-wrap items-center gap-2">
                 <Link
                   to="/catalog"
-                  className="inline-flex items-center gap-2 rounded-[12px] bg-white text-[#111111] px-5 h-11 text-[14px] font-semibold hover:bg-[#ECEEF2] transition-colors"
+                  className="inline-flex items-center gap-2 rounded-[10px] bg-white text-[#111111] px-4 h-10 text-[13px] font-semibold hover:bg-[#ECEEF2] transition-colors"
                 >
                   <span>{uxT(locale, 'heroBrowseBtn')}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                 </Link>
                 <Link
-                  to="/seller"
-                  className="inline-flex items-center gap-1.5 rounded-[12px] border border-white/20 text-white px-4 h-11 text-[14px] font-semibold hover:bg-white/10 transition-colors"
+                  to="/for-sellers"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/25 text-white px-4 h-10 text-[13px] font-semibold hover:bg-white/10 transition-colors"
                 >
-                  {uxT(locale, 'heroSellBtn')}
+                  {ux.becomeSeller}
                 </Link>
               </div>
             </div>
@@ -179,8 +186,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           </Link>
 
           <Link
-            to="/seller"
-            className="group rounded-[20px] sm:rounded-[24px] bg-white p-5 sm:p-6 flex flex-col justify-between gap-4 border border-black/[0.06] hover:border-black/[0.16] transition-colors"
+            to="/for-sellers"
+            className="group rounded-[20px] bg-white dark:bg-[#16161B] p-4 sm:p-5 flex flex-col justify-between gap-3 border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.16] transition-colors"
           >
             <div className="flex items-start justify-between gap-3">
               <span className="text-[12px] font-semibold text-[#6E737D] uppercase tracking-[0.04em]">
@@ -513,6 +520,28 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           })}
         </div>
       </section>
+      {/* 7. RECENTLY VIEWED PRODUCTS (Uzum-inspired strip) */}
+      {recentProducts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-[20px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
+              {ux.recentlyViewedTitle}
+            </h2>
+            <Link
+              to="/favorites?tab=recent"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white"
+            >
+              <span>{t(locale, 'viewAll')}</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
+            {recentProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

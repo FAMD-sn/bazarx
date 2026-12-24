@@ -230,6 +230,7 @@ export interface Product {
   sku: string;
   categoryId: string;
   subcategoryId?: string;
+  subsubcategoryId?: string;
   brand: string;
   model: string;
   condition: 'NEW' | 'OPEN_BOX' | 'REFURBISHED';
@@ -461,6 +462,32 @@ export interface DailyReadQuota {
   updatedAt: string;
 }
 
+export interface RefreshSession {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+  userAgentHash?: string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  userId?: string;
+  authorName: string;
+  isVerifiedBuyer: boolean;
+  rating: number;
+  comment: string;
+  ipHash: string;
+  createdAt: string;
+}
+
+export interface ReviewRateEvent {
+  id: string;
+  ipHash: string;
+  createdAt: number;
+}
+
 export interface DatabaseSchema {
   users: User[];
   businesses: BusinessAccount[];
@@ -482,6 +509,9 @@ export interface DatabaseSchema {
   notifications: NotificationItem[];
   pushSubscriptions: PushSubscriptionRecord[];
   dailyReadQuotas: DailyReadQuota[];
+  reviews?: ProductReview[];
+  reviewRateEvents?: ReviewRateEvent[];
+  refreshSessions?: RefreshSession[];
   regions: RegionInfo[];
   settings: SystemSettings;
   sessions: Array<{ tokenHash: string; userId: string; expiresAt: string }>;
