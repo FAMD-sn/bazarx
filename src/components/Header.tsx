@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
+  Check,
   ChevronDown,
+  ChevronRight,
   Heart,
   LogOut,
-  MapPin,
   MessageSquare,
   Moon,
   Search,
@@ -62,43 +64,90 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   });
   const [aiMode, setAiMode] = useState(false);
   const [citySheetOpen, setCitySheetOpen] = useState(false);
+  const [cityStep, setCityStep] = useState<'country' | 'city'>('country');
+  const [pendingCountry, setPendingCountry] = useState<CountryCode | null>(null);
   const [citySearch, setCitySearch] = useState('');
 
   const regions = meta?.regions || [];
+  const countryLabel = (code: CountryCode | 'ALL') => {
+    if (code === 'UZ') {
+      return locale === 'en' ? 'Uzbekistan' : locale === 'tg' ? 'Ӯзбекистон' : locale === 'uz-Latn' ? 'O‘zbekiston' : locale === 'uz-Cyrl' ? 'Ўзбекистон' : 'Узбекистан';
+    }
+    if (code === 'TJ') {
+      return locale === 'en' ? 'Tajikistan' : locale === 'tg' ? 'Тоҷикистон' : locale === 'uz-Latn' ? 'Tojikiston' : locale === 'uz-Cyrl' ? 'Тожикистон' : 'Таджикистан';
+    }
+    return locale === 'en' ? 'All countries' : locale === 'tg' ? 'Ҳамаи кишварҳо' : locale === 'uz-Latn' ? 'Barcha davlatlar' : locale === 'uz-Cyrl' ? 'Барча давлатлар' : 'Все страны';
+  };
+  const activeFlagCode: 'all' | 'uz' | 'tg' =
+    countryFilter === 'UZ' ? 'uz' : countryFilter === 'TJ' ? 'tg' : 'all';
+
   const mobileLocationLabel = cityFilter
     ? getCityLabel(regions, cityFilter, locale)
-    : countryFilter === 'UZ'
-      ? locale === 'en'
-        ? 'Uzbekistan'
-        : 'Узбекистан'
-      : countryFilter === 'TJ'
-        ? locale === 'en'
-          ? 'Tajikistan'
-          : 'Таджикистан'
-        : locale === 'en'
-          ? 'UZ & TJ · All cities'
-          : locale === 'tg'
-            ? 'UZ ва TJ · Ҳамаи шаҳрҳо'
-            : 'УЗ и ТЖ · Все города';
+    : countryLabel(countryFilter);
 
-  const filteredRegions = regions
-    .map((r) => ({
-      ...r,
-      cities: r.cities.filter((c) => {
-        const q = citySearch.trim().toLowerCase();
-        if (!q) return true;
-        return (
-          c.slug.toLowerCase().includes(q) ||
-          c.region.toLowerCase().includes(q) ||
-          c.name.ru.toLowerCase().includes(q) ||
-          c.name.tg.toLowerCase().includes(q) ||
-          c.name['uz-Latn'].toLowerCase().includes(q) ||
-          c.name['uz-Cyrl'].toLowerCase().includes(q) ||
-          c.name.en.toLowerCase().includes(q)
-        );
-      }),
-    }))
-    .filter((r) => r.cities.length > 0);
+  const openCityPicker = () => {
+    setCitySearch('');
+    setPendingCountry(null);
+    setCityStep('country');
+    setCitySheetOpen(true);
+  };
+
+  useEffect(() => {
+    if (!citySheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (cityStep === 'city') {
+          setCityStep('country');
+          setCitySearch('');
+        } else {
+          setCitySheetOpen(false);
+        }
+      }
+    };
+    const onAndroidBack = (e: Event) => {
+      e.preventDefault();
+      if (cityStep === 'city') {
+        setCityStep('country');
+        setCitySearch('');
+      } else {
+        setCitySheetOpen(false);
+      }
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('bazarx:android-back', onAndroidBack);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('bazarx:android-back', onAndroidBack);
+    };
+  }, [citySheetOpen, cityStep]);
+
+  const activeRegion = pendingCountry
+    ? regions.find((r) => r.country === pendingCountry) || null
+    : null;
+
+  const filteredCities = (activeRegion?.cities || []).filter((c) => {
+    const q = citySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.slug.toLowerCase().includes(q) ||
+      c.region.toLowerCase().includes(q) ||
+      c.name.ru.toLowerCase().includes(q) ||
+      c.name.tg.toLowerCase().includes(q) ||
+      c.name['uz-Latn'].toLowerCase().includes(q) ||
+      c.name['uz-Cyrl'].toLowerCase().includes(q) ||
+      c.name.en.toLowerCase().includes(q)
+    );
+  });
+
+  const citiesCountText = (count: number) => {
+    if (locale === 'en') return `${count} cities`;
+    if (locale === 'tg') return `${count} шаҳр`;
+    if (locale === 'uz-Latn') return `${count} shahar`;
+    if (locale === 'uz-Cyrl') return `${count} шаҳар`;
+    return `${count} городов`;
+  };
 
   // Sync search input with URL ?q= when navigating between catalog/search pages
   useEffect(() => {
@@ -149,7 +198,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white/[0.92] dark:bg-[#111114]/[0.92] backdrop-blur-xl">
+    <header className="relative md:sticky md:top-0 z-40 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#111114] md:bg-white/[0.92] md:dark:bg-[#111114]/[0.92] md:backdrop-blur-xl">
       {/* Slim Utility Bar: Country Flags + Separated Seller Link + Language Flag */}
       <div className="hidden sm:block border-b border-black/[0.05] dark:border-white/[0.06] bg-[#F5F5F7]/80 dark:bg-[#0B0B0D]/80">
         <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
@@ -266,13 +315,10 @@ export function Header({ onOpenCatalog }: HeaderProps) {
 
           <button
             type="button"
-            onClick={() => {
-              setCitySearch('');
-              setCitySheetOpen(true);
-            }}
-            className="sm:hidden flex items-center gap-1 min-w-0 flex-1 text-left py-1.5 cursor-pointer"
+            onClick={openCityPicker}
+            className="sm:hidden inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2.5 h-9 text-left cursor-pointer active:scale-[0.97] transition-transform"
           >
-            <MapPin className="h-3.5 w-3.5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
+            <FlagIcon code={activeFlagCode} size={15} />
             <span className="truncate text-[13px] font-bold text-[#111111] dark:text-white">
               {mobileLocationLabel}
             </span>
@@ -451,7 +497,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
         </div>
       </div>
 
-      {/* Mobile City / Country Bottom Sheet (WB / Uzum style) */}
+      {/* Two-Step Country -> City Bottom Sheet */}
       {citySheetOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
@@ -459,104 +505,252 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           aria-modal="true"
         >
           <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setCitySheetOpen(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet pb-safe">
+          <div className="relative z-10 w-full sm:max-w-md max-h-[84dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet pb-safe">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
-            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
-              <h3 className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white">
-                {locale === 'en' ? 'Choose city or country' : locale === 'tg' ? 'Шаҳр ё кишварро интихоб кунед' : 'Выберите город или страну'}
-              </h3>
+
+            {/* Sheet Header */}
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                {cityStep === 'city' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCityStep('country');
+                      setCitySearch('');
+                    }}
+                    aria-label={t(locale, 'back')}
+                    className="flex h-10 w-10 -ml-1.5 shrink-0 items-center justify-center rounded-full hover:bg-[#F0F1F4] dark:hover:bg-white/[0.1] text-[#111111] dark:text-white cursor-pointer"
+                  >
+                    <ArrowLeft className="h-5 w-5" strokeWidth={2} />
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-[#6E737D] dark:text-[#9CA3AF] leading-none mb-1">
+                    {cityStep === 'country'
+                      ? locale === 'en'
+                        ? 'Step 1 of 2'
+                        : locale === 'tg'
+                          ? 'Қадами 1 аз 2'
+                          : 'Шаг 1 из 2'
+                      : locale === 'en'
+                        ? 'Step 2 of 2'
+                        : locale === 'tg'
+                          ? 'Қадами 2 аз 2'
+                          : 'Шаг 2 из 2'}
+                  </div>
+                  <h3 className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white leading-tight truncate flex items-center gap-2">
+                    {cityStep === 'country' ? (
+                      locale === 'en'
+                        ? 'Choose country'
+                        : locale === 'tg'
+                          ? 'Кишварро интихоб кунед'
+                          : locale === 'uz-Latn'
+                            ? 'Davlatni tanlang'
+                            : locale === 'uz-Cyrl'
+                              ? 'Давлатни танланг'
+                              : 'Выберите страну'
+                    ) : (
+                      <>
+                        {pendingCountry && (
+                          <FlagIcon code={pendingCountry === 'UZ' ? 'uz' : 'tg'} size={18} />
+                        )}
+                        <span className="truncate">
+                          {pendingCountry ? countryLabel(pendingCountry) : ''}
+                        </span>
+                      </>
+                    )}
+                  </h3>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setCitySheetOpen(false)}
-                aria-label="Close"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white cursor-pointer"
+                aria-label={t(locale, 'close')}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={2} />
               </button>
             </div>
 
-            <div className="p-3 border-b border-black/[0.05] dark:border-white/[0.06] space-y-2.5">
-              <div className="flex items-center gap-2">
-                {(
-                  [
-                    { id: 'ALL' as const, label: locale === 'en' ? 'All UZ·TJ' : 'Все UZ·TJ', flag: 'all' as const },
-                    { id: 'UZ' as const, label: 'Узбекистан', flag: 'uz' as const },
-                    { id: 'TJ' as const, label: 'Таджикистан', flag: 'tg' as const },
-                  ]
-                ).map((item) => {
-                  const active = countryFilter === item.id && !cityFilter;
+            {cityStep === 'country' ? (
+              <div className="p-3.5 space-y-2.5 overflow-y-auto">
+                {/* All countries shortcut */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountryFilter('ALL');
+                    setCityFilter('');
+                    setCitySheetOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 rounded-[16px] px-4 py-3.5 min-h-[64px] text-left transition-colors cursor-pointer border ${
+                    countryFilter === 'ALL' && !cityFilter
+                      ? 'bg-[#2563EB]/10 dark:bg-[#2563EB]/20 border-[#2563EB] text-[#111111] dark:text-white'
+                      : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] text-[#111111] dark:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-white dark:bg-white/[0.08]">
+                      <FlagIcon code="all" size={24} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-bold truncate">{countryLabel('ALL')}</div>
+                      <div className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA] truncate">
+                        {locale === 'en'
+                          ? 'Uzbekistan & Tajikistan · UZS / TJS'
+                          : locale === 'tg'
+                            ? 'Ӯзбекистон ва Тоҷикистон · UZS / TJS'
+                            : 'Узбекистан и Таджикистан · UZS / TJS'}
+                      </div>
+                    </div>
+                  </div>
+                  {countryFilter === 'ALL' && !cityFilter && (
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white">
+                      <Check className="h-4 w-4" strokeWidth={2.5} />
+                    </span>
+                  )}
+                </button>
+
+                {/* Country Cards -> proceed to Step 2 */}
+                {(['TJ', 'UZ'] as CountryCode[]).map((code) => {
+                  const reg = regions.find((r) => r.country === code);
+                  const count = reg?.cities.length || 0;
+                  const isCurrent = countryFilter === code;
                   return (
                     <button
-                      key={item.id}
+                      key={code}
                       type="button"
                       onClick={() => {
-                        setCountryFilter(item.id);
-                        setCityFilter('');
-                        setCitySheetOpen(false);
+                        setPendingCountry(code);
+                        setCitySearch('');
+                        setCityStep('city');
                       }}
-                      className={`flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-[10px] px-2 text-[12px] font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#2563EB] text-white'
-                          : 'bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white'
+                      className={`w-full flex items-center justify-between gap-3 rounded-[16px] px-4 py-3.5 min-h-[68px] text-left transition-colors cursor-pointer border ${
+                        isCurrent
+                          ? 'bg-[#2563EB]/10 dark:bg-[#2563EB]/20 border-[#2563EB] text-[#111111] dark:text-white'
+                          : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] text-[#111111] dark:text-white'
                       }`}
                     >
-                      <FlagIcon code={item.flag} size={14} />
-                      <span className="truncate">{item.label}</span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-white dark:bg-white/[0.08]">
+                          <FlagIcon code={code === 'UZ' ? 'uz' : 'tg'} size={26} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-bold truncate">{countryLabel(code)}</div>
+                          <div className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA] truncate">
+                            {code === 'TJ' ? 'TJS · сомони' : 'UZS · сум'}
+                            {count > 0 ? ` · ${citiesCountText(count)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-5 w-5 text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={2} />
                     </button>
                   );
                 })}
               </div>
-
-              <div className="flex items-center gap-2 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-3 h-10">
-                <Search className="h-4 w-4 text-[#6E737D] shrink-0" strokeWidth={1.75} />
-                <input
-                  type="text"
-                  value={citySearch}
-                  onChange={(e) => setCitySearch(e.target.value)}
-                  placeholder={locale === 'en' ? 'Search city...' : 'Найти город...'}
-                  className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="overflow-y-auto flex-1 p-2 space-y-2">
-              {filteredRegions.map((region) => (
-                <div key={region.country} className="space-y-0.5">
-                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8C919B]">
-                    {pickLocalized(region.name, locale)} ({region.country})
-                  </div>
-                  {region.cities.map((city) => {
-                    const active = cityFilter === city.slug;
-                    return (
+            ) : (
+              <>
+                {/* Step 2: Search within chosen country */}
+                <div className="p-3 border-b border-black/[0.05] dark:border-white/[0.06] shrink-0 space-y-2">
+                  <div className="flex items-center gap-2 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] px-3 h-11">
+                    <Search className="h-4 w-4 text-[#6E737D] shrink-0" strokeWidth={1.9} />
+                    <input
+                      type="text"
+                      value={citySearch}
+                      onChange={(e) => setCitySearch(e.target.value)}
+                      placeholder={
+                        locale === 'en'
+                          ? 'Search city...'
+                          : locale === 'tg'
+                            ? 'Ҷустуҷӯи шаҳр...'
+                            : 'Найти город...'
+                      }
+                      className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none"
+                    />
+                    {citySearch && (
                       <button
-                        key={city.slug}
                         type="button"
-                        onClick={() => {
-                          setCountryFilter(region.country);
-                          setCityFilter(city.slug);
-                          setCitySheetOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-[10px] text-left cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#2563EB] text-white font-semibold'
-                            : 'hover:bg-[#F5F5F7] dark:hover:bg-white/[0.06] text-[#111111] dark:text-white'
-                        }`}
+                        onClick={() => setCitySearch('')}
+                        aria-label={ux.clearSearch}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/15 text-[#111111] dark:text-white cursor-pointer"
                       >
-                        <div className="min-w-0">
-                          <div className="text-[14px] truncate">{pickLocalized(city.name, locale)}</div>
-                          <div className={`text-[11px] truncate ${active ? 'text-white/75' : 'text-[#8C919B]'}`}>
-                            {city.region}
-                          </div>
-                        </div>
+                        <X className="h-3.5 w-3.5" strokeWidth={2.2} />
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
-              ))}
-            </div>
+
+                <div className="overflow-y-auto flex-1 p-2.5 space-y-1">
+                  {/* Whole country option */}
+                  {pendingCountry && !citySearch.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCountryFilter(pendingCountry);
+                        setCityFilter('');
+                        setCitySheetOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 min-h-[50px] rounded-[12px] text-left cursor-pointer transition-colors mb-1 border ${
+                        countryFilter === pendingCountry && !cityFilter
+                          ? 'bg-[#2563EB] text-white border-[#2563EB] font-bold'
+                          : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent text-[#111111] dark:text-white font-semibold hover:bg-[#EAECEF] dark:hover:bg-white/[0.1]'
+                      }`}
+                    >
+                      <span className="text-[14px] truncate">
+                        {locale === 'en'
+                          ? `All cities in ${countryLabel(pendingCountry)}`
+                          : locale === 'tg'
+                            ? `Ҳамаи шаҳрҳо (${countryLabel(pendingCountry)})`
+                            : `Все города — ${countryLabel(pendingCountry)}`}
+                      </span>
+                      {countryFilter === pendingCountry && !cityFilter ? (
+                        <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 opacity-50 shrink-0" strokeWidth={2} />
+                      )}
+                    </button>
+                  )}
+
+                  {filteredCities.length === 0 ? (
+                    <div className="py-10 text-center text-[14px] text-[#6E737D] dark:text-[#A1A1AA]">
+                      {locale === 'en' ? 'No cities found' : locale === 'tg' ? 'Шаҳр ёфт нашуд' : 'Город не найден'}
+                    </div>
+                  ) : (
+                    filteredCities.map((city) => {
+                      const active = cityFilter === city.slug;
+                      return (
+                        <button
+                          key={city.slug}
+                          type="button"
+                          onClick={() => {
+                            if (pendingCountry) setCountryFilter(pendingCountry);
+                            setCityFilter(city.slug);
+                            setCitySheetOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[50px] rounded-[12px] text-left cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#2563EB] text-white font-semibold'
+                              : 'hover:bg-[#F5F5F7] dark:hover:bg-white/[0.06] text-[#111111] dark:text-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[14px] font-medium truncate">
+                              {pickLocalized(city.name, locale)}
+                            </div>
+                            <div className={`text-[11px] truncate ${active ? 'text-white/80' : 'text-[#6E737D] dark:text-[#9CA3AF]'}`}>
+                              {city.region}
+                            </div>
+                          </div>
+                          {active && <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

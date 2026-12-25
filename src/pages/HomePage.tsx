@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -161,6 +161,35 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
   const [quickFilter, setQuickFilter] = useState<'ALL' | 'IN_STOCK' | 'UZ' | 'TJ'>('ALL');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [activeBanner, setActiveBanner] = useState(0);
+  const touchStartX = useRef<number | null>(null);
+
+  const handleBannerTouchStart = (e: TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+  const handleBannerTouchEnd = (e: TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const dx = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) < 36) return;
+    setActiveBanner((prev) =>
+      dx < 0 ? (prev + 1) % banners.length : (prev - 1 + banners.length) % banners.length
+    );
+  };
+
+  const compactCatName = (name: string) => {
+    if (name === 'Техника и электроника') return 'Техника';
+    if (name === 'Красота, здоровье и спорт') return 'Красота и спорт';
+    if (name === 'Семья, досуг и прочее') return 'Семья и досуг';
+    if (name === 'Дом и хозяйство') return 'Дом и быт';
+    if (name === 'Electronics & Appliances') return 'Electronics';
+    if (name === 'Beauty, Health & Sport') return 'Beauty & Sport';
+    if (name === 'Family, Leisure & More') return 'Family & Kids';
+    if (name === 'Техника ва электроника') return 'Техника';
+    if (name === 'Зебоӣ, саломатӣ ва варзиш') return 'Зебоӣ ва варзиш';
+    if (name === 'Оила, истироҳат ва дигарҳо') return 'Оила ва бозича';
+    return name;
+  };
 
   const categories = meta?.categories || [];
   const topCategories = categories
@@ -254,10 +283,14 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     .slice(0, 6);
 
   return (
-    <main className="mk-container pt-2.5 sm:pt-4 pb-8 space-y-4 sm:space-y-7">
-      {/* 1. STYLISH VISUAL PROMO CAROUSEL (WB / Uzum style — compact on phone, rich on desktop) */}
+    <main className="mk-container pt-3 sm:pt-4 pb-8 space-y-4 sm:space-y-6">
+      {/* 1. UNOBSTRUCTED VISUAL PROMO CAROUSEL (swipeable on mobile) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-9 relative overflow-hidden rounded-[20px] h-[168px] sm:h-[240px] lg:h-[270px] bg-[#1E3A8A]">
+        <div
+          onTouchStart={handleBannerTouchStart}
+          onTouchEnd={handleBannerTouchEnd}
+          className="lg:col-span-9 relative overflow-hidden rounded-[20px] h-[160px] sm:h-[240px] lg:h-[270px] bg-[#1E3A8A] select-none"
+        >
           {banners.map((b, idx) => (
             <Link
               key={b.to + idx}
@@ -274,14 +307,14 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                 className="h-full w-full object-cover object-right"
               />
               <div className={`absolute inset-0 bg-gradient-to-r ${b.scrim}`} />
-              <div className="absolute inset-0 flex flex-col justify-center p-4 sm:p-8 max-w-[66%] sm:max-w-[58%] text-white">
-                <span className="text-[11px] sm:text-[12px] font-semibold text-white/85 tracking-[0.01em] truncate">
+              <div className="absolute inset-0 flex flex-col justify-center p-4 sm:p-8 max-w-[76%] sm:max-w-[60%] text-white">
+                <span className="text-[11px] sm:text-[12px] font-bold text-white/90 tracking-[0.01em] truncate">
                   {b.kicker}
                 </span>
-                <h1 className="font-display text-[19px] sm:text-[28px] lg:text-[34px] font-extrabold leading-[1.1] tracking-[-0.025em] mt-1">
+                <h1 className="font-display text-[19px] sm:text-[28px] lg:text-[34px] font-extrabold leading-[1.1] tracking-[-0.025em] mt-1 text-balance">
                   {b.title}
                 </h1>
-                <p className="hidden sm:block text-[13px] lg:text-[14px] text-white/85 leading-snug mt-2 max-w-md">
+                <p className="text-[11.5px] sm:text-[13px] lg:text-[14px] text-white/88 leading-snug mt-1.5 sm:mt-2 max-w-md line-clamp-2">
                   {b.sub}
                 </p>
                 <span className="mt-2.5 sm:mt-4 inline-flex w-fit items-center gap-1.5 rounded-[10px] bg-white text-[#111111] px-3.5 sm:px-4 h-8 sm:h-10 text-[12px] sm:text-[13px] font-bold hover:bg-[#F0F1F4] transition-colors">
@@ -301,7 +334,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                 aria-label={`Banner ${idx + 1}`}
                 onClick={() => setActiveBanner(idx)}
                 className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  activeBanner === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'
+                  activeBanner === idx ? 'w-6 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/85'
                 }`}
               />
             ))}
@@ -357,26 +390,28 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           )}
         </div>
 
-        <div className="flex md:grid md:grid-cols-6 gap-2.5 sm:gap-3 overflow-x-auto md:overflow-visible no-scrollbar -mx-2.5 px-2.5 md:mx-0 md:px-0 pb-1">
+        <div className="flex md:grid md:grid-cols-6 gap-2 sm:gap-3 overflow-x-auto md:overflow-visible no-scrollbar -mx-2.5 px-2.5 md:mx-0 md:px-0 pb-1">
           {topCategories.map((cat) => {
             const vis = getCategoryVisual(cat.slug);
+            const fullName = pickLocalized(cat.name, locale);
             return (
               <Link
                 key={cat.id}
                 to={`/category/${cat.slug}`}
-                className="group shrink-0 w-[76px] md:w-auto flex flex-col items-center gap-1.5 text-center"
+                className="group shrink-0 w-[74px] md:w-auto flex flex-col items-center gap-1.5 text-center active:scale-[0.96] transition-transform"
               >
-                <div className="w-[72px] h-[72px] md:w-full md:aspect-square md:h-auto max-h-[120px] rounded-[18px] bg-white dark:bg-[#1A1A21] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden p-1.5 transition-transform duration-200 group-hover:-translate-y-0.5">
+                <div className="w-[68px] h-[68px] md:w-full md:aspect-square md:h-auto max-h-[116px] rounded-[16px] bg-white dark:bg-[#1A1A21] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden p-1 transition-transform duration-200 group-hover:-translate-y-0.5">
                   <img
                     src={vis.image}
-                    alt={pickLocalized(cat.name, locale)}
+                    alt={fullName}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover rounded-[13px]"
+                    className="h-full w-full object-cover rounded-[12px]"
                   />
                 </div>
-                <span className="text-[11px] sm:text-[12px] font-semibold leading-[1.2] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 w-full">
-                  {pickLocalized(cat.name, locale)}
+                <span className="text-[11px] sm:text-[12px] font-semibold leading-[1.15] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 w-full">
+                  <span className="md:hidden">{compactCatName(fullName)}</span>
+                  <span className="hidden md:inline">{fullName}</span>
                 </span>
               </Link>
             );
