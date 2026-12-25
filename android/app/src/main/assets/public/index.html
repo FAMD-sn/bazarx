@@ -42,9 +42,9 @@
         } catch (e) {}
       })();
     </script>
-      <style id="bx-loader-style">#bx-loader{z-index:9999;will-change:opacity,transform;background:#fff;place-items:center;transition:opacity .32s,transform .32s;display:grid;position:fixed;inset:0;overflow:hidden}html.dark #bx-loader{background:#0b0b0d}html.dark #bx-loader .flash{fill:#0b0b0d}#bx-loader svg{width:min(94vw,86vh,540px);height:auto;overflow:visible}#bx-loader.out{opacity:0;pointer-events:none;transform:scale(1.06)}@media (prefers-reduced-motion:reduce){#bx-loader{transition:opacity .18s}}</style>
-    <script type="module" crossorigin src="/assets/index-DG0f6l7a.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DYbmTkCE.css">
+      <style id="bx-loader-style">#bx-loader{z-index:9999;will-change:opacity,transform;background:#fff;place-items:center;transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1);display:grid;position:fixed;inset:0;overflow:hidden}html.dark #bx-loader{background:#000}html.dark #bx-loader .flash{fill:#000}#bx-loader svg{width:min(94vw,86vh,540px);height:auto;overflow:visible}#bx-loader.out{opacity:0;pointer-events:none;transform:scale(1.04)}@media (prefers-reduced-motion:reduce){#bx-loader{transition:opacity .18s}}</style>
+    <script type="module" crossorigin src="/assets/index-BrB-JqUC.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DixW6gfW.css">
   </head>
   <body class="bg-[#F5F5F7] text-[#111111] antialiased selection:bg-[#111111] selection:text-white">
     <div id="bx-loader" role="status" aria-label="BazarX загружается">
@@ -152,23 +152,23 @@
         if(!el)return;
         var started=Date.now(),finished=false;
         var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var seen=false;
-        try{seen=sessionStorage.getItem('bx_intro_seen')==='1';sessionStorage.setItem('bx_intro_seen','1');}catch(e){}
-        if(seen||reduce){el.style.display='none';el.remove();window.bazarxLoader={done:function(){}};return;}
+        if(reduce){el.style.display='none';el.remove();window.bazarxLoader={done:function(){}};return;}
         function hideNow(){
           if(finished)return;
           finished=true;
           el.classList.add('out');
-          setTimeout(function(){if(el&&el.parentNode)el.parentNode.removeChild(el);},360);
+          setTimeout(function(){if(el&&el.parentNode)el.parentNode.removeChild(el);},450);
         }
         window.bazarxLoader={
           done:function(){
+            if(finished)return;
             var elapsed=Date.now()-started;
-            var wait=Math.max(0,1850-elapsed);
+            var wait=Math.max(0,2100-elapsed);
             setTimeout(hideNow,wait);
           }
         };
-        setTimeout(hideNow,3200);
+        // Safety cap so slow/offline networks never keep the loader stuck forever
+        setTimeout(hideNow,7000);
       })();
     </script>
   </body>

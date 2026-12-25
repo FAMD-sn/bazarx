@@ -258,6 +258,46 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     };
   }, [countryFilter, cityFilter, quickFilter]);
 
+  // Dismiss mandatory startup animation only once products data AND visible images have settled
+  const loaderDismissedRef = useRef(false);
+  useEffect(() => {
+    if (loaderDismissedRef.current || loading) return;
+    let cancelled = false;
+    const dismiss = () => {
+      if (cancelled || loaderDismissedRef.current) return;
+      loaderDismissedRef.current = true;
+      const loader = (window as unknown as { bazarxLoader?: { done?: () => void } }).bazarxLoader;
+      loader?.done?.();
+    };
+    // Hard cap after data loads so a slow third-party photo never stalls startup
+    const safetyTimer = window.setTimeout(dismiss, 2500);
+    const raf = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const imgs = Array.from(document.querySelectorAll('main img')).slice(0, 12) as HTMLImageElement[];
+        const pending = imgs.filter((img) => !img.complete);
+        if (pending.length === 0) {
+          dismiss();
+          return;
+        }
+        let remaining = pending.length;
+        const onSettle = () => {
+          remaining -= 1;
+          if (remaining <= 0) dismiss();
+        };
+        for (const img of pending) {
+          img.addEventListener('load', onSettle, { once: true });
+          img.addEventListener('error', onSettle, { once: true });
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+      window.cancelAnimationFrame(raf);
+    };
+  }, [loading, products]);
+
   const faqs = [
     { q: uxT(locale, 'faq1Q'), a: uxT(locale, 'faq1A') },
     { q: uxT(locale, 'faq2Q'), a: uxT(locale, 'faq2A') },

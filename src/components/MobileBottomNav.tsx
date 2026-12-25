@@ -8,12 +8,13 @@ import { getUxCopy } from '../lib/sellerLandingI18n';
 import { CatalogGridIcon } from './MarketplaceIcons';
 
 interface MobileBottomNavProps {
+  catalogOpen?: boolean;
   onOpenCatalog: () => void;
 }
 
 const TAB_COUNT = 5;
 
-export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
+export function MobileBottomNav({ catalogOpen = false, onOpenCatalog }: MobileBottomNavProps) {
   const { locale, user, cartCount, apiFetch } = useApp();
   const ux = getUxCopy(locale);
   const location = useLocation();
@@ -22,8 +23,9 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
   const [unreadChats, setUnreadChats] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
 
-  // Determine active tab index from route
+  // Determine active tab index from Catalog drawer state or route (-1 for non-tab pages like /p/:sku)
   const activeIndex = (() => {
+    if (catalogOpen) return 1;
     const p = location.pathname;
     if (p === '/') return 0;
     if (p.startsWith('/catalog') || p.startsWith('/category')) return 1;
@@ -37,16 +39,18 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
     ) {
       return 4;
     }
-    return 0;
+    return -1;
   })();
 
-  // Scrubbing gesture state + pendingIndex prevents snap-back/teleport on release
+  // Scrubbing gesture state + pendingIndex prevents snap-back and Home-tab flash on slow lazy routes
   const trackRef = useRef<HTMLDivElement>(null);
   const dragActiveRef = useRef(false);
   const dragMovedRef = useRef(false);
   const pointerStartXRef = useRef(0);
   const lastHapticIndexRef = useRef(-1);
   const pendingTimerRef = useRef<number | null>(null);
+  const pendingOriginPathRef = useRef<string | null>(null);
+  const lastLensIndexRef = useRef<number>(activeIndex >= 0 ? activeIndex : 0);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   const [scrubPct, setScrubPct] = useState<number | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
@@ -86,16 +90,24 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
     setCollapsed(false);
   }, [location.pathname, location.search]);
 
-  // Once the route catches up to pendingIndex, release the lock smoothly
+  // Once the route or drawer catches up to pendingIndex, release the lock smoothly.
+  // Also release if pathname changed to a completely different destination (e.g. hardware Back).
   useEffect(() => {
-    if (pendingIndex !== null && activeIndex === pendingIndex) {
+    if (pendingIndex === null) return;
+    const matched = activeIndex === pendingIndex;
+    const navigatedElsewhere =
+      pendingOriginPathRef.current !== null &&
+      location.pathname !== pendingOriginPathRef.current &&
+      activeIndex !== pendingIndex;
+    if (matched || navigatedElsewhere) {
       if (pendingTimerRef.current !== null) {
         window.clearTimeout(pendingTimerRef.current);
         pendingTimerRef.current = null;
       }
+      pendingOriginPathRef.current = null;
       setPendingIndex(null);
     }
-  }, [activeIndex, pendingIndex]);
+  }, [activeIndex, pendingIndex, location.pathname]);
 
   useEffect(() => {
     return () => {
@@ -198,15 +210,21 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
     },
   ];
 
-  // Priority: active finger drag -> pending destination (no snap-back!) -> current route
+  // Priority: active finger drag -> pending destination (no snap-back or Home flash!) -> current route/drawer
   const visualIndex = scrubIndex ?? pendingIndex ?? activeIndex;
-  const lensSlotOffsetPct = scrubPct !== null ? scrubPct * TAB_COUNT : visualIndex * 100;
+  const hasVisibleLens = visualIndex >= 0;
+  if (hasVisibleLens) {
+    lastLensIndexRef.current = visualIndex;
+  }
+  const safeLensIndex = hasVisibleLens ? visualIndex : lastLensIndexRef.current;
+  const lensSlotOffsetPct = scrubPct !== null ? scrubPct * TAB_COUNT : safeLensIndex * 100;
 
   const computeFromClientX = (clientX: number) => {
     const el = trackRef.current;
-    if (!el) return { idx: activeIndex, pct: activeIndex / TAB_COUNT };
+    const fallback = safeLensIndex;
+    if (!el) return { idx: fallback, pct: fallback / TAB_COUNT };
     const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return { idx: activeIndex, pct: activeIndex / TAB_COUNT };
+    if (rect.width <= 0) return { idx: fallback, pct: fallback / TAB_COUNT };
     const slotW = rect.width / TAB_COUNT;
     const rawX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
     const idx = Math.max(0, Math.min(TAB_COUNT - 1, Math.floor(rawX / slotW)));
@@ -220,14 +238,17 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
       window.clearTimeout(pendingTimerRef.current);
       pendingTimerRef.current = null;
     }
+    pendingOriginPathRef.current = location.pathname;
     setPendingIndex(idx);
-    // Fallback clear for modal triggers (Catalog drawer) or slow route mounts
+    // For Catalog modal, catalogOpen prop updates synchronously so we only need a short safety net.
+    // For lazy-loaded routes, keep pendingIndex locked long enough for chunk load so Home never flashes blue!
     pendingTimerRef.current = window.setTimeout(
       () => {
+        pendingOriginPathRef.current = null;
         setPendingIndex(null);
         pendingTimerRef.current = null;
       },
-      isModal ? 320 : 600
+      isModal ? 1200 : 3500
     );
   };
 
@@ -321,13 +342,15 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
           onPointerCancel={(e) => finishPointer(e, true)}
           className="relative grid grid-cols-5 items-center touch-none select-none cursor-pointer"
         >
-          {/* Gliding Apple-glass lens pill — zero snap-back */}
+          {/* Gliding Apple-glass lens pill — zero snap-back, fades cleanly on non-tab routes */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute top-0 bottom-0 left-0 rounded-full bg-[#007AFF]/[0.12] dark:bg-[#0A84FF]/[0.22] border border-[#007AFF]/[0.10] dark:border-[#0A84FF]/[0.22] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] will-change-transform ${
+              hasVisibleLens ? 'opacity-100' : 'opacity-0'
+            } ${
               isDragging
-                ? 'transition-none'
-                : 'transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                ? 'transition-opacity duration-150'
+                : 'transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
             }`}
             style={{
               width: `${100 / TAB_COUNT}%`,

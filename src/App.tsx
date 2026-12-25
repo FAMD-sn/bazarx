@@ -69,7 +69,7 @@ function RouteLoader() {
       <div className="flex flex-col items-center gap-3 opacity-80">
         <BrandMark className="h-9 w-9 animate-pulse" />
         <div className="h-1 w-16 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]">
-          <div className="h-full w-1/2 rounded-full bg-[#111111] dark:bg-white animate-[bz-slide_900ms_ease-in-out_infinite]" />
+          <div className="h-full w-1/2 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] animate-[bz-slide_900ms_ease-in-out_infinite]" />
         </div>
       </div>
     </div>
@@ -97,8 +97,49 @@ function AppShell() {
   const { pathname } = useLocation();
   const isStandaloneSellerLanding = pathname === '/for-sellers';
 
+  // When launching directly on a secondary route (e.g. /p/:sku from a deep link),
+  // wait for initial frame + visible images instead of dismissing immediately on mount.
+  // On '/', HomePage dismisses the loader once API products & hero/card images are ready.
+  useEffect(() => {
+    const isHomeRoute = pathname === '/' || pathname === '';
+    if (isHomeRoute) return;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      const loader = (window as unknown as { bazarxLoader?: { done?: () => void } }).bazarxLoader;
+      loader?.done?.();
+    };
+    const timer = window.setTimeout(finish, 1800);
+    const raf = window.requestAnimationFrame(() => {
+      const imgs = Array.from(document.querySelectorAll('main img')).slice(0, 8) as HTMLImageElement[];
+      if (imgs.length === 0) {
+        window.setTimeout(finish, 250);
+        return;
+      }
+      let remaining = 0;
+      const onSettle = () => {
+        remaining -= 1;
+        if (remaining <= 0) finish();
+      };
+      for (const img of imgs) {
+        if (!img.complete) {
+          remaining += 1;
+          img.addEventListener('load', onSettle, { once: true });
+          img.addEventListener('error', onSettle, { once: true });
+        }
+      }
+      if (remaining === 0) finish();
+    });
+    return () => {
+      done = true;
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(raf);
+    };
+  }, [pathname]);
+
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#F5F5F7] dark:bg-[#0B0B0D] text-[#111111] dark:text-[#F5F5F7]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F2F2F7] dark:bg-[#000000] text-[#111114] dark:text-[#F5F5F7]">
       {!isStandaloneSellerLanding && (
         <>
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
@@ -133,7 +174,7 @@ function AppShell() {
         <>
           <Footer />
           <NotificationOptInBanner />
-          <MobileBottomNav onOpenCatalog={() => setCatalogOpen(true)} />
+          <MobileBottomNav catalogOpen={catalogOpen} onOpenCatalog={() => setCatalogOpen(true)} />
         </>
       )}
     </div>
@@ -143,11 +184,6 @@ function AppShell() {
 export default function App() {
   const baseUrl = import.meta.env.BASE_URL;
   const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
-
-  useEffect(() => {
-    const loader = (window as unknown as { bazarxLoader?: { done?: () => void } }).bazarxLoader;
-    loader?.done?.();
-  }, []);
 
   return (
     <AppStateProvider>

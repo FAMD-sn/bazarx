@@ -1,34 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Apple,
-  Armchair,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Building2,
-  Car,
-  CheckCircle2,
   ChevronRight,
-  Coffee,
-  Dumbbell,
-  Footprints,
-  Gamepad2,
-  Gem,
-  Headphones,
-  HeartPulse,
-  Lamp,
-  Laptop,
-  LayoutGrid,
-  PawPrint,
-  PenTool,
   Search,
-  Shirt,
-  Smartphone,
-  Sparkles,
-  SprayCan,
-  Sprout,
-  Store,
-  Wrench,
   X,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -36,82 +11,21 @@ import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import type { Category, Locale } from '../lib/types';
 import { getCategoryVisual } from './CategoryVisuals';
-import { CategoryCustomIcon } from './MarketplaceIcons';
+import {
+  CategoryCustomIcon,
+  QuickAllIcon,
+  QuickSellerIcon,
+  QuickStockIcon,
+  SubcategoryCustomIcon,
+} from './MarketplaceIcons';
 
 interface CatalogDrawerProps {
   open: boolean;
   onClose: () => void;
 }
 
-function getSubIcon(iconKey?: string) {
-  switch (iconKey) {
-    case 'smartphone':
-      return Smartphone;
-    case 'laptop':
-      return Laptop;
-    case 'headphones':
-      return Headphones;
-    case 'coffee':
-      return Coffee;
-    case 'shirt':
-      return Shirt;
-    case 'footprints':
-      return Footprints;
-    case 'gem':
-      return Gem;
-    case 'lamp':
-      return Lamp;
-    case 'armchair':
-      return Armchair;
-    case 'spray':
-      return SprayCan;
-    case 'sprout':
-      return Sprout;
-    case 'sparkles':
-      return Sparkles;
-    case 'heart-pulse':
-      return HeartPulse;
-    case 'dumbbell':
-      return Dumbbell;
-    case 'toy':
-      return Gamepad2;
-    case 'book':
-      return BookOpen;
-    case 'pen':
-      return PenTool;
-    case 'paw':
-      return PawPrint;
-    case 'apple':
-      return Apple;
-    case 'car':
-      return Car;
-    case 'building':
-      return Building2;
-    case 'wrench':
-      return Wrench;
-    default:
-      return LayoutGrid;
-  }
-}
-
-function getIconTint(parentSlug?: string): string {
-  switch (parentSlug) {
-    case 'electronics':
-      return 'bg-[#2563EB]/10 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#60A5FA]';
-    case 'wardrobe':
-      return 'bg-[#0EA5E9]/10 text-[#0284C7] dark:bg-[#0EA5E9]/20 dark:text-[#38BDF8]';
-    case 'home':
-      return 'bg-[#F59E0B]/12 text-[#D97706] dark:bg-[#F59E0B]/20 dark:text-[#FBBF24]';
-    case 'beauty-health-sport':
-      return 'bg-[#059669]/10 text-[#059669] dark:bg-[#059669]/20 dark:text-[#34D399]';
-    case 'family-leisure':
-      return 'bg-[#EC4899]/10 text-[#DB2777] dark:bg-[#EC4899]/20 dark:text-[#F472B6]';
-    case 'classifieds':
-      return 'bg-[#6366F1]/10 text-[#4F46E5] dark:bg-[#6366F1]/20 dark:text-[#818CF8]';
-    default:
-      return 'bg-[#111111]/[0.06] text-[#111111] dark:bg-white/[0.1] dark:text-white';
-  }
-}
+const ICON_WELL_CLASS =
+  'bg-[#007AFF]/[0.09] text-[#007AFF] dark:bg-[#0A84FF]/[0.18] dark:text-[#0A84FF]';
 
 function copy(locale: Locale) {
   if (locale === 'en') {
@@ -351,11 +265,11 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
       aria-modal="true"
       aria-label={t(locale, 'catalogDrawerTitle')}
     >
-      <div className="fixed inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-[4px] transition-opacity duration-200" onClick={onClose} />
 
-      <div className="relative z-10 flex h-[100dvh] md:h-[min(680px,calc(100dvh-3rem))] w-full max-w-[960px] flex-col bg-[#F5F5F7] md:bg-white dark:bg-[#0E0E12] md:dark:bg-[#141417] pt-safe pb-safe md:py-0 md:m-6 md:rounded-[22px] overflow-hidden md:border md:border-black/[0.08] md:dark:border-white/[0.1] md:shadow-2xl">
+      <div className="bz-enter relative z-10 flex h-[100dvh] md:h-[min(680px,calc(100dvh-3rem))] w-full max-w-[960px] flex-col bg-[#F2F2F7] md:bg-white dark:bg-[#000000] md:dark:bg-[#1C1C1E] pt-safe pb-safe md:py-0 md:m-6 md:rounded-[22px] overflow-hidden md:border md:border-black/[0.08] md:dark:border-white/[0.1] md:shadow-2xl">
         {/* TOP HEADER + EMBEDDED SEARCH (WB/Uzum hybrid) */}
-        <div className="shrink-0 bg-white dark:bg-[#141417] border-b border-black/[0.06] dark:border-white/[0.08] px-3.5 sm:px-5 pt-2.5 pb-3 space-y-2.5">
+        <div className="shrink-0 bg-white dark:bg-[#1C1C1E] border-b border-black/[0.06] dark:border-white/[0.08] px-4 sm:px-5 pt-2.5 pb-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {mobileActive && (
@@ -387,21 +301,21 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
           </div>
 
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-            <div className="flex flex-1 min-w-0 items-center h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C23] focus-within:border-[#2563EB]/45 transition-colors px-3 gap-2">
-              <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={2} />
+            <div className="flex flex-1 min-w-0 items-center h-11 rounded-[12px] bg-[#F2F2F7] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#2C2C2E] focus-within:border-[#007AFF]/45 transition-colors px-3 gap-2">
+              <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#98989D] shrink-0" strokeWidth={2} />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={labels.searchPlaceholder}
-                className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
+                className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none min-w-0"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
                   aria-label="Clear"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#111111] dark:text-white cursor-pointer"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#111114] dark:text-white cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={2.2} />
                 </button>
@@ -410,7 +324,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
             {search.trim().length > 0 && (
               <button
                 type="submit"
-                className="h-11 px-4 rounded-[12px] bg-[#2563EB] text-white text-[13px] font-bold shrink-0 cursor-pointer active:scale-[0.97] transition-transform"
+                className="h-11 px-4 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] text-white text-[13px] font-bold shrink-0 cursor-pointer active:scale-[0.97] transition-transform"
               >
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
@@ -420,11 +334,11 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
 
         {/* LIVE SEARCH RESULTS OVERLAY (works identically on mobile & desktop) */}
         {trimmedSearch ? (
-          <div className="flex-1 overflow-y-auto bg-white dark:bg-[#141417] p-3 sm:p-5 space-y-2">
+          <div className="flex-1 overflow-y-auto bg-white dark:bg-[#1C1C1E] p-3 sm:p-5 space-y-2">
             <Link
               to={`/catalog?q=${encodeURIComponent(search.trim())}`}
               onClick={onClose}
-              className="flex items-center justify-between gap-3 rounded-[14px] bg-[#2563EB] px-4 py-3.5 min-h-[52px] text-white font-bold text-[14px] active:scale-[0.99] transition-transform"
+              className="flex items-center justify-between gap-3 rounded-[14px] bg-[#007AFF] dark:bg-[#0A84FF] px-4 py-3.5 min-h-[52px] text-white font-bold text-[14px] active:scale-[0.99] transition-transform"
             >
               <span className="flex items-center gap-2.5 min-w-0 truncate">
                 <Search className="h-4 w-4 shrink-0" strokeWidth={2.2} />
@@ -436,47 +350,38 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
             </Link>
 
             {searchResults.length === 0 ? (
-              <p className="py-10 text-center text-[14px] text-[#6E737D] dark:text-[#A1A1AA]">
+              <p className="py-10 text-center text-[14px] text-[#6E737D] dark:text-[#98989D]">
                 {labels.noMatches}
               </p>
             ) : (
-              <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07] rounded-[16px] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#18181E]">
+              <div className="divide-y divide-black/[0.05] dark:divide-white/[0.07] rounded-[16px] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#2C2C2E]/60">
                 {searchResults.map((cat) => {
-                  const Icon = getSubIcon(cat.iconKey);
                   const parentLabel = getParentLabel(cat);
-                  const topParent = cat.parentId
-                    ? (() => {
-                        const p = catById.get(cat.parentId!);
-                        return p?.parentId ? catById.get(p.parentId) : p;
-                      })()
-                    : cat;
                   return (
                     <Link
                       key={cat.id}
                       to={getCategoryUrl(cat)}
                       onClick={onClose}
-                      className="flex items-center justify-between gap-3 px-3.5 py-3 min-h-[54px] hover:bg-[#F5F5F7] dark:hover:bg-white/[0.06] transition-colors"
+                      className="flex items-center justify-between gap-3 px-3.5 py-3 min-h-[54px] hover:bg-[#F2F2F7] dark:hover:bg-white/[0.06] transition-colors"
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${getIconTint(
-                            topParent?.slug
-                          )}`}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${ICON_WELL_CLASS}`}
                         >
-                          <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                          <SubcategoryCustomIcon iconKey={cat.iconKey} className="h-[20px] w-[20px]" />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-[14px] font-semibold text-[#111111] dark:text-white truncate">
+                          <span className="block text-[14px] font-semibold text-[#111114] dark:text-white truncate">
                             {pickLocalized(cat.name, locale)}
                           </span>
                           {parentLabel && (
-                            <span className="block text-[12px] text-[#6E737D] dark:text-[#9CA3AF] truncate">
+                            <span className="block text-[12px] text-[#6E737D] dark:text-[#98989D] truncate">
                               {parentLabel}
                             </span>
                           )}
                         </span>
                       </span>
-                      <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" strokeWidth={2} />
+                      <ChevronRight className="h-4 w-4 text-[#8E8E93] shrink-0" strokeWidth={2} />
                     </Link>
                   );
                 })}
@@ -488,38 +393,42 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
             {/* ========== MOBILE HYBRID VIEW (WB 3-col photo grid + Uzum clean list) ========== */}
             <div className="flex-1 overflow-y-auto md:hidden">
               {!mobileActive ? (
-                <div className="p-3 space-y-4 pb-6">
-                  {/* Top 3 Quick Action Cards */}
+                <div className="p-4 space-y-4 pb-8">
+                  {/* Top 3 Quick Action Cards — calm Apple HIG hierarchy */}
                   <div className="grid grid-cols-3 gap-2">
                     <Link
                       to="/catalog"
                       onClick={onClose}
-                      className="flex flex-col justify-between gap-2 rounded-[14px] bg-[#2563EB] p-3 min-h-[76px] text-white active:scale-[0.97] transition-transform"
+                      className="flex flex-col justify-between gap-2 rounded-[16px] bg-[#007AFF] dark:bg-[#0A84FF] p-3 min-h-[78px] text-white shadow-[0_6px_16px_rgba(0,122,255,0.22)] active:scale-[0.97] transition-transform"
                     >
-                      <LayoutGrid className="h-5 w-5" strokeWidth={2} />
+                      <QuickAllIcon className="h-[22px] w-[22px]" />
                       <span className="text-[12px] font-bold leading-tight">{labels.allProducts}</span>
                     </Link>
                     <Link
                       to="/catalog?availability=IN_STOCK"
                       onClick={onClose}
-                      className="flex flex-col justify-between gap-2 rounded-[14px] bg-[#059669] p-3 min-h-[76px] text-white active:scale-[0.97] transition-transform"
+                      className="flex flex-col justify-between gap-2 rounded-[16px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.1] p-3 min-h-[78px] text-[#111114] dark:text-white active:scale-[0.97] transition-transform"
                     >
-                      <CheckCircle2 className="h-5 w-5" strokeWidth={2} />
+                      <span className="text-[#34C759]">
+                        <QuickStockIcon className="h-[22px] w-[22px]" />
+                      </span>
                       <span className="text-[12px] font-bold leading-tight">{labels.inStock}</span>
                     </Link>
                     <Link
                       to="/for-sellers"
                       onClick={onClose}
-                      className="flex flex-col justify-between gap-2 rounded-[14px] bg-[#F59E0B] p-3 min-h-[76px] text-[#111111] active:scale-[0.97] transition-transform"
+                      className="flex flex-col justify-between gap-2 rounded-[16px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.1] p-3 min-h-[78px] text-[#111114] dark:text-white active:scale-[0.97] transition-transform"
                     >
-                      <Store className="h-5 w-5" strokeWidth={2} />
+                      <span className="text-[#007AFF] dark:text-[#0A84FF]">
+                        <QuickSellerIcon className="h-[22px] w-[22px]" />
+                      </span>
                       <span className="text-[12px] font-bold leading-tight">{labels.forSellers}</span>
                     </Link>
                   </div>
 
                   {/* Wildberries-inspired 3-Column Visual Photo Grid of Departments */}
                   <div className="space-y-2">
-                    <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#9CA3AF]">
+                    <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#98989D]">
                       {labels.sections}
                     </h3>
                     <div className="grid grid-cols-3 gap-2">
@@ -531,12 +440,12 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                             key={cat.id}
                             type="button"
                             onClick={() => setMobileCatId(cat.id)}
-                            className="relative flex flex-col justify-between overflow-hidden rounded-[16px] bg-white dark:bg-[#1B1B22] border border-black/[0.06] dark:border-white/[0.08] aspect-[4/4.7] p-2.5 text-left active:scale-[0.96] transition-transform cursor-pointer"
+                            className="relative flex flex-col justify-between overflow-hidden rounded-[16px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.09] aspect-[4/4.7] p-2.5 text-left active:scale-[0.96] transition-transform cursor-pointer"
                           >
-                            <span className="relative z-10 text-[12px] font-extrabold leading-[1.15] text-[#111111] dark:text-white line-clamp-2 pr-1">
+                            <span className="relative z-10 text-[12px] font-extrabold leading-[1.15] text-[#111114] dark:text-white line-clamp-2 pr-1">
                               {title}
                             </span>
-                            <div className="mt-1.5 w-full aspect-[4/3] overflow-hidden rounded-[11px] bg-[#F0F1F4] dark:bg-[#24242E]">
+                            <div className="mt-1.5 w-full aspect-[4/3] overflow-hidden rounded-[11px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                               <img
                                 src={vis.image}
                                 alt={pickLocalized(cat.name, locale)}
@@ -551,63 +460,57 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                     </div>
                   </div>
 
-                  {/* Uzum-inspired Clean Vertical Quick-Jump Rows */}
+                  {/* Uzum-inspired Clean Vertical Quick-Jump Rows with custom duotone icons */}
                   {popularSubs.length > 0 && (
                     <div className="space-y-2">
-                      <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#9CA3AF]">
+                      <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#98989D]">
                         {labels.popular}
                       </h3>
-                      <div className="rounded-[18px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] divide-y divide-black/[0.05] dark:divide-white/[0.07] overflow-hidden">
-                        {popularSubs.map((sub) => {
-                          const Icon = getSubIcon(sub.iconKey);
-                          const parent = sub.parentId ? catById.get(sub.parentId) : undefined;
-                          return (
-                            <Link
-                              key={sub.id}
-                              to={getCategoryUrl(sub)}
-                              onClick={onClose}
-                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[52px] active:bg-[#F5F5F7] dark:active:bg-white/[0.06] transition-colors"
-                            >
-                              <span className="flex items-center gap-3 min-w-0">
-                                <span
-                                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${getIconTint(
-                                    parent?.slug
-                                  )}`}
-                                >
-                                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
-                                </span>
-                                <span className="text-[14px] font-semibold text-[#111111] dark:text-white truncate">
-                                  {pickLocalized(sub.name, locale)}
-                                </span>
+                      <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.09] divide-y divide-black/[0.05] dark:divide-white/[0.07] overflow-hidden">
+                        {popularSubs.map((sub) => (
+                          <Link
+                            key={sub.id}
+                            to={getCategoryUrl(sub)}
+                            onClick={onClose}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[54px] active:bg-[#F2F2F7] dark:active:bg-white/[0.06] transition-colors"
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${ICON_WELL_CLASS}`}
+                              >
+                                <SubcategoryCustomIcon iconKey={sub.iconKey} className="h-[20px] w-[20px]" />
                               </span>
-                              <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" strokeWidth={2} />
-                            </Link>
-                          );
-                        })}
+                              <span className="text-[14px] font-semibold text-[#111114] dark:text-white truncate">
+                                {pickLocalized(sub.name, locale)}
+                              </span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[#8E8E93] shrink-0" strokeWidth={2} />
+                          </Link>
+                        ))}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
                 /* Mobile Drill-Down: Uzum-style Subcategory List with Level-3 Quick Links */
-                <div className="p-3 space-y-3 pb-6">
+                <div className="p-4 space-y-3 pb-8">
                   {/* Department Hero Strip */}
                   <Link
                     to={`/category/${mobileActive.slug}`}
                     onClick={onClose}
-                    className="flex items-center justify-between gap-3 rounded-[18px] bg-white dark:bg-[#18181F] border border-black/[0.06] dark:border-white/[0.08] p-3.5 active:scale-[0.99] transition-transform"
+                    className="flex items-center justify-between gap-3 rounded-[18px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.09] p-3.5 active:scale-[0.99] transition-transform"
                   >
                     <div className="min-w-0 space-y-1.5">
-                      <div className="font-display text-[18px] font-extrabold text-[#111111] dark:text-white leading-tight">
+                      <div className="font-display text-[18px] font-extrabold text-[#111114] dark:text-white leading-tight">
                         {pickLocalized(mobileActive.name, locale)}
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-[9px] bg-[#2563EB] px-3 py-1.5 text-[12px] font-bold text-white">
+                      <span className="inline-flex items-center gap-1 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] px-3 py-1.5 text-[12px] font-bold text-white">
                         {labels.viewAllInDept}
                         <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
                       </span>
                     </div>
                     {mobileVisual && (
-                      <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[14px] bg-[#F0F1F4] dark:bg-[#24242E]">
+                      <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[14px] bg-[#F2F2F7] dark:bg-[#2C2C2E]">
                         <img
                           src={mobileVisual.image}
                           alt={pickLocalized(mobileActive.name, locale)}
@@ -619,9 +522,8 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                   </Link>
 
                   {/* Subcategories List */}
-                  <div className="rounded-[18px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] divide-y divide-black/[0.05] dark:divide-white/[0.07] overflow-hidden">
+                  <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.09] divide-y divide-black/[0.05] dark:divide-white/[0.07] overflow-hidden">
                     {mobileSubs.map((sub) => {
-                      const Icon = getSubIcon(sub.iconKey);
                       const level3 = categories
                         .filter((c) => c.parentId === sub.id)
                         .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -630,21 +532,19 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                           <Link
                             to={`/category/${mobileActive.slug}?subcategory=${sub.slug}`}
                             onClick={onClose}
-                            className="flex items-center justify-between gap-3 px-3.5 py-3 min-h-[54px] active:bg-[#F5F5F7] dark:active:bg-white/[0.06] transition-colors"
+                            className="flex items-center justify-between gap-3 px-3.5 py-3 min-h-[54px] active:bg-[#F2F2F7] dark:active:bg-white/[0.06] transition-colors"
                           >
                             <span className="flex items-center gap-3 min-w-0">
                               <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${getIconTint(
-                                  mobileActive.slug
-                                )}`}
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${ICON_WELL_CLASS}`}
                               >
-                                <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                                <SubcategoryCustomIcon iconKey={sub.iconKey} className="h-[20px] w-[20px]" />
                               </span>
-                              <span className="text-[15px] font-semibold text-[#111111] dark:text-white truncate">
+                              <span className="text-[15px] font-semibold text-[#111114] dark:text-white truncate">
                                 {pickLocalized(sub.name, locale)}
                               </span>
                             </span>
-                            <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" strokeWidth={2} />
+                            <ChevronRight className="h-4 w-4 text-[#8E8E93] shrink-0" strokeWidth={2} />
                           </Link>
 
                           {level3.length > 0 && (
@@ -654,7 +554,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                                   key={leaf.id}
                                   to={`/category/${mobileActive.slug}?subcategory=${leaf.slug}`}
                                   onClick={onClose}
-                                  className="rounded-[8px] bg-[#F5F5F7] dark:bg-white/[0.08] px-2.5 py-1.5 text-[12px] font-medium text-[#3F434A] dark:text-[#D4D4D8] active:bg-[#E5E7EB] dark:active:bg-white/[0.14]"
+                                  className="rounded-[9px] bg-[#F2F2F7] dark:bg-white/[0.08] px-2.5 py-1.5 text-[12px] font-medium text-[#3F434A] dark:text-[#D4D4D8] active:bg-[#E5E7EB] dark:active:bg-white/[0.14]"
                                 >
                                   {pickLocalized(leaf.name, locale)}
                                 </Link>
@@ -693,7 +593,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                           </span>
                           <ChevronRight
                             className={`h-4 w-4 shrink-0 ${
-                              isActive ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[#9CA3AF]'
+                              isActive ? 'text-[#007AFF] dark:text-[#0A84FF]' : 'text-[#8E8E93]'
                             }`}
                             strokeWidth={2}
                           />
@@ -707,14 +607,14 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                   <Link
                     to="/catalog"
                     onClick={onClose}
-                    className="flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-[#2563EB] px-4 text-[13px] font-bold text-white hover:bg-[#1D4ED8] transition-colors"
+                    className="flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-4 text-[13px] font-bold text-white hover:bg-[#0066D6] transition-colors"
                   >
                     {t(locale, 'allCategories')}
                   </Link>
                   <Link
                     to="/catalog?availability=IN_STOCK"
                     onClick={onClose}
-                    className="flex min-h-[40px] w-full items-center justify-center rounded-[10px] bg-white dark:bg-white/[0.08] px-4 text-[12px] font-semibold text-[#111111] dark:text-white hover:bg-[#EAECEF] dark:hover:bg-white/[0.14] transition-colors"
+                    className="flex min-h-[40px] w-full items-center justify-center rounded-[10px] bg-white dark:bg-white/[0.08] px-4 text-[12px] font-semibold text-[#111114] dark:text-white hover:bg-[#EAECEF] dark:hover:bg-white/[0.14] transition-colors"
                   >
                     {labels.inStock}
                   </Link>
@@ -722,25 +622,25 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
               </div>
 
               {desktopActive && (
-                <div className="flex-1 p-5 overflow-y-auto bg-white dark:bg-[#141417]">
-                  <div className="mb-5 flex items-center justify-between gap-4 rounded-[18px] bg-[#F5F5F7] dark:bg-white/[0.06] p-4">
+                <div className="flex-1 p-5 overflow-y-auto bg-white dark:bg-[#1C1C1E]">
+                  <div className="mb-5 flex items-center justify-between gap-4 rounded-[18px] bg-[#F2F2F7] dark:bg-white/[0.06] p-4">
                     <div className="min-w-0">
-                      <p className="text-[12px] font-medium text-[#6E737D] dark:text-[#A1A1AA]">
+                      <p className="text-[12px] font-medium text-[#6E737D] dark:text-[#98989D]">
                         {t(locale, 'chooseSubcategory')}
                       </p>
-                      <h3 className="font-display text-[24px] font-extrabold text-[#111111] dark:text-white mt-0.5 leading-tight">
+                      <h3 className="font-display text-[24px] font-extrabold text-[#111114] dark:text-white mt-0.5 leading-tight">
                         {pickLocalized(desktopActive.name, locale)}
                       </h3>
                       <Link
                         to={`/category/${desktopActive.slug}`}
                         onClick={onClose}
-                        className="mt-3 inline-flex items-center gap-1 rounded-[10px] bg-[#111111] dark:bg-white px-4 py-2 text-[12px] font-bold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors"
+                        className="mt-3 inline-flex items-center gap-1 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] px-4 py-2 text-[12px] font-bold text-white hover:bg-[#0066D6] transition-colors"
                       >
                         {labels.viewAllInDept}
                         <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />
                       </Link>
                     </div>
-                    <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[14px] bg-white dark:bg-[#1E1E25]">
+                    <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[14px] bg-white dark:bg-[#2C2C2E]">
                       <img
                         src={desktopVisual.image}
                         alt={pickLocalized(desktopActive.name, locale)}
@@ -752,14 +652,13 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
 
                   <div className="grid grid-cols-2 gap-3">
                     {desktopSubs.map((sub) => {
-                      const Icon = getSubIcon(sub.iconKey);
                       const level3 = categories
                         .filter((c) => c.parentId === sub.id)
                         .sort((a, b) => a.sortOrder - b.sortOrder);
                       return (
                         <div
                           key={sub.id}
-                          className="rounded-[14px] border border-black/[0.06] dark:border-white/[0.08] bg-[#FAFAFB] dark:bg-white/[0.04] p-3.5 space-y-2.5"
+                          className="rounded-[14px] border border-black/[0.06] dark:border-white/[0.08] bg-[#FAFAFC] dark:bg-white/[0.04] p-3.5 space-y-2.5"
                         >
                           <Link
                             to={`/category/${desktopActive.slug}?subcategory=${sub.slug}`}
@@ -768,17 +667,15 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
                               <span
-                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ${getIconTint(
-                                  desktopActive.slug
-                                )}`}
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] ${ICON_WELL_CLASS}`}
                               >
-                                <Icon className="h-4 w-4" strokeWidth={2} />
+                                <SubcategoryCustomIcon iconKey={sub.iconKey} className="h-[19px] w-[19px]" />
                               </span>
-                              <span className="text-[14px] font-bold text-[#111111] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-[#60A5FA] transition-colors truncate">
+                              <span className="text-[14px] font-bold text-[#111114] dark:text-white group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors truncate">
                                 {pickLocalized(sub.name, locale)}
                               </span>
                             </span>
-                            <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" strokeWidth={2} />
+                            <ChevronRight className="h-4 w-4 text-[#8E8E93] shrink-0" strokeWidth={2} />
                           </Link>
 
                           {level3.length > 0 && (
@@ -788,7 +685,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                                   key={leaf.id}
                                   to={`/category/${desktopActive.slug}?subcategory=${leaf.slug}`}
                                   onClick={onClose}
-                                  className="rounded-[7px] bg-white dark:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.08] px-2 py-1 text-[12px] font-medium text-[#525866] dark:text-[#D4D4D8] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors"
+                                  className="rounded-[8px] bg-white dark:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.08] px-2 py-1 text-[12px] font-medium text-[#525866] dark:text-[#D4D4D8] hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors"
                                 >
                                   {pickLocalized(leaf.name, locale)}
                                 </Link>
