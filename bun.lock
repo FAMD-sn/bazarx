@@ -12,6 +12,7 @@
         "@capacitor/core": "8.7.2",
         "@capacitor/haptics": "8.0.3",
         "@capacitor/keyboard": "8.0.7",
+        "@capacitor/local-notifications": "^9.0.1",
         "@capacitor/network": "8.0.2",
         "@capacitor/splash-screen": "8.0.3",
         "@capacitor/status-bar": "8.0.5",
@@ -60,6 +61,8 @@
     "@capacitor/haptics": ["@capacitor/haptics@8.0.3", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-OTplhpycphYkCtcYTcW8NsvtpIuj++v7v9ZcHsCtK7KC5qnoEw3kCnYu07yU+BoBsUOyNEe0h+4i3QcA4+Rf1w=="],
 
     "@capacitor/keyboard": ["@capacitor/keyboard@8.0.7", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-FRNTa327FMv2BGxnXTjoIv5LBI5N0ITsFTGG53yF90zC+TdUBPUsB5IyH/73+Du4Xq0Xn42y5AbZ8FllshLiNg=="],
+
+    "@capacitor/local-notifications": ["@capacitor/local-notifications@9.0.1", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-21n+SrtB7Oh19QYFgmQg3fIYhBlCqYyav2HnCNxqdpovIv4JYxAeEQK+OrXOXLLbcXuo8g2bFeZvxsAqFaY+5A=="],
 
     "@capacitor/network": ["@capacitor/network@8.0.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-NFnZOfrAMt7q5cjTzlix6yzPdxFj6Hjear8d9INKlU8UB6Z2Cup5ZVfysr7sOeDuimMMwxbNb96XpVEqnDLPpw=="],
 

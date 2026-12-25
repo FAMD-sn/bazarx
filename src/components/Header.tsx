@@ -329,7 +329,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <button
             type="button"
             onClick={onOpenCatalog}
-            className="hidden sm:inline-flex items-center gap-2 rounded-[12px] bg-[#111111] dark:bg-white px-4 h-10 text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors whitespace-nowrap cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-4 h-10 text-[14px] font-semibold text-white hover:bg-[#0066D6] dark:hover:bg-[#409CFF] transition-colors whitespace-nowrap cursor-pointer"
           >
             <CatalogGridIcon className="w-[18px] h-[18px]" />
             <span>{t(locale, 'navCatalog')}</span>
@@ -379,12 +379,12 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             type="button"
             onClick={onOpenCatalog}
             aria-label={t(locale, 'navCatalog')}
-            className="sm:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#2563EB] text-white active:scale-[0.95] transition-transform cursor-pointer"
+            className="sm:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] text-white active:scale-[0.95] transition-transform cursor-pointer"
           >
             <CatalogGridIcon className="w-[18px] h-[18px]" />
           </button>
 
-          <div className="flex flex-1 min-w-0 items-center h-10 md:h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#2563EB]/40 dark:focus-within:border-white/25 transition-colors pl-3 pr-1.5 gap-2">
+          <div className="flex flex-1 min-w-0 items-center h-10 md:h-11 rounded-[12px] bg-[#EFEFF4] dark:bg-white/[0.1] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C1E] focus-within:border-[#007AFF]/50 dark:focus-within:border-[#0A84FF]/60 transition-colors pl-3 pr-1.5 gap-2">
             <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
             <input
               type="text"
@@ -411,8 +411,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               aria-label={t(locale, 'aiSearchBadge')}
               className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[38px] h-9 px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 aiMode
-                  ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]'
-                  : 'text-[#6E737D] dark:text-[#9CA3AF] hover:text-[#111111] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                  ? 'bg-[#007AFF] text-white dark:bg-[#0A84FF]'
+                  : 'text-[#6E737D] dark:text-[#98989D] hover:text-[#111114] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
               }`}
             >
               <Sparkles className="h-4 w-4" strokeWidth={1.75} />
@@ -588,7 +588,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                   }}
                   className={`w-full flex items-center justify-between gap-3 rounded-[16px] px-4 py-3.5 min-h-[64px] text-left transition-colors cursor-pointer border ${
                     countryFilter === 'ALL' && !cityFilter
-                      ? 'bg-[#2563EB]/10 dark:bg-[#2563EB]/20 border-[#2563EB] text-[#111111] dark:text-white'
+                      ? 'bg-[#007AFF]/10 dark:bg-[#007AFF]/20 border-[#007AFF] text-[#111111] dark:text-white'
                       : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] text-[#111111] dark:text-white'
                   }`}
                 >
@@ -608,7 +608,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                     </div>
                   </div>
                   {countryFilter === 'ALL' && !cityFilter && (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#007AFF] text-white">
                       <Check className="h-4 w-4" strokeWidth={2.5} />
                     </span>
                   )}
@@ -630,7 +630,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                       }}
                       className={`w-full flex items-center justify-between gap-3 rounded-[16px] px-4 py-3.5 min-h-[68px] text-left transition-colors cursor-pointer border ${
                         isCurrent
-                          ? 'bg-[#2563EB]/10 dark:bg-[#2563EB]/20 border-[#2563EB] text-[#111111] dark:text-white'
+                          ? 'bg-[#007AFF]/10 dark:bg-[#007AFF]/20 border-[#007AFF] text-[#111111] dark:text-white'
                           : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] text-[#111111] dark:text-white'
                       }`}
                     >
@@ -695,7 +695,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 min-h-[50px] rounded-[12px] text-left cursor-pointer transition-colors mb-1 border ${
                         countryFilter === pendingCountry && !cityFilter
-                          ? 'bg-[#2563EB] text-white border-[#2563EB] font-bold'
+                          ? 'bg-[#007AFF] text-white border-[#007AFF] font-bold'
                           : 'bg-[#F5F5F7] dark:bg-white/[0.06] border-transparent text-[#111111] dark:text-white font-semibold hover:bg-[#EAECEF] dark:hover:bg-white/[0.1]'
                       }`}
                     >
@@ -732,7 +732,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                           }}
                           className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[50px] rounded-[12px] text-left cursor-pointer transition-colors ${
                             active
-                              ? 'bg-[#2563EB] text-white font-semibold'
+                              ? 'bg-[#007AFF] text-white font-semibold'
                               : 'hover:bg-[#F5F5F7] dark:hover:bg-white/[0.06] text-[#111111] dark:text-white'
                           }`}
                         >

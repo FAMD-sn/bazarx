@@ -283,9 +283,9 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     .slice(0, 6);
 
   return (
-    <main className="mk-container pt-3 sm:pt-4 pb-8 space-y-4 sm:space-y-6">
+    <main className="mk-container pt-4 pb-8 space-y-6">
       {/* 1. UNOBSTRUCTED VISUAL PROMO CAROUSEL (swipeable on mobile) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div
           onTouchStart={handleBannerTouchStart}
           onTouchEnd={handleBannerTouchEnd}
@@ -347,17 +347,17 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           className="hidden lg:flex lg:col-span-3 flex-col justify-between rounded-[20px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] p-5 hover:border-black/[0.15] dark:hover:border-white/[0.18] transition-colors"
         >
           <div className="space-y-2">
-            <span className="text-[12px] font-semibold text-[#059669]">
+            <span className="text-[12px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
               {uxT(locale, 'roleSellerLabel')}
             </span>
-            <h2 className="font-display text-[20px] font-extrabold text-[#111111] dark:text-white leading-snug">
+            <h2 className="font-display text-[20px] font-extrabold text-[#111114] dark:text-white leading-snug">
               {uxT(locale, 'roleSellerTitle')}
             </h2>
-            <p className="text-[13px] text-[#525866] dark:text-[#A1A1AA] leading-relaxed">
+            <p className="text-[13px] text-[#525866] dark:text-[#AEAEB2] leading-relaxed">
               {uxT(locale, 'roleSellerDesc')}
             </p>
           </div>
-          <span className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-[13px] font-bold">
+          <span className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] text-white text-[13px] font-semibold transition-colors">
             <span>{ux.becomeSeller}</span>
             <ChevronRight className="w-4 h-4" strokeWidth={2} />
           </span>
@@ -374,7 +374,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             <button
               type="button"
               onClick={onOpenCatalog}
-              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
+              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF] cursor-pointer"
             >
               <span>{t(locale, 'allCategories')}</span>
               <ChevronRight className="w-4 h-4" strokeWidth={2} />
@@ -382,7 +382,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           ) : (
             <Link
               to="/catalog"
-              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA]"
+              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
             >
               <span>{t(locale, 'viewAll')}</span>
               <ChevronRight className="w-4 h-4" strokeWidth={2} />
@@ -452,7 +452,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                   }}
                   className={`shrink-0 h-8 sm:h-9 rounded-[10px] px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#2563EB] text-white'
+                      ? 'bg-[#007AFF] text-white'
                       : 'bg-white dark:bg-white/[0.08] text-[#525866] dark:text-[#D4D4D8] border border-black/[0.06] dark:border-white/[0.1] hover:text-[#111111] dark:hover:text-white'
                   }`}
                 >
@@ -471,9 +471,9 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-4">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="mk-card border border-black/[0.05] p-2.5 sm:p-3 space-y-2.5">
+              <div key={i} className="mk-card p-3 space-y-2">
                 <div className="aspect-square rounded-[12px] mk-skeleton" />
                 <div className="h-5 w-2/3 rounded-md mk-skeleton" />
                 <div className="h-3.5 w-full rounded-md mk-skeleton" />
@@ -483,7 +483,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             ))}
           </div>
         ) : products.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-4">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -504,7 +504,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             <div className="flex flex-col sm:flex-row gap-2 shrink-0">
               <Link
                 to="/seller"
-                className="inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#2563EB] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#0066D6] transition-colors whitespace-nowrap"
               >
                 <StoreIcon className="w-4 h-4" strokeWidth={1.75} />
                 <span>{t(locale, 'cleanLaunchCta')}</span>
@@ -529,7 +529,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             </h2>
             <Link
               to="/favorites?tab=recent"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA]"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
             >
               <span>{t(locale, 'viewAll')}</span>
               <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
@@ -557,7 +557,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                 className="shrink-0 w-[240px] sm:w-auto mk-card p-4 border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.15] transition-colors flex flex-col justify-between gap-3"
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#2563EB] text-white font-display font-bold text-[13px] shrink-0">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#007AFF] text-white font-display font-bold text-[13px] shrink-0">
                     {String(store.name || '').slice(0, 2).toUpperCase()}
                   </span>
                   <div className="min-w-0">
@@ -617,7 +617,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           </div>
 
           <div className="mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
-            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#2563EB]">
+            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#007AFF]">
               {uxT(locale, 'howSellerTab')}
             </h3>
             <div className="space-y-3.5 divide-y divide-black/[0.05] dark:divide-white/[0.08]">

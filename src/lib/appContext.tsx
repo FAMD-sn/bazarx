@@ -10,6 +10,14 @@ import {
   subscribeToWebPush,
   unsubscribeFromWebPush,
 } from './pushNotifications';
+import {
+  getNativeNotificationPermission,
+  requestNativeNotificationPermission,
+  scheduleComeBackReminders,
+  sendTestNativeNotification,
+  showNativeNotification,
+} from './localNotifications';
+import { isNativePlatform } from './native';
 import type {
   AppMeta,
   CountryCode,
@@ -101,9 +109,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [pushSupported] = useState<boolean>(() => isPushSupported());
+  const [pushSupported] = useState<boolean>(() => isNativePlatform() || isPushSupported());
   const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
-    isPushSupported() ? Notification.permission : 'unsupported'
+    isNativePlatform() ? 'default' : isPushSupported() ? Notification.permission : 'unsupported'
   );
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -477,8 +485,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [notifications]
   );
 
-  // Register Service Worker early and sync current browser push state
+  // Register Service Worker early and sync current browser or native Android push state
   useEffect(() => {
+    if (isNativePlatform()) {
+      void getNativeNotificationPermission().then((perm) => {
+        setPushPermission(perm);
+        setPushSubscribed(perm === 'granted');
+      });
+      return;
+    }
     if (!pushSupported) return;
     registerBazarxServiceWorker().then(async () => {
       setPushPermission(Notification.permission);
@@ -489,9 +504,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   // If browser already granted permission and user logs in, silently ensure server has subscription
   useEffect(() => {
-    if (!token || !pushSupported || isStaticWithoutApi()) return;
+    if (!token || isStaticWithoutApi()) return;
     refreshNotifications();
-    if (Notification.permission === 'granted') {
+    if (!isNativePlatform() && pushSupported && Notification.permission === 'granted') {
       subscribeToWebPush(token)
         .then((res) => {
           setPushPermission(res.permission);
@@ -546,6 +561,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               `${incoming.title}${incoming.body ? ` — ${incoming.body}` : ''}`,
               isPositive ? 'success' : isNegative ? 'error' : 'info'
             );
+            // Fire real native Android system-tray notification for incoming WS alerts
+            if (isNativePlatform()) {
+              void showNativeNotification({
+                id: incoming.id,
+                title: incoming.title,
+                body: incoming.body,
+                url: incoming.url,
+                type: incoming.type,
+              });
+            }
           }
         } catch {
           // Ignore malformed WS frame
@@ -572,12 +597,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [token, toast]);
 
   const enablePushNotifications = useCallback(async (): Promise<boolean> => {
-    if (!token) {
-      toast('Войдите в аккаунт, чтобы включить уведомления.', 'info');
-      return false;
-    }
     setPushBusy(true);
     try {
+      if (isNativePlatform()) {
+        const perm = await requestNativeNotificationPermission();
+        setPushPermission(perm);
+        if (perm === 'granted') {
+          setPushSubscribed(true);
+          void scheduleComeBackReminders(locale);
+          toast('Уведомления на телефоне включены!', 'success');
+          return true;
+        }
+        toast('Разрешите уведомления в настройках телефона.', 'error');
+        return false;
+      }
+      if (!token) {
+        toast('Войдите в аккаунт, чтобы включить уведомления.', 'info');
+        return false;
+      }
       const res = await subscribeToWebPush(token);
       setPushPermission(res.permission);
       if (res.ok) {
@@ -590,9 +627,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setPushBusy(false);
     }
-  }, [token, toast]);
+  }, [token, toast, locale]);
 
   const disablePushNotifications = useCallback(async () => {
+    if (isNativePlatform()) {
+      setPushSubscribed(false);
+      toast('Чтобы полностью отключить уведомления, откройте настройки приложения.', 'info');
+      return;
+    }
     if (!token) return;
     setPushBusy(true);
     try {
@@ -605,16 +647,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [token, toast]);
 
   const sendTestPush = useCallback(async () => {
-    if (!token) return;
     setPushBusy(true);
     try {
+      if (isNativePlatform()) {
+        const ok = await sendTestNativeNotification(locale);
+        if (!ok) {
+          toast('Разрешите уведомления в настройках телефона.', 'error');
+        }
+        return;
+      }
+      if (!token) return;
       await apiFetch('/api/push/test', { method: 'POST' });
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Ошибка отправки теста', 'error');
     } finally {
       setPushBusy(false);
     }
-  }, [apiFetch, token, toast]);
+  }, [apiFetch, token, toast, locale]);
 
   useEffect(() => {
     refreshMeta();

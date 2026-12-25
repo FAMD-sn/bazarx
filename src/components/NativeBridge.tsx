@@ -10,6 +10,11 @@ import {
   syncSystemBars,
   triggerHaptic,
 } from '../lib/native';
+import {
+  attachNativeNotificationTapListener,
+  ensureNativeNotificationChannels,
+  scheduleComeBackReminders,
+} from '../lib/localNotifications';
 import type { Locale } from '../lib/types';
 
 const COPY: Record<
@@ -198,6 +203,31 @@ export function NativeBridge() {
       removeUrl?.();
     };
   }, [navigate, toast, copy.pressAgainExit]);
+
+  // 6. Native Android notification channels, tap deep-linking, and come-back reminders
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    let removeTap: (() => void) | undefined;
+
+    void ensureNativeNotificationChannels();
+    void scheduleComeBackReminders(locale);
+    void attachNativeNotificationTapListener((url) => {
+      navigate(url);
+    }).then((cleanup) => {
+      removeTap = cleanup;
+    });
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void scheduleComeBackReminders(locale);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      removeTap?.();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [navigate, locale]);
 
   const handleRetry = async () => {
     setChecking(true);

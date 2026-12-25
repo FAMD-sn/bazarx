@@ -22,14 +22,34 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
   const [unreadChats, setUnreadChats] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
 
-  // Scrubbing gesture state
+  // Determine active tab index from route
+  const activeIndex = (() => {
+    const p = location.pathname;
+    if (p === '/') return 0;
+    if (p.startsWith('/catalog') || p.startsWith('/category')) return 1;
+    if (p.startsWith('/chat')) return 2;
+    if (p.startsWith('/favorites')) return 3;
+    if (
+      p.startsWith('/account') ||
+      p.startsWith('/auth') ||
+      p.startsWith('/seller') ||
+      p.startsWith('/admin')
+    ) {
+      return 4;
+    }
+    return 0;
+  })();
+
+  // Scrubbing gesture state + pendingIndex prevents snap-back/teleport on release
   const trackRef = useRef<HTMLDivElement>(null);
   const dragActiveRef = useRef(false);
   const dragMovedRef = useRef(false);
   const pointerStartXRef = useRef(0);
   const lastHapticIndexRef = useRef(-1);
+  const pendingTimerRef = useRef<number | null>(null);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   const [scrubPct, setScrubPct] = useState<number | null>(null);
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
 
   // Poll unread messages only when signed in and tab is visible
   useEffect(() => {
@@ -66,7 +86,26 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
     setCollapsed(false);
   }, [location.pathname, location.search]);
 
-  // Collapse on scroll down, expand on scroll up (rAF throttled + passive)
+  // Once the route catches up to pendingIndex, release the lock smoothly
+  useEffect(() => {
+    if (pendingIndex !== null && activeIndex === pendingIndex) {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+      setPendingIndex(null);
+    }
+  }, [activeIndex, pendingIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingTimerRef.current !== null) {
+        window.clearTimeout(pendingTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Compact capsule on scroll down (keep all 5 icons visible, smoothly hide labels), expand on scroll up
   useEffect(() => {
     let lastY = window.scrollY || 0;
     let ticking = false;
@@ -81,21 +120,21 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
         const delta = y - lastY;
         lastY = y;
 
-        if (y < 60) {
+        if (y < 56) {
           accumDown = 0;
           accumUp = 0;
           setCollapsed(false);
         } else if (delta > 0) {
           accumDown += delta;
           accumUp = 0;
-          if (accumDown > 28 && y > 110) {
+          if (accumDown > 26 && y > 100) {
             setCollapsed(true);
             accumDown = 0;
           }
         } else if (delta < 0) {
           accumUp += -delta;
           accumDown = 0;
-          if (accumUp > 18) {
+          if (accumUp > 16) {
             setCollapsed(false);
             accumUp = 0;
           }
@@ -108,31 +147,22 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Determine active tab index from route
-  const activeIndex = (() => {
-    const p = location.pathname;
-    if (p === '/') return 0;
-    if (p.startsWith('/catalog') || p.startsWith('/category')) return 1;
-    if (p.startsWith('/chat')) return 2;
-    if (p.startsWith('/favorites')) return 3;
-    if (p.startsWith('/account') || p.startsWith('/auth') || p.startsWith('/seller') || p.startsWith('/admin')) return 4;
-    return 0;
-  })();
-
   const tabs = [
     {
       key: 'home',
       label: t(locale, 'navHome'),
       badge: 0,
+      isModal: false,
       action: () => navigate('/'),
       renderIcon: (active: boolean) => (
-        <Home className="h-[20px] w-[20px]" strokeWidth={active ? 2.3 : 1.85} />
+        <Home className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.75} />
       ),
     },
     {
       key: 'catalog',
       label: t(locale, 'navCatalog'),
       badge: 0,
+      isModal: true,
       action: () => onOpenCatalog(),
       renderIcon: () => <CatalogGridIcon className="h-[20px] w-[20px]" />,
     },
@@ -140,50 +170,73 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
       key: 'chat',
       label: t(locale, 'navChat'),
       badge: unreadChats,
+      isModal: false,
       action: () => navigate('/chat'),
       renderIcon: (active: boolean) => (
-        <MessageSquare className="h-[20px] w-[20px]" strokeWidth={active ? 2.3 : 1.85} />
+        <MessageSquare className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.75} />
       ),
     },
     {
       key: 'cart',
       label: ux.cartTitle,
       badge: cartCount,
+      isModal: false,
       action: () => navigate('/favorites?tab=cart'),
       renderIcon: (active: boolean) => (
-        <ShoppingBag className="h-[20px] w-[20px]" strokeWidth={active ? 2.3 : 1.85} />
+        <ShoppingBag className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.75} />
       ),
     },
     {
       key: 'account',
       label: user ? t(locale, 'navAccount') : ux.accountTitle.split(' ')[0],
       badge: 0,
+      isModal: false,
       action: () => navigate('/account'),
       renderIcon: (active: boolean) => (
-        <User className="h-[20px] w-[20px]" strokeWidth={active ? 2.3 : 1.85} />
+        <User className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.75} />
       ),
     },
   ];
 
-  const visualIndex = scrubIndex ?? activeIndex;
-  const lensLeftPercent = scrubPct !== null ? scrubPct : visualIndex * (100 / TAB_COUNT);
+  // Priority: active finger drag -> pending destination (no snap-back!) -> current route
+  const visualIndex = scrubIndex ?? pendingIndex ?? activeIndex;
+  const lensSlotOffsetPct = scrubPct !== null ? scrubPct * TAB_COUNT : visualIndex * 100;
 
   const computeFromClientX = (clientX: number) => {
     const el = trackRef.current;
-    if (!el) return { idx: activeIndex, pct: activeIndex * (100 / TAB_COUNT) };
+    if (!el) return { idx: activeIndex, pct: activeIndex / TAB_COUNT };
     const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return { idx: activeIndex, pct: activeIndex * (100 / TAB_COUNT) };
+    if (rect.width <= 0) return { idx: activeIndex, pct: activeIndex / TAB_COUNT };
     const slotW = rect.width / TAB_COUNT;
     const rawX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
     const idx = Math.max(0, Math.min(TAB_COUNT - 1, Math.floor(rawX / slotW)));
     const clampedCenter = Math.max(slotW / 2, Math.min(rect.width - slotW / 2, rawX));
-    const pct = ((clampedCenter - slotW / 2) / rect.width) * 100;
+    const pct = (clampedCenter - slotW / 2) / rect.width;
     return { idx, pct };
   };
 
+  const lockPending = (idx: number, isModal: boolean) => {
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    setPendingIndex(idx);
+    // Fallback clear for modal triggers (Catalog drawer) or slow route mounts
+    pendingTimerRef.current = window.setTimeout(
+      () => {
+        setPendingIndex(null);
+        pendingTimerRef.current = null;
+      },
+      isModal ? 320 : 600
+    );
+  };
+
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (collapsed) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
     dragActiveRef.current = true;
     dragMovedRef.current = false;
     pointerStartXRef.current = e.clientX;
@@ -197,10 +250,11 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!dragActiveRef.current || collapsed) return;
+    if (!dragActiveRef.current) return;
     const dist = Math.abs(e.clientX - pointerStartXRef.current);
-    if (!dragMovedRef.current && dist < 8) return;
+    if (!dragMovedRef.current && dist < 6) return;
     dragMovedRef.current = true;
+    if (collapsed) setCollapsed(false);
     const { idx, pct } = computeFromClientX(e.clientX);
     setScrubIndex(idx);
     setScrubPct(pct);
@@ -226,110 +280,109 @@ export function MobileBottomNav({ onOpenCatalog }: MobileBottomNavProps) {
 
     if (!cancelled) {
       const { idx } = computeFromClientX(e.clientX);
-      if (wasDrag) {
-        void triggerHaptic('medium');
-      } else {
-        void triggerHaptic('light');
+      const targetTab = tabs[idx];
+      void triggerHaptic(wasDrag ? 'medium' : 'light');
+
+      // Lock destination BEFORE clearing scrub state so lens springs straight from finger -> target!
+      if (targetTab) {
+        lockPending(idx, targetTab.isModal);
+        setScrubIndex(null);
+        setScrubPct(null);
+        if (collapsed && !wasDrag) {
+          setCollapsed(false);
+        }
+        targetTab.action();
+        return;
       }
-      tabs[idx]?.action();
     }
+
     setScrubIndex(null);
     setScrubPct(null);
   };
 
-  const activeTab = tabs[activeIndex] || tabs[0];
-  const totalBadges = cartCount + unreadChats;
+  const isDragging = scrubPct !== null;
 
   return (
     <nav
       aria-label={t(locale, 'navHome')}
-      className="fixed bottom-[max(10px,env(safe-area-inset-bottom,0px))] inset-x-0 z-50 md:hidden flex justify-center px-3 pointer-events-none"
+      className="fixed bottom-[max(10px,env(safe-area-inset-bottom,0px))] inset-x-0 z-50 md:hidden flex justify-center px-4 pointer-events-none"
     >
-      {collapsed ? (
-        <button
-          type="button"
-          onClick={() => {
-            void triggerHaptic('light');
-            setCollapsed(false);
-          }}
-          aria-label={activeTab.label}
-          className="pointer-events-auto relative flex h-[54px] items-center gap-2 rounded-full pl-3.5 pr-4 bg-white/80 dark:bg-[#181820]/82 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.16] shadow-[0_10px_30px_rgba(0,0,0,0.16)] text-[#111111] dark:text-white active:scale-[0.93] transition-all duration-300 cursor-pointer"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111111]/[0.07] dark:bg-white/[0.12]">
-            {activeTab.renderIcon(true)}
-          </span>
-          <span className="text-[12px] font-bold tracking-tight">{activeTab.label}</span>
-          {totalBadges > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[9px] font-bold text-white tabular-nums">
-              {totalBadges > 99 ? '99+' : totalBadges}
-            </span>
-          )}
-        </button>
-      ) : (
+      <div
+        className={`pointer-events-auto relative w-full rounded-full bg-white/84 dark:bg-[#1C1C1E]/86 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] transition-[max-width,padding,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          collapsed ? 'max-w-[300px] p-1' : 'max-w-[404px] p-1.5'
+        }`}
+        style={{ WebkitBackdropFilter: 'blur(26px) saturate(190%)' }}
+      >
         <div
-          className="pointer-events-auto relative w-full max-w-[420px] rounded-full bg-white/78 dark:bg-[#16161E]/82 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_10px_32px_rgba(0,0,0,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)] p-1.5 transition-all duration-300"
-          style={{ WebkitBackdropFilter: 'blur(24px) saturate(180%)' }}
+          ref={trackRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(e) => finishPointer(e, false)}
+          onPointerCancel={(e) => finishPointer(e, true)}
+          className="relative grid grid-cols-5 items-center touch-none select-none cursor-pointer"
         >
+          {/* Gliding Apple-glass lens pill — zero snap-back */}
           <div
-            ref={trackRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={(e) => finishPointer(e, false)}
-            onPointerCancel={(e) => finishPointer(e, true)}
-            className="relative grid grid-cols-5 items-center touch-none select-none cursor-pointer"
-          >
-            {/* Gliding glass lens pill */}
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute top-0 bottom-0 rounded-full bg-[#111111]/[0.08] dark:bg-white/[0.14] border border-black/[0.04] dark:border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] ${
-                scrubPct !== null
-                  ? 'transition-none scale-[1.04]'
-                  : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
-              }`}
-              style={{
-                width: `${100 / TAB_COUNT}%`,
-                transform: `translate3d(${lensLeftPercent * TAB_COUNT}%, 0, 0)${scrubPct !== null ? ' scale(1.04)' : ''}`,
-              }}
-            />
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-0 bottom-0 left-0 rounded-full bg-[#007AFF]/[0.12] dark:bg-[#0A84FF]/[0.22] border border-[#007AFF]/[0.10] dark:border-[#0A84FF]/[0.22] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] will-change-transform ${
+              isDragging
+                ? 'transition-none'
+                : 'transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+            }`}
+            style={{
+              width: `${100 / TAB_COUNT}%`,
+              transform: `translate3d(${lensSlotOffsetPct}%, 0, 0)${isDragging ? ' scale(1.04)' : ''}`,
+            }}
+          />
 
-            {tabs.map((tab, i) => {
-              const isHighlighted = visualIndex === i;
-              return (
+          {tabs.map((tab, i) => {
+            const isHighlighted = visualIndex === i;
+            return (
+              <div
+                key={tab.key}
+                role="button"
+                tabIndex={0}
+                aria-current={activeIndex === i ? 'page' : undefined}
+                aria-label={tab.label}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    lockPending(i, tab.isModal);
+                    tab.action();
+                  }
+                }}
+                className={`relative z-10 flex flex-col items-center justify-center rounded-full px-1 transition-[height,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  collapsed ? 'h-[40px]' : 'h-[52px]'
+                } ${
+                  isHighlighted
+                    ? 'text-[#007AFF] dark:text-[#0A84FF] font-semibold'
+                    : 'text-[#6E737D] dark:text-[#98989D] font-medium'
+                }`}
+              >
                 <div
-                  key={tab.key}
-                  role="button"
-                  tabIndex={0}
-                  aria-current={activeIndex === i ? 'page' : undefined}
-                  aria-label={tab.label}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      tab.action();
-                    }
-                  }}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 h-[50px] rounded-full px-1 transition-all duration-200 ${
-                    isHighlighted
-                      ? 'text-[#111111] dark:text-white font-bold scale-[1.04]'
-                      : 'text-[#6E737D] dark:text-[#9CA3AF] font-medium'
+                  className={`relative transition-transform duration-200 ${
+                    isHighlighted && isDragging ? 'scale-110' : isHighlighted ? 'scale-[1.03]' : 'scale-100'
                   }`}
                 >
-                  <div className="relative">
-                    {tab.renderIcon(isHighlighted)}
-                    {tab.badge > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[9px] font-bold text-white tabular-nums shadow-sm">
-                        {tab.badge > 99 ? '99+' : tab.badge}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] leading-none truncate max-w-full tracking-[-0.01em]">
-                    {tab.label}
-                  </span>
+                  {tab.renderIcon(isHighlighted)}
+                  {tab.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[9px] font-bold text-white tabular-nums shadow-sm">
+                      {tab.badge > 99 ? '99+' : tab.badge}
+                    </span>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+                <span
+                  className={`text-[10px] leading-tight truncate max-w-full tracking-[-0.01em] overflow-hidden transition-[max-height,opacity,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    collapsed ? 'max-h-0 opacity-0 mt-0' : 'max-h-[14px] opacity-100 mt-0.5'
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </div>
+            );
+          })}
         </div>
-      )}
+      </div>
     </nav>
   );
 }

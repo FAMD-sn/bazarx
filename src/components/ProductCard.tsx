@@ -69,8 +69,8 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
           : t(locale, 'outOfStock');
 
   return (
-    <article className="group mk-card overflow-hidden flex flex-col border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#16161B] hover:border-black/[0.12] dark:hover:border-white/[0.18] transition-colors h-full">
-      <Link to={productHref} className="relative block aspect-square bg-[#F0F1F4] dark:bg-[#1E1E25] overflow-hidden">
+    <article className="group mk-card overflow-hidden flex flex-col bg-white dark:bg-[#1C1C1E] ring-1 ring-black/[0.04] dark:ring-white/[0.07] hover:ring-black/[0.12] dark:hover:ring-white/[0.16] transition-all h-full">
+      <Link to={productHref} className="relative block aspect-square bg-[#F2F2F7] dark:bg-[#2C2C2E] overflow-hidden">
         {primaryImage && !imgFailed ? (
           <img
             src={primaryImage}
@@ -120,9 +120,9 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
         )}
       </Link>
 
-      <div className="flex flex-1 flex-col p-2.5 sm:p-3 gap-1.5">
+      <div className="flex flex-1 flex-col p-3 gap-1.5">
         <div>
-          <div className="font-display text-[16px] sm:text-[18px] font-extrabold leading-tight tracking-tight text-[#111111] dark:text-white tabular-nums">
+          <div className="font-display text-[17px] sm:text-[18px] font-extrabold leading-tight tracking-tight text-[#111114] dark:text-white tabular-nums">
             {formatMoney(product.price, product.currency, locale)}
           </div>
           <div className="text-[11px] text-[#8C919B] tabular-nums leading-tight mt-0.5">
@@ -157,9 +157,9 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
             <button
               type="button"
               onClick={handleAdd}
-              className="w-full h-11 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#111111] dark:bg-white hover:bg-[#262626] dark:hover:bg-[#E5E7EB] text-[12px] font-semibold text-white dark:text-[#111111] transition-colors cursor-pointer whitespace-nowrap px-2"
+              className="w-full h-11 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] text-[12px] font-semibold text-white transition-colors cursor-pointer whitespace-nowrap px-2 active:scale-[0.98]"
             >
-              <ShoppingBag className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
               <span>{t(locale, 'saveForContact')}</span>
             </button>
           ) : (

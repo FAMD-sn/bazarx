@@ -39,7 +39,7 @@ import {
   isFirebaseStorageConfigured,
   uploadProductImageToStorage,
 } from './server/firebase.ts';
-import { getVapidPublicKey, initWebPush, sendWebPushToUser } from './server/push.ts';
+import { broadcastWebPush, getVapidPublicKey, initWebPush, sendWebPushToUser } from './server/push.ts';
 import {
   analyzePaymentReceipt,
   isGeminiConfigured,
@@ -138,6 +138,53 @@ function dispatchUserNotification(params: {
   }
 
   return notification;
+}
+
+const lastBroadcastAt = new Map<string, number>();
+
+function broadcastMarketplaceNotification(params: {
+  type: 'NEW_PRODUCT' | 'PROMO_AD';
+  title: string;
+  body: string;
+  url: string;
+  throttleKey: string;
+  cooldownMs: number;
+  excludeUserId?: string;
+}) {
+  const nowMs = Date.now();
+  const prev = lastBroadcastAt.get(params.throttleKey) || 0;
+  if (nowMs - prev < params.cooldownMs) return 0;
+  lastBroadcastAt.set(params.throttleKey, nowMs);
+
+  let notifiedCount = 0;
+  const recipients = db.data.users.filter(
+    (u) => !params.excludeUserId || u.id !== params.excludeUserId
+  );
+  // Cap in-app fanout to avoid unbounded writes if database grows large
+  for (const target of recipients.slice(0, 250)) {
+    const notification = db.addNotification(target.id, {
+      type: params.type,
+      title: params.title,
+      body: params.body,
+      url: params.url,
+    });
+    if (notification && wsHub) {
+      wsHub.sendToUser(target.id, { type: 'notification', notification });
+    }
+    notifiedCount += 1;
+  }
+
+  broadcastWebPush(
+    {
+      title: params.title,
+      body: params.body,
+      url: params.url,
+      tag: `${params.type}-${params.throttleKey}`,
+    },
+    params.excludeUserId
+  ).catch(() => {});
+
+  return notifiedCount;
 }
 
 function finalizeBusinessVerification(
@@ -2558,6 +2605,18 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
 
   db.data.products.unshift(product);
   db.save();
+  if (product.moderationStatus === 'APPROVED' && product.isActive) {
+    const titleRu = product.translations.ru?.title || product.sku;
+    broadcastMarketplaceNotification({
+      type: 'NEW_PRODUCT',
+      title: `Новинка от ${store.name}`,
+      body: `${titleRu} — ${product.price.toLocaleString('ru-RU')} ${product.currency}`,
+      url: `/p/${product.sku}`,
+      throttleKey: 'new-product-global',
+      cooldownMs: 20 * 60_000,
+      excludeUserId: user.id,
+    });
+  }
   res.status(201).json({ product });
 });
 
@@ -3152,6 +3211,24 @@ function finalizePaymentOrderDecision(
       if (booking) {
         booking.status = 'ACTIVE';
         booking.moderationNote = note || 'Payment confirmed & activated';
+        const adStore = db.data.stores.find((s) => s.id === booking.storeId);
+        const adProduct = booking.productId
+          ? db.data.products.find((p) => p.id === booking.productId)
+          : undefined;
+        const adTitle = adProduct
+          ? adProduct.translations.ru?.title || adProduct.sku
+          : adStore?.name || 'Магазин на BAZARX';
+        broadcastMarketplaceNotification({
+          type: 'PROMO_AD',
+          title: `Рекомендуем: ${adStore?.name || 'BAZARX'}`,
+          body: adProduct
+            ? `Посмотрите товар «${adTitle}» — ${adProduct.price.toLocaleString('ru-RU')} ${adProduct.currency}`
+            : `Загляните в магазин «${adTitle}» — спецпредложение уже доступно!`,
+          url: adProduct ? `/p/${adProduct.sku}` : adStore ? `/store/${adStore.slug}` : '/catalog',
+          throttleKey: `promo-ad-${booking.storeId}`,
+          cooldownMs: 60 * 60_000,
+          excludeUserId: order.userId,
+        });
       }
     }
   } else {
@@ -4276,6 +4353,18 @@ app.patch(
         url: '/seller',
         telegramText: `${parsed.data.status === 'APPROVED' ? '✅' : '⚠️'} Товар «${titleRu}» (${product.sku}) ${statusText}.${parsed.data.note ? `\nКомментарий: ${parsed.data.note}` : ''}`,
       });
+      if (parsed.data.status === 'APPROVED') {
+        const pStore = db.data.stores.find((s) => s.id === product.storeId);
+        broadcastMarketplaceNotification({
+          type: 'NEW_PRODUCT',
+          title: `Новинка от ${pStore?.name || 'BAZARX'}`,
+          body: `${titleRu} — ${product.price.toLocaleString('ru-RU')} ${product.currency}`,
+          url: `/p/${product.sku}`,
+          throttleKey: 'new-product-global',
+          cooldownMs: 20 * 60_000,
+          excludeUserId: product.ownerUserId,
+        });
+      }
     }
     res.json({ product });
   }
@@ -4309,6 +4398,26 @@ app.patch(
       booking.id,
       `Ad ${booking.formatId} (${booking.storeId}) set to ${parsed.data.status}`
     );
+    if (parsed.data.status === 'ACTIVE' || parsed.data.status === 'APPROVED') {
+      const adStore = db.data.stores.find((s) => s.id === booking.storeId);
+      const adProduct = booking.productId
+        ? db.data.products.find((p) => p.id === booking.productId)
+        : undefined;
+      const adTitle = adProduct
+        ? adProduct.translations.ru?.title || adProduct.sku
+        : adStore?.name || 'Магазин на BAZARX';
+      broadcastMarketplaceNotification({
+        type: 'PROMO_AD',
+        title: `Рекомендуем: ${adStore?.name || 'BAZARX'}`,
+        body: adProduct
+          ? `Посмотрите товар «${adTitle}» — ${adProduct.price.toLocaleString('ru-RU')} ${adProduct.currency}`
+          : `Загляните в магазин «${adTitle}» — продвигаемое предложение!`,
+        url: adProduct ? `/p/${adProduct.sku}` : adStore ? `/store/${adStore.slug}` : '/catalog',
+        throttleKey: `promo-ad-${booking.storeId}`,
+        cooldownMs: 60 * 60_000,
+        excludeUserId: adStore?.ownerUserId,
+      });
+    }
     res.json({ booking });
   }
 );

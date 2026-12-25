@@ -126,3 +126,56 @@ export async function sendWebPushToUser(
 
   return { sent, removed: deadIds.size };
 }
+
+export async function broadcastWebPush(
+  payload: { title: string; body: string; url?: string; tag?: string },
+  excludeUserId?: string
+): Promise<{ sent: number; removed: number }> {
+  if (!cachedKeys) return { sent: 0, removed: 0 };
+  const subs = db.data.pushSubscriptions.filter(
+    (s) => !excludeUserId || s.userId !== excludeUserId
+  );
+  if (subs.length === 0) return { sent: 0, removed: 0 };
+
+  const body = JSON.stringify({
+    title: payload.title.slice(0, 100),
+    body: payload.body.slice(0, 240),
+    url: payload.url || '/',
+    tag: payload.tag || 'bazarx-broadcast',
+  });
+
+  let sent = 0;
+  const deadIds = new Set<string>();
+
+  await Promise.all(
+    subs.map(async (sub) => {
+      try {
+        await sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: sub.keys,
+          },
+          body,
+          { TTL: 86_400, urgency: 'normal' }
+        );
+        sent += 1;
+      } catch (err) {
+        const statusCode =
+          err && typeof err === 'object' && 'statusCode' in err
+            ? Number((err as { statusCode?: unknown }).statusCode)
+            : 0;
+        if (statusCode === 404 || statusCode === 410) {
+          deadIds.add(sub.id);
+        }
+      }
+    })
+  );
+
+  if (deadIds.size > 0) {
+    db.data.pushSubscriptions = db.data.pushSubscriptions.filter((s) => !deadIds.has(s.id));
+    db.save();
+  }
+
+  return { sent, removed: deadIds.size };
+}
+

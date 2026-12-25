@@ -428,6 +428,8 @@ export type NotificationType =
   | 'PRODUCT_REJECTED'
   | 'PRODUCT_SUSPENDED'
   | 'CHAT_MESSAGE'
+  | 'NEW_PRODUCT'
+  | 'PROMO_AD'
   | 'SYSTEM';
 
 export interface NotificationItem {

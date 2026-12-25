@@ -463,8 +463,8 @@ export function ProductPage() {
                     onClick={() => setViewLang(opt.code)}
                     className={`rounded-[8px] px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                       viewLang === opt.code
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-[#F0F1F4] text-[#6E737D] hover:text-[#111111]'
+                        ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                        : 'bg-[#EFEFF4] text-[#6E737D] hover:text-[#111114]'
                     }`}
                   >
                     {opt.short}
@@ -563,7 +563,7 @@ export function ProductPage() {
               <button
                 type="button"
                 onClick={() => incrementCart(product.id)}
-                className="w-full h-11 rounded-[12px] bg-[#111111] text-[14px] font-semibold text-white hover:bg-[#262626] cursor-pointer"
+                className="w-full h-11 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] text-[14px] font-semibold text-white hover:bg-[#0066D6] dark:hover:bg-[#409CFF] cursor-pointer transition-colors"
               >
                 {t(locale, 'saveForContact')}
               </button>
@@ -605,8 +605,8 @@ export function ProductPage() {
                 onClick={handleToggleSavedList}
                 className={`flex items-center justify-center gap-1.5 rounded-[10px] border h-10 text-[12px] font-semibold cursor-pointer ${
                   isSavedList
-                    ? 'border-[#111111] bg-[#111111] text-white'
-                    : 'border-black/[0.08] bg-white text-[#111111]'
+                    ? 'border-[#007AFF] bg-[#007AFF] dark:border-[#0A84FF] dark:bg-[#0A84FF] text-white'
+                    : 'border-black/[0.08] bg-white text-[#111114]'
                 }`}
               >
                 <Bookmark className={`h-4 w-4 ${isSavedList ? 'fill-white' : ''}`} strokeWidth={1.75} />
@@ -865,19 +865,19 @@ export function ProductPage() {
       )}
 
       {/* Mobile Sticky CTA Bar — floats cleanly above the capsule tab bar */}
-      <div className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] inset-x-3 z-30 lg:hidden mx-auto max-w-[440px] rounded-[18px] bg-white/88 dark:bg-[#16161D]/90 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-[0_8px_28px_rgba(0,0,0,0.14)] px-3.5 py-2 flex items-center justify-between gap-2.5">
+      <div className="fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] inset-x-4 z-30 lg:hidden mx-auto max-w-[420px] rounded-full bg-white/88 dark:bg-[#1C1C1E]/90 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white tabular-nums truncate">
+          <div className="font-display text-[17px] font-extrabold text-[#111114] dark:text-white tabular-nums truncate">
             {formatMoney(product.price * orderQty, product.currency, locale)}
           </div>
-          <div className="text-[11px] text-[#6E737D] dark:text-[#A1A1AA] truncate">
+          <div className="text-[11px] text-[#6E737D] dark:text-[#98989D] truncate">
             {orderQty > 1 ? `${orderQty} × ${formatMoney(product.price, product.currency, locale)}` : approx.label}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setContactModalOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-[12px] bg-[#0F8A43] hover:bg-[#0B7137] px-4 h-10 text-[13px] font-bold text-white cursor-pointer active:scale-[0.97] transition-transform"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] px-4 h-10 text-[13px] font-semibold text-white cursor-pointer active:scale-[0.97] transition-all"
         >
           <MessageSquare className="w-4 h-4" strokeWidth={2} />
           <span>{ux.contactSellerBtn}</span>

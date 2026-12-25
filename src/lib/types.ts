@@ -330,6 +330,8 @@ export interface NotificationItem {
     | 'PRODUCT_REJECTED'
     | 'PRODUCT_SUSPENDED'
     | 'CHAT_MESSAGE'
+    | 'NEW_PRODUCT'
+    | 'PROMO_AD'
     | 'SYSTEM';
   title: string;
   body: string;
