@@ -209,13 +209,13 @@ export function Header({ onOpenCatalog }: HeaderProps) {
         </div>
       </div>
 
-      {/* Main Sticky Header (tight 8px modular rhythm) */}
+      {/* Main Sticky Header (320px-safe modular rhythm) */}
       <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 py-2 md:py-0 md:h-[64px]">
-        {/* Left: Logo + Catalog Button */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
+        {/* Left: Logo + Desktop Catalog Button */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+          <Link to="/" className="flex items-center gap-2 shrink-0 min-h-[44px]">
             <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
-            <span className="font-display text-[17px] sm:text-[20px] font-extrabold tracking-tight text-[#111111] dark:text-white">
+            <span className="font-display text-[17px] sm:text-[20px] font-extrabold tracking-tight text-[#111111] dark:text-white whitespace-nowrap">
               BAZARX
             </span>
           </Link>
@@ -223,68 +223,81 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <button
             type="button"
             onClick={onOpenCatalog}
-            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-[10px] sm:rounded-[12px] bg-[#111111] dark:bg-white px-3 sm:px-4 h-9 sm:h-10 text-[13px] sm:text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors whitespace-nowrap cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2 rounded-[12px] bg-[#111111] dark:bg-white px-4 h-10 text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors whitespace-nowrap cursor-pointer"
           >
-            <CatalogGridIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+            <CatalogGridIcon className="w-[18px] h-[18px]" />
             <span>{t(locale, 'navCatalog')}</span>
           </button>
         </div>
 
-        {/* Mobile Quick Controls with round circular flags */}
-        <div className="flex sm:hidden items-center gap-1.5 ml-auto">
+        {/* Mobile Quick Controls (44px tap targets, zero 320px overflow, zero iOS auto-zoom) */}
+        <div className="flex sm:hidden items-center gap-2 ml-auto shrink-0">
           <button
             type="button"
             onClick={() =>
               setCountryFilter(countryFilter === 'ALL' ? 'TJ' : countryFilter === 'TJ' ? 'UZ' : 'ALL')
             }
-            className="inline-flex items-center gap-1 rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2 h-9 text-[11px] font-semibold text-[#111111] dark:text-white tabular-nums cursor-pointer"
+            aria-label={t(locale, 'allCountries')}
+            className="inline-flex items-center justify-center gap-1 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2.5 min-h-[44px] text-[12px] font-semibold text-[#111111] dark:text-white tabular-nums active:scale-[0.96] transition-transform cursor-pointer"
           >
-            <FlagIcon code={flagCodeForCountry(countryFilter)} size={14} />
+            <FlagIcon code={flagCodeForCountry(countryFilter)} size={15} />
             <span>{countryFilter === 'ALL' ? 'UZ·TJ' : countryFilter}</span>
           </button>
-          <div className="inline-flex items-center gap-1 rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] pl-2 pr-1 h-9">
-            <FlagIcon code={flagCodeForLocale(locale)} size={14} />
+
+          <div className="relative inline-flex items-center justify-center gap-1 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2.5 min-h-[44px] text-[12px] font-semibold text-[#111111] dark:text-white">
+            <FlagIcon code={flagCodeForLocale(locale)} size={15} />
+            <span>{LOCALE_OPTIONS.find((opt) => opt.code === locale)?.short || 'RU'}</span>
             <select
               aria-label="Language"
               value={locale}
               onChange={(e) => setLocale(e.target.value as Locale)}
-              className="bg-transparent text-[11px] font-semibold text-[#111111] dark:text-white focus:outline-none"
+              className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
             >
               {LOCALE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
-                  {opt.short}
+                  {opt.label}
                 </option>
               ))}
             </select>
           </div>
+
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
-            className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white active:scale-[0.95] transition cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white active:scale-[0.95] transition-transform cursor-pointer"
           >
             {theme === 'dark' ? (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
+              <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
             ) : (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
+              <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
             )}
           </button>
           <NotificationsBell compact />
         </div>
 
-        {/* Center (~52%): Single Unified Smart Search Bar with Clear (×) Button */}
+        {/* Center (~52%): Mobile Catalog Icon + Unified Smart Search Bar (44px tall, 16px mobile input) */}
         <form
           onSubmit={handleSearch}
-          className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%]"
+          className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%] flex items-center gap-2"
         >
-          <div className="flex items-center h-10 sm:h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#111111]/25 dark:focus-within:border-white/25 transition-colors px-3 gap-2">
+          <button
+            type="button"
+            onClick={onOpenCatalog}
+            aria-label={t(locale, 'navCatalog')}
+            className="sm:hidden flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#111111] dark:bg-white text-white dark:text-[#111111] active:scale-[0.95] transition-transform cursor-pointer"
+          >
+            <CatalogGridIcon className="w-[19px] h-[19px]" />
+          </button>
+
+          <div className="flex flex-1 min-w-0 items-center h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#111111]/25 dark:focus-within:border-white/25 transition-colors pl-3 pr-1.5 gap-2">
             <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full bg-transparent text-[15px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
+              className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
             />
             {query.length > 0 && (
               <button
@@ -292,22 +305,23 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 onClick={handleClearSearch}
                 aria-label={ux.clearSearch}
                 title={ux.clearSearch}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <X className="h-4 w-4" strokeWidth={2.2} />
               </button>
             )}
             <button
               type="button"
               onClick={() => setAiMode((v) => !v)}
               title={t(locale, 'aiSearchBadge')}
-              className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              aria-label={t(locale, 'aiSearchBadge')}
+              className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[38px] h-9 px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 aiMode
                   ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]'
                   : 'text-[#6E737D] dark:text-[#9CA3AF] hover:text-[#111111] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
               <span className="hidden sm:inline">AI</span>
             </button>
           </div>

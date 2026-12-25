@@ -49,19 +49,31 @@ html.dark {
     background-color: var(--color-canvas);
     color: var(--color-ink);
     scroll-behavior: smooth;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    min-height: 100dvh;
     background-color: var(--color-canvas);
     color: var(--color-ink);
     transition: background-color 180ms ease, color 180ms ease;
   }
 
+  img, video, iframe, canvas {
+    max-width: 100%;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
     letter-spacing: -0.025em;
+    overflow-wrap: break-word;
+  }
+
+  p, li, td, th {
+    overflow-wrap: break-word;
   }
 
   .tabular-nums {
@@ -388,6 +400,33 @@ button, [role="button"], nav a {
   -webkit-user-select: none;
 }
 
+/* Prevent iOS Safari forced auto-zoom on form field focus */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Native-like bottom sheet entrance on mobile */
+@keyframes bz-sheet-up {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (max-width: 639px) {
+  .bz-sheet {
+    animation: bz-sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
 @keyframes bz-fade-up {
   from {
     opacity: 0;
@@ -418,6 +457,7 @@ button, [role="button"], nav a {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mk-container {
@@ -425,8 +465,8 @@ button, [role="button"], nav a {
   max-width: 1400px;
   margin-left: auto;
   margin-right: auto;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: clamp(10px, 3vw, 16px);
+  padding-right: clamp(10px, 3vw, 16px);
 }
 
 @media (min-width: 768px) {

@@ -55,15 +55,19 @@ export function SellerContactModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] p-5 sm:p-6 shadow-2xl space-y-4 bz-enter pb-safe"
+        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] p-5 sm:p-6 shadow-2xl space-y-4 bz-sheet pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
+        <div
+          className="mx-auto -mt-1 mb-1 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[18px] font-extrabold text-[#111111] dark:text-white leading-tight">
+            <h2 className="font-display text-[18px] font-extrabold text-[#111111] dark:text-white leading-tight break-words">
               {ux.contactSellerTitle}
             </h2>
-            <p className="mt-1 text-[13px] text-[#6E737D] dark:text-[#A1A1AA]">
+            <p className="mt-1 text-[13px] text-[#6E737D] dark:text-[#A1A1AA] break-words">
               <span className="font-semibold text-[#111111] dark:text-white">{store.name}</span> · {ux.contactSellerSubtitle}
             </p>
           </div>
@@ -71,7 +75,7 @@ export function SellerContactModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white hover:bg-[#E5E7EB] dark:hover:bg-white/[0.18] cursor-pointer"
+            className="flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white hover:bg-[#E5E7EB] dark:hover:bg-white/[0.18] cursor-pointer transition-colors"
           >
             <X className="h-4 w-4" strokeWidth={2} />
           </button>

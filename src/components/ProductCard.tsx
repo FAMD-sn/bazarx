@@ -130,7 +130,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
         <Link
           to={`/product/${product.slug}`}
-          className="text-[13px] font-medium leading-[1.32] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 hover:underline min-h-[34px]"
+          className="text-[13px] font-medium leading-[1.32] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 break-words hover:underline min-h-[34px]"
         >
           {text.title}
         </Link>
@@ -155,18 +155,18 @@ export function ProductCard({ product }: ProductCardProps) {
             <button
               type="button"
               onClick={handleAdd}
-              className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#111111] dark:bg-white hover:bg-[#262626] dark:hover:bg-[#E5E7EB] text-[12px] font-semibold text-white dark:text-[#111111] transition-colors cursor-pointer whitespace-nowrap px-2"
+              className="w-full h-11 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#111111] dark:bg-white hover:bg-[#262626] dark:hover:bg-[#E5E7EB] text-[12px] font-semibold text-white dark:text-[#111111] transition-colors cursor-pointer whitespace-nowrap px-2"
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
               <span>{t(locale, 'saveForContact')}</span>
             </button>
           ) : (
-            <div className="flex items-center justify-between h-9 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-1">
+            <div className="flex items-center justify-between h-11 sm:h-9 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-1">
               <button
                 type="button"
                 onClick={handleDec}
                 aria-label="Decrease"
-                className="flex h-7 w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                className="flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
               >
                 <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -177,7 +177,7 @@ export function ProductCard({ product }: ProductCardProps) {
                 type="button"
                 onClick={handleAdd}
                 aria-label="Increase"
-                className="flex h-7 w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                className="flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
