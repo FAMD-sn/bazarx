@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
   Heart,
   LogOut,
+  MapPin,
   MessageSquare,
   Moon,
   Search,
@@ -16,12 +18,13 @@ import {
 } from 'lucide-react';
 import { apiUrl, isStaticWithoutApi } from '../lib/api';
 import { useApp } from '../lib/appContext';
-import { LOCALE_OPTIONS, t } from '../lib/i18n';
+import { LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { getPwaCopy } from '../lib/pwaI18n';
 import { getUxCopy } from '../lib/sellerLandingI18n';
 import type { CountryCode, Locale } from '../lib/types';
 import { BrandMark } from './BrandMark';
-import { FlagIcon, flagCodeForCountry, flagCodeForLocale } from './FlagIcon';
+import { getCityLabel } from './CityPicker';
+import { FlagIcon, flagCodeForLocale } from './FlagIcon';
 import { CatalogGridIcon } from './MarketplaceIcons';
 import { NotificationsBell } from './NotificationsBell';
 
@@ -33,6 +36,7 @@ interface HeaderProps {
 
 export function Header({ onOpenCatalog }: HeaderProps) {
   const {
+    meta,
     user,
     token,
     locale,
@@ -41,6 +45,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     toggleTheme,
     countryFilter,
     setCountryFilter,
+    cityFilter,
+    setCityFilter,
     setSession,
     favoriteIds,
     cartCount,
@@ -55,6 +61,44 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     return sp.get('q') || '';
   });
   const [aiMode, setAiMode] = useState(false);
+  const [citySheetOpen, setCitySheetOpen] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
+
+  const regions = meta?.regions || [];
+  const mobileLocationLabel = cityFilter
+    ? getCityLabel(regions, cityFilter, locale)
+    : countryFilter === 'UZ'
+      ? locale === 'en'
+        ? 'Uzbekistan'
+        : 'Узбекистан'
+      : countryFilter === 'TJ'
+        ? locale === 'en'
+          ? 'Tajikistan'
+          : 'Таджикистан'
+        : locale === 'en'
+          ? 'UZ & TJ · All cities'
+          : locale === 'tg'
+            ? 'UZ ва TJ · Ҳамаи шаҳрҳо'
+            : 'УЗ и ТЖ · Все города';
+
+  const filteredRegions = regions
+    .map((r) => ({
+      ...r,
+      cities: r.cities.filter((c) => {
+        const q = citySearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          c.slug.toLowerCase().includes(q) ||
+          c.region.toLowerCase().includes(q) ||
+          c.name.ru.toLowerCase().includes(q) ||
+          c.name.tg.toLowerCase().includes(q) ||
+          c.name['uz-Latn'].toLowerCase().includes(q) ||
+          c.name['uz-Cyrl'].toLowerCase().includes(q) ||
+          c.name.en.toLowerCase().includes(q)
+        );
+      }),
+    }))
+    .filter((r) => r.cities.length > 0);
 
   // Sync search input with URL ?q= when navigating between catalog/search pages
   useEffect(() => {
@@ -209,16 +253,31 @@ export function Header({ onOpenCatalog }: HeaderProps) {
         </div>
       </div>
 
-      {/* Main Sticky Header (320px-safe modular rhythm) */}
-      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 py-2 md:py-0 md:h-[64px]">
-        {/* Left: Logo + Desktop Catalog Button */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0 min-h-[44px]">
+      {/* Main Sticky Header (WB/Uzum compact mobile top bar) */}
+      <div className="mk-container flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 md:gap-4 py-1.5 md:py-0 md:h-[64px]">
+        {/* Left: Logo + Desktop Catalog Button + Mobile City Trigger */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 md:flex-none">
+          <Link to="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-h-[40px] sm:min-h-[44px]">
             <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
-            <span className="font-display text-[17px] sm:text-[20px] font-extrabold tracking-tight text-[#111111] dark:text-white whitespace-nowrap">
+            <span className="hidden sm:inline font-display text-[20px] font-extrabold tracking-tight text-[#111111] dark:text-white whitespace-nowrap">
               BAZARX
             </span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCitySearch('');
+              setCitySheetOpen(true);
+            }}
+            className="sm:hidden flex items-center gap-1 min-w-0 flex-1 text-left py-1.5 cursor-pointer"
+          >
+            <MapPin className="h-3.5 w-3.5 text-[#2563EB] shrink-0" strokeWidth={2.2} />
+            <span className="truncate text-[13px] font-bold text-[#111111] dark:text-white">
+              {mobileLocationLabel}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-[#6E737D] dark:text-[#A1A1AA] shrink-0" strokeWidth={2.2} />
+          </button>
 
           <button
             type="button"
@@ -230,22 +289,10 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           </button>
         </div>
 
-        {/* Mobile Quick Controls (44px tap targets, zero 320px overflow, zero iOS auto-zoom) */}
-        <div className="flex sm:hidden items-center gap-2 ml-auto shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              setCountryFilter(countryFilter === 'ALL' ? 'TJ' : countryFilter === 'TJ' ? 'UZ' : 'ALL')
-            }
-            aria-label={t(locale, 'allCountries')}
-            className="inline-flex items-center justify-center gap-1 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2.5 min-h-[44px] text-[12px] font-semibold text-[#111111] dark:text-white tabular-nums active:scale-[0.96] transition-transform cursor-pointer"
-          >
-            <FlagIcon code={flagCodeForCountry(countryFilter)} size={15} />
-            <span>{countryFilter === 'ALL' ? 'UZ·TJ' : countryFilter}</span>
-          </button>
-
-          <div className="relative inline-flex items-center justify-center gap-1 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2.5 min-h-[44px] text-[12px] font-semibold text-[#111111] dark:text-white">
-            <FlagIcon code={flagCodeForLocale(locale)} size={15} />
+        {/* Mobile Quick Controls (compact, crisp, zero clutter) */}
+        <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+          <div className="relative inline-flex items-center justify-center gap-1 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-2 h-9 text-[12px] font-semibold text-[#111111] dark:text-white">
+            <FlagIcon code={flagCodeForLocale(locale)} size={14} />
             <span>{LOCALE_OPTIONS.find((opt) => opt.code === locale)?.short || 'RU'}</span>
             <select
               aria-label="Language"
@@ -265,18 +312,18 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
-            className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white active:scale-[0.95] transition-transform cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white active:scale-[0.95] transition-transform cursor-pointer"
           >
             {theme === 'dark' ? (
-              <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              <Sun className="h-[17px] w-[17px]" strokeWidth={1.85} />
             ) : (
-              <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              <Moon className="h-[17px] w-[17px]" strokeWidth={1.85} />
             )}
           </button>
           <NotificationsBell compact />
         </div>
 
-        {/* Center (~52%): Mobile Catalog Icon + Unified Smart Search Bar (44px tall, 16px mobile input) */}
+        {/* Center (~52%): Mobile Catalog Icon + Unified Smart Search Bar */}
         <form
           onSubmit={handleSearch}
           className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%] flex items-center gap-2"
@@ -285,12 +332,12 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             type="button"
             onClick={onOpenCatalog}
             aria-label={t(locale, 'navCatalog')}
-            className="sm:hidden flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#111111] dark:bg-white text-white dark:text-[#111111] active:scale-[0.95] transition-transform cursor-pointer"
+            className="sm:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#2563EB] text-white active:scale-[0.95] transition-transform cursor-pointer"
           >
-            <CatalogGridIcon className="w-[19px] h-[19px]" />
+            <CatalogGridIcon className="w-[18px] h-[18px]" />
           </button>
 
-          <div className="flex flex-1 min-w-0 items-center h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#111111]/25 dark:focus-within:border-white/25 transition-colors pl-3 pr-1.5 gap-2">
+          <div className="flex flex-1 min-w-0 items-center h-10 md:h-11 rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.08] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C21] focus-within:border-[#2563EB]/40 dark:focus-within:border-white/25 transition-colors pl-3 pr-1.5 gap-2">
             <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
             <input
               type="text"
@@ -403,6 +450,116 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           )}
         </div>
       </div>
+
+      {/* Mobile City / Country Bottom Sheet (WB / Uzum style) */}
+      {citySheetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            onClick={() => setCitySheetOpen(false)}
+          />
+          <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet pb-safe">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+              <h3 className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white">
+                {locale === 'en' ? 'Choose city or country' : locale === 'tg' ? 'Шаҳр ё кишварро интихоб кунед' : 'Выберите город или страну'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCitySheetOpen(false)}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F0F1F4] dark:bg-white/[0.1] text-[#111111] dark:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-black/[0.05] dark:border-white/[0.06] space-y-2.5">
+              <div className="flex items-center gap-2">
+                {(
+                  [
+                    { id: 'ALL' as const, label: locale === 'en' ? 'All UZ·TJ' : 'Все UZ·TJ', flag: 'all' as const },
+                    { id: 'UZ' as const, label: 'Узбекистан', flag: 'uz' as const },
+                    { id: 'TJ' as const, label: 'Таджикистан', flag: 'tg' as const },
+                  ]
+                ).map((item) => {
+                  const active = countryFilter === item.id && !cityFilter;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setCountryFilter(item.id);
+                        setCityFilter('');
+                        setCitySheetOpen(false);
+                      }}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-[10px] px-2 text-[12px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#2563EB] text-white'
+                          : 'bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white'
+                      }`}
+                    >
+                      <FlagIcon code={item.flag} size={14} />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 rounded-[10px] bg-[#F0F1F4] dark:bg-white/[0.08] px-3 h-10">
+                <Search className="h-4 w-4 text-[#6E737D] shrink-0" strokeWidth={1.75} />
+                <input
+                  type="text"
+                  value={citySearch}
+                  onChange={(e) => setCitySearch(e.target.value)}
+                  placeholder={locale === 'en' ? 'Search city...' : 'Найти город...'}
+                  className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-y-auto flex-1 p-2 space-y-2">
+              {filteredRegions.map((region) => (
+                <div key={region.country} className="space-y-0.5">
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8C919B]">
+                    {pickLocalized(region.name, locale)} ({region.country})
+                  </div>
+                  {region.cities.map((city) => {
+                    const active = cityFilter === city.slug;
+                    return (
+                      <button
+                        key={city.slug}
+                        type="button"
+                        onClick={() => {
+                          setCountryFilter(region.country);
+                          setCityFilter(city.slug);
+                          setCitySheetOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-[10px] text-left cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#2563EB] text-white font-semibold'
+                            : 'hover:bg-[#F5F5F7] dark:hover:bg-white/[0.06] text-[#111111] dark:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[14px] truncate">{pickLocalized(city.name, locale)}</div>
+                          <div className={`text-[11px] truncate ${active ? 'text-white/75' : 'text-[#8C919B]'}`}>
+                            {city.region}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

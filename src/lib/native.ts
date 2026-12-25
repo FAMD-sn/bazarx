@@ -47,11 +47,15 @@ export async function triggerHaptic(style: HapticStyle = 'light'): Promise<void>
 export async function syncSystemBars(theme: 'light' | 'dark'): Promise<void> {
   if (!isNativePlatform()) return;
   try {
+    const { SystemBars, SystemBarsStyle } = await import('@capacitor/core');
+    const style = theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+    await SystemBars.setStyle({ style });
+    return;
+  } catch {
+    // Fallback for older runtimes
+  }
+  try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
-    await StatusBar.setOverlaysWebView({ overlay: false });
-    await StatusBar.setBackgroundColor({
-      color: theme === 'dark' ? '#111114' : '#FFFFFF',
-    });
     await StatusBar.setStyle({
       style: theme === 'dark' ? Style.Dark : Style.Light,
     });

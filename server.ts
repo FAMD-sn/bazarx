@@ -815,6 +815,15 @@ app.get('/api/meta', (_req, res) => {
       websocketChatReady: true,
     },
     needsAdminSetup: !hasAdmin,
+    appVersion: {
+      minVersionCode: Number(process.env.ANDROID_MIN_VERSION_CODE || 1) || 1,
+      latestVersionCode: Number(process.env.ANDROID_LATEST_VERSION_CODE || 2) || 2,
+      latestVersionName: String(process.env.ANDROID_LATEST_VERSION_NAME || '1.0.1'),
+      updateUrl: String(
+        process.env.ANDROID_UPDATE_URL ||
+          'https://play.google.com/store/apps/details?id=com.dorosfamd.marketplace'
+      ),
+    },
   });
 });
 

@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  ArrowUpRight,
   BadgeCheck,
   ChevronDown,
   ChevronRight,
   MapPin,
   Store as StoreIcon,
 } from 'lucide-react';
+import bannerBlue from '../assets/images/promo_banner_marketplace_blue_1798226107715.jpg';
+import bannerEmerald from '../assets/images/promo_banner_direct_emerald_1798226109055.jpg';
+import bannerAmber from '../assets/images/promo_banner_sellers_amber_1798226109891.jpg';
 import { getCategoryVisual } from '../components/CategoryVisuals';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
@@ -16,26 +18,166 @@ import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
 import { getUxCopy } from '../lib/sellerLandingI18n';
-import type { ProductItem, StoreSummary } from '../lib/types';
+import type { Locale, ProductItem, StoreSummary } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
 interface HomePageProps {
   onOpenCatalog?: () => void;
 }
 
+const BANNER_COPY: Record<
+  Locale,
+  Array<{ kicker: string; title: string; sub: string; cta: string; to: string }>
+> = {
+  ru: [
+    {
+      kicker: 'UZ · TJ · 0% комиссии',
+      title: 'Покупки напрямую у магазинов',
+      sub: 'Сравнивайте цены в UZS и TJS и связывайтесь сразу в чате',
+      cta: 'Открыть каталог',
+      to: '/catalog',
+    },
+    {
+      kicker: 'Проверенные продавцы',
+      title: 'Без лишних наценок и посредников',
+      sub: 'Телефон, Telegram и WhatsApp прямо в карточке товара',
+      cta: 'Смотреть товары',
+      to: '/catalog?availability=IN_STOCK',
+    },
+    {
+      kicker: 'Для бизнеса',
+      title: 'Откройте свой магазин за 5 минут',
+      sub: 'Размещайте товары и получайте обращения без комиссий',
+      cta: 'Стать продавцом',
+      to: '/for-sellers',
+    },
+  ],
+  tg: [
+    {
+      kicker: 'UZ · TJ · 0% комиссия',
+      title: 'Харид мустақим аз мағозаҳо',
+      sub: 'Нархҳоро бо UZS ва TJS муқоиса кунед ва дар чат нависед',
+      cta: 'Кушодани каталог',
+      to: '/catalog',
+    },
+    {
+      kicker: 'Фурӯшандагони санҷидашуда',
+      title: 'Бе миёнарав ва бе иловапулӣ',
+      sub: 'Телефон, Telegram ва WhatsApp дар дохили ҳар мол',
+      cta: 'Дидани молҳо',
+      to: '/catalog?availability=IN_STOCK',
+    },
+    {
+      kicker: 'Барои бизнес',
+      title: 'Мағозаи худро дар 5 дақиқа кушоед',
+      sub: 'Молҳоро ҷойгир кунед ва муштариёнро бе комиссия гиред',
+      cta: 'Фурӯшанда шудан',
+      to: '/for-sellers',
+    },
+  ],
+  'uz-Latn': [
+    {
+      kicker: 'UZ · TJ · 0% komissiya',
+      title: 'Do‘konlardan to‘g‘ridan-to‘g‘ri xarid',
+      sub: 'UZS va TJS narxlarini solishtiring va chatda yozing',
+      cta: 'Katalogni ochish',
+      to: '/catalog',
+    },
+    {
+      kicker: 'Tasdiqlangan sotuvchilar',
+      title: 'Vositachilarsiz va ustamasiz',
+      sub: 'Telefon, Telegram va WhatsApp har bir mahsulotda',
+      cta: 'Mahsulotlar',
+      to: '/catalog?availability=IN_STOCK',
+    },
+    {
+      kicker: 'Biznes uchun',
+      title: '5 daqiqada do‘kon oching',
+      sub: 'Mahsulot joylashtiring va komissiyasiz buyurtma oling',
+      cta: 'Sotuvchi bo‘lish',
+      to: '/for-sellers',
+    },
+  ],
+  'uz-Cyrl': [
+    {
+      kicker: 'UZ · TJ · 0% комиссия',
+      title: 'Дўконлардан тўғридан-тўғри харид',
+      sub: 'UZS ва TJS нархларини солиштиринг ва чатда ёзинг',
+      cta: 'Каталогни очиш',
+      to: '/catalog',
+    },
+    {
+      kicker: 'Тасдиқланган сотувчилар',
+      title: 'Воситачиларсиз ва устамасиз',
+      sub: 'Телефон, Telegram ва WhatsApp ҳар бир маҳсулотда',
+      cta: 'Маҳсулотлар',
+      to: '/catalog?availability=IN_STOCK',
+    },
+    {
+      kicker: 'Бизнес учун',
+      title: '5 дақиқада дўкон очинг',
+      sub: 'Маҳсулот жойлаштиринг ва комиссиясиз буюртма олинг',
+      cta: 'Сотувчи бўлиш',
+      to: '/for-sellers',
+    },
+  ],
+  en: [
+    {
+      kicker: 'UZ · TJ · 0% commission',
+      title: 'Shop directly from local stores',
+      sub: 'Compare UZS and TJS prices and message sellers in chat',
+      cta: 'Browse catalog',
+      to: '/catalog',
+    },
+    {
+      kicker: 'Verified sellers',
+      title: 'Zero middlemen, honest prices',
+      sub: 'Phone, Telegram and WhatsApp on every product card',
+      cta: 'View products',
+      to: '/catalog?availability=IN_STOCK',
+    },
+    {
+      kicker: 'For sellers',
+      title: 'Launch your store in 5 minutes',
+      sub: 'List products and connect with buyers commission-free',
+      cta: 'Become a seller',
+      to: '/for-sellers',
+    },
+  ],
+};
+
+const BANNER_MEDIA = [
+  { img: bannerBlue, scrim: 'from-[#0F172A]/80 via-[#1E3A8A]/45 to-transparent' },
+  { img: bannerEmerald, scrim: 'from-[#064E3B]/80 via-[#0F766E]/45 to-transparent' },
+  { img: bannerAmber, scrim: 'from-[#78350F]/80 via-[#B45309]/40 to-transparent' },
+];
+
 export function HomePage({ onOpenCatalog }: HomePageProps) {
-  const { meta, locale, countryFilter, setCountryFilter, recentlyViewedIds } = useApp();
+  const { meta, locale, countryFilter, setCountryFilter, cityFilter, recentlyViewedIds } = useApp();
   const ux = getUxCopy(locale);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [quickFilter, setQuickFilter] = useState<'ALL' | 'IN_STOCK' | 'UZ' | 'TJ'>('ALL');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [activeBanner, setActiveBanner] = useState(0);
 
   const categories = meta?.categories || [];
   const topCategories = categories
     .filter((c) => !c.parentId)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const banners = (BANNER_COPY[locale] || BANNER_COPY.ru).map((item, i) => ({
+    ...item,
+    ...BANNER_MEDIA[i],
+  }));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveBanner((prev) => (prev + 1) % banners.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [banners.length]);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +196,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           ? countryFilter
           : '';
     if (effCountry) params.set('country', effCountry);
+    if (cityFilter) params.set('city', cityFilter);
     if (quickFilter === 'IN_STOCK') params.set('availability', 'IN_STOCK');
 
     const safeFetchJson = async <T,>(url: string): Promise<{ items: T[] }> => {
@@ -84,7 +227,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     return () => {
       active = false;
     };
-  }, [countryFilter, quickFilter]);
+  }, [countryFilter, cityFilter, quickFilter]);
 
   const faqs = [
     { q: uxT(locale, 'faq1Q'), a: uxT(locale, 'faq1A') },
@@ -111,204 +254,151 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     .slice(0, 6);
 
   return (
-    <main className="mk-container pt-3 sm:pt-4 pb-8 space-y-6 sm:space-y-8">
-      {/* 1. COMPACT FIRST-IMPRESSION HERO: Buyer / Seller Navigator */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
-        <div className="lg:col-span-8 rounded-[20px] bg-[#141416] text-white p-5 sm:p-7 flex flex-col justify-between gap-4 border border-black/[0.06] overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div className="space-y-2.5 max-w-[500px] min-w-0">
-              <p className="text-[12px] font-medium text-white/65 tracking-[0.01em]">
-                {uxT(locale, 'heroEyebrow')}
-              </p>
-              <h1 className="font-display text-[24px] sm:text-[30px] lg:text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em]">
-                {uxT(locale, 'heroHeadline')}
-              </h1>
-              <p className="text-[13px] sm:text-[14px] leading-[1.45] text-white/75 max-w-lg">
-                {uxT(locale, 'heroSubline')}
-              </p>
-              <div className="pt-1 flex flex-wrap items-center gap-2">
-                <Link
-                  to="/catalog"
-                  className="inline-flex items-center gap-2 rounded-[10px] bg-white text-[#111111] px-4 h-10 text-[13px] font-semibold hover:bg-[#ECEEF2] transition-colors"
-                >
-                  <span>{uxT(locale, 'heroBrowseBtn')}</span>
-                  <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
-                </Link>
-                <Link
-                  to="/for-sellers"
-                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/25 text-white px-4 h-10 text-[13px] font-semibold hover:bg-white/10 transition-colors"
-                >
-                  {ux.becomeSeller}
-                </Link>
-              </div>
-            </div>
-
-            <div className="hidden sm:flex shrink-0 h-[196px] w-[196px] lg:h-[224px] lg:w-[224px] rounded-[20px] bg-white/[0.96] p-2.5 overflow-hidden">
+    <main className="mk-container pt-2.5 sm:pt-4 pb-8 space-y-4 sm:space-y-7">
+      {/* 1. STYLISH VISUAL PROMO CAROUSEL (WB / Uzum style — compact on phone, rich on desktop) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="lg:col-span-9 relative overflow-hidden rounded-[20px] h-[168px] sm:h-[240px] lg:h-[270px] bg-[#1E3A8A]">
+          {banners.map((b, idx) => (
+            <Link
+              key={b.to + idx}
+              to={b.to}
+              aria-hidden={activeBanner !== idx}
+              className={`absolute inset-0 block transition-opacity duration-500 ${
+                activeBanner === idx ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'
+              }`}
+            >
               <img
-                src={getCategoryVisual('electronics').image}
-                alt="BAZARX"
-                className="h-full w-full object-cover rounded-[13px]"
+                src={b.img}
+                alt={b.title}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover object-right"
               />
-            </div>
+              <div className={`absolute inset-0 bg-gradient-to-r ${b.scrim}`} />
+              <div className="absolute inset-0 flex flex-col justify-center p-4 sm:p-8 max-w-[66%] sm:max-w-[58%] text-white">
+                <span className="text-[11px] sm:text-[12px] font-semibold text-white/85 tracking-[0.01em] truncate">
+                  {b.kicker}
+                </span>
+                <h1 className="font-display text-[19px] sm:text-[28px] lg:text-[34px] font-extrabold leading-[1.1] tracking-[-0.025em] mt-1">
+                  {b.title}
+                </h1>
+                <p className="hidden sm:block text-[13px] lg:text-[14px] text-white/85 leading-snug mt-2 max-w-md">
+                  {b.sub}
+                </p>
+                <span className="mt-2.5 sm:mt-4 inline-flex w-fit items-center gap-1.5 rounded-[10px] bg-white text-[#111111] px-3.5 sm:px-4 h-8 sm:h-10 text-[12px] sm:text-[13px] font-bold hover:bg-[#F0F1F4] transition-colors">
+                  <span>{b.cta}</span>
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" strokeWidth={2.2} />
+                </span>
+              </div>
+            </Link>
+          ))}
+
+          {/* Interactive slide indicators */}
+          <div className="absolute bottom-2.5 right-3 sm:bottom-3.5 sm:right-4 z-20 flex items-center gap-1.5">
+            {banners.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                aria-label={`Banner ${idx + 1}`}
+                onClick={() => setActiveBanner(idx)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  activeBanner === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'
+                }`}
+              />
+            ))}
           </div>
-
-          <p className="text-[12px] text-white/55 border-t border-white/[0.08] pt-3.5 tabular-nums">
-            {uxT(locale, 'heroMetaLine')}
-          </p>
         </div>
 
-        {/* Role Navigator: instantly separates Buyer vs Seller journeys */}
-        <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-3.5">
-          <Link
-            to="/catalog"
-            className="group rounded-[20px] sm:rounded-[24px] bg-white p-5 sm:p-6 flex flex-col justify-between gap-4 border border-black/[0.06] hover:border-black/[0.16] transition-colors"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[12px] font-semibold text-[#0F8A43] uppercase tracking-[0.04em]">
-                {uxT(locale, 'roleBuyerLabel')}
-              </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F0F1F4] text-[#111111] group-hover:bg-[#111111] group-hover:text-white transition-colors">
-                <ArrowUpRight className="w-4 h-4" strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="font-display text-[17px] sm:text-[18px] font-bold text-[#111111] leading-snug">
-                {uxT(locale, 'roleBuyerTitle')}
-              </h2>
-              <p className="text-[13px] text-[#6E737D] leading-snug">
-                {uxT(locale, 'roleBuyerDesc')}
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
-              {uxT(locale, 'roleBuyerCta')}
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+        {/* Desktop secondary promo card (hidden on phone so products stay immediately visible!) */}
+        <Link
+          to="/for-sellers"
+          className="hidden lg:flex lg:col-span-3 flex-col justify-between rounded-[20px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] p-5 hover:border-black/[0.15] dark:hover:border-white/[0.18] transition-colors"
+        >
+          <div className="space-y-2">
+            <span className="text-[12px] font-semibold text-[#059669]">
+              {uxT(locale, 'roleSellerLabel')}
             </span>
-          </Link>
-
-          <Link
-            to="/for-sellers"
-            className="group rounded-[20px] bg-white dark:bg-[#16161B] p-4 sm:p-5 flex flex-col justify-between gap-3 border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.16] transition-colors"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[12px] font-semibold text-[#6E737D] uppercase tracking-[0.04em]">
-                {uxT(locale, 'roleSellerLabel')}
-              </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F0F1F4] text-[#111111] group-hover:bg-[#111111] group-hover:text-white transition-colors">
-                <ArrowUpRight className="w-4 h-4" strokeWidth={1.75} />
-              </span>
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="font-display text-[17px] sm:text-[18px] font-bold text-[#111111] leading-snug">
-                {uxT(locale, 'roleSellerTitle')}
-              </h2>
-              <p className="text-[13px] text-[#6E737D] leading-snug">
-                {uxT(locale, 'roleSellerDesc')}
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
-              {uxT(locale, 'roleSellerCta')}
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-            </span>
-          </Link>
-        </div>
+            <h2 className="font-display text-[20px] font-extrabold text-[#111111] dark:text-white leading-snug">
+              {uxT(locale, 'roleSellerTitle')}
+            </h2>
+            <p className="text-[13px] text-[#525866] dark:text-[#A1A1AA] leading-relaxed">
+              {uxT(locale, 'roleSellerDesc')}
+            </p>
+          </div>
+          <span className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-[13px] font-bold">
+            <span>{ux.becomeSeller}</span>
+            <ChevronRight className="w-4 h-4" strokeWidth={2} />
+          </span>
+        </Link>
       </section>
 
-      {/* 2. 6 DEPARTMENTS BENTO GRID */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-[20px] sm:text-[24px] font-extrabold text-[#111111]">
+      {/* 2. COMPACT VISUAL CATEGORY TILES (Uzum-style horizontal strip on mobile, clean 6-col on desktop) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-[17px] sm:text-[21px] font-extrabold text-[#111111] dark:text-white">
             {uxT(locale, 'allDeptsTitle')}
           </h2>
           {onOpenCatalog ? (
             <button
               type="button"
               onClick={onOpenCatalog}
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#6E737D] hover:text-[#111111] cursor-pointer transition-colors"
+              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
             >
               <span>{t(locale, 'allCategories')}</span>
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+              <ChevronRight className="w-4 h-4" strokeWidth={2} />
             </button>
           ) : (
             <Link
               to="/catalog"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#6E737D] hover:text-[#111111]"
+              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA]"
             >
-              {t(locale, 'viewAll')} <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+              <span>{t(locale, 'viewAll')}</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={2} />
             </Link>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
+        <div className="flex md:grid md:grid-cols-6 gap-2.5 sm:gap-3 overflow-x-auto md:overflow-visible no-scrollbar -mx-2.5 px-2.5 md:mx-0 md:px-0 pb-1">
           {topCategories.map((cat) => {
             const vis = getCategoryVisual(cat.slug);
-            const subs = categories
-              .filter((s) => s.parentId === cat.id)
-              .sort((a, b) => a.sortOrder - b.sortOrder);
-
             return (
-              <div
+              <Link
                 key={cat.id}
-                className="group mk-card p-4 sm:p-5 border border-black/[0.06] hover:border-black/[0.15] transition-colors flex flex-col justify-between gap-3"
+                to={`/category/${cat.slug}`}
+                className="group shrink-0 w-[76px] md:w-auto flex flex-col items-center gap-1.5 text-center"
               >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0 space-y-1">
-                    <Link
-                      to={`/category/${cat.slug}`}
-                      className="block font-display text-[17px] font-bold text-[#111111] group-hover:text-[#6E737D] transition-colors leading-snug"
-                    >
-                      {pickLocalized(cat.name, locale)}
-                    </Link>
-                    <p className="text-[12px] text-[#8C919B] tabular-nums">
-                      {subs.length} {uxT(locale, 'subcatsCount')}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/category/${cat.slug}`}
-                    className="h-[64px] w-[64px] sm:h-[72px] sm:w-[72px] shrink-0 overflow-hidden rounded-[14px] bg-[#F0F1F4]"
-                  >
-                    <img
-                      src={vis.image}
-                      alt={pickLocalized(cat.name, locale)}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                    />
-                  </Link>
+                <div className="w-[72px] h-[72px] md:w-full md:aspect-square md:h-auto max-h-[120px] rounded-[18px] bg-white dark:bg-[#1A1A21] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden p-1.5 transition-transform duration-200 group-hover:-translate-y-0.5">
+                  <img
+                    src={vis.image}
+                    alt={pickLocalized(cat.name, locale)}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover rounded-[13px]"
+                  />
                 </div>
-
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#6E737D] pt-1 border-t border-black/[0.05]">
-                  {subs.map((sub, idx) => (
-                    <span key={sub.id} className="inline-flex items-center gap-2.5">
-                      <Link
-                        to={`/category/${cat.slug}?subcategory=${sub.slug}`}
-                        className="hover:text-[#111111] transition-colors"
-                      >
-                        {pickLocalized(sub.name, locale)}
-                      </Link>
-                      {idx < subs.length - 1 && <span className="text-black/15">·</span>}
-                    </span>
-                  ))}
-                </div>
-              </div>
+                <span className="text-[11px] sm:text-[12px] font-semibold leading-[1.2] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 w-full">
+                  {pickLocalized(cat.name, locale)}
+                </span>
+              </Link>
             );
           })}
         </div>
       </section>
 
-      {/* 3. LIVE PRODUCT CATALOG */}
-      <section className="space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-baseline gap-2.5">
-            <h2 className="font-display text-[20px] sm:text-[24px] font-extrabold text-[#111111]">
+      {/* 3. LIVE PRODUCT CATALOG — IMMEDIATELY VISIBLE ON MOBILE FIRST SCREEN */}
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="font-display text-[18px] sm:text-[23px] font-extrabold text-[#111111] dark:text-white">
               {t(locale, 'featuredTitle')}
             </h2>
             {products.length > 0 && (
-              <span className="text-[13px] text-[#8C919B] tabular-nums">
+              <span className="text-[12px] text-[#8C919B] tabular-nums">
                 {products.length} {t(locale, 'itemsCount')}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-2.5 px-2.5 sm:mx-0 sm:px-0">
             {[
               { id: 'ALL' as const, label: t(locale, 'allCountries') },
               { id: 'IN_STOCK' as const, label: t(locale, 'inStock') },
@@ -325,10 +415,10 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                     if (chip.id === 'UZ' || chip.id === 'TJ') setCountryFilter(chip.id);
                     if (chip.id === 'ALL') setCountryFilter('ALL');
                   }}
-                  className={`shrink-0 h-8 sm:h-9 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  className={`shrink-0 h-8 sm:h-9 rounded-[10px] px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#111111] text-white'
-                      : 'bg-white text-[#6E737D] border border-black/[0.06] hover:text-[#111111] hover:border-black/20'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-white dark:bg-white/[0.08] text-[#525866] dark:text-[#D4D4D8] border border-black/[0.06] dark:border-white/[0.1] hover:text-[#111111] dark:hover:text-white'
                   }`}
                 >
                   {chip.label}
@@ -337,7 +427,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             })}
             <Link
               to="/catalog"
-              className="shrink-0 h-8 sm:h-9 inline-flex items-center gap-1 rounded-[10px] bg-white px-3.5 text-[12px] font-semibold text-[#111111] border border-black/[0.06] hover:border-black/25 transition-colors"
+              className="shrink-0 h-8 sm:h-9 inline-flex items-center gap-1 rounded-[10px] bg-white dark:bg-white/[0.08] px-3 text-[12px] font-semibold text-[#111111] dark:text-white border border-black/[0.06] dark:border-white/[0.1]"
             >
               {t(locale, 'viewAll')}
               <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -349,11 +439,11 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-3.5">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="mk-card border border-black/[0.05] p-2.5 sm:p-3 space-y-2.5">
-                <div className="aspect-[4/5] rounded-[12px] mk-skeleton" />
+                <div className="aspect-square rounded-[12px] mk-skeleton" />
                 <div className="h-5 w-2/3 rounded-md mk-skeleton" />
                 <div className="h-3.5 w-full rounded-md mk-skeleton" />
                 <div className="h-3 w-1/2 rounded-md mk-skeleton" />
-                <div className="h-[38px] w-full rounded-[10px] mk-skeleton" />
+                <div className="h-10 w-full rounded-[10px] mk-skeleton" />
               </div>
             ))}
           </div>
@@ -364,14 +454,14 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             ))}
           </div>
         ) : (
-          <div className="mk-card rounded-[20px] p-6 sm:p-8 border border-black/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="mk-card rounded-[20px] p-6 sm:p-8 border border-black/[0.06] dark:border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-4">
               <EmptyStateSvg className="w-16 h-16 shrink-0" />
               <div className="space-y-1">
-                <h3 className="font-display text-[18px] sm:text-[20px] font-bold text-[#111111]">
+                <h3 className="font-display text-[18px] sm:text-[20px] font-bold text-[#111111] dark:text-white">
                   {t(locale, 'cleanLaunchTitle')}
                 </h3>
-                <p className="max-w-lg text-[13px] sm:text-[14px] text-[#6E737D] leading-relaxed">
+                <p className="max-w-lg text-[13px] sm:text-[14px] text-[#6E737D] dark:text-[#A1A1AA] leading-relaxed">
                   {t(locale, 'cleanLaunchDesc')}
                 </p>
               </div>
@@ -379,14 +469,14 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             <div className="flex flex-col sm:flex-row gap-2 shrink-0">
               <Link
                 to="/seller"
-                className="inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#111111] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#262626] transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#2563EB] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
               >
                 <StoreIcon className="w-4 h-4" strokeWidth={1.75} />
                 <span>{t(locale, 'cleanLaunchCta')}</span>
               </Link>
               <Link
                 to="/catalog"
-                className="inline-flex items-center justify-center rounded-[12px] bg-[#F0F1F4] px-5 h-11 text-[13px] font-semibold text-[#111111] hover:bg-[#E5E7EB] transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center rounded-[12px] bg-[#F0F1F4] dark:bg-white/[0.1] px-5 h-11 text-[13px] font-semibold text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors whitespace-nowrap"
               >
                 {t(locale, 'cleanLaunchBrowse')}
               </Link>
@@ -395,27 +485,50 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
         )}
       </section>
 
-      {/* 4. VERIFIED STORES */}
+      {/* 4. RECENTLY VIEWED PRODUCTS */}
+      {recentProducts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
+              {ux.recentlyViewedTitle}
+            </h2>
+            <Link
+              to="/favorites?tab=recent"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#2563EB] dark:text-[#60A5FA]"
+            >
+              <span>{t(locale, 'viewAll')}</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2 sm:gap-3">
+            {recentProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 5. VERIFIED STORES */}
       {stores.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-[20px] sm:text-[24px] font-extrabold text-[#111111]">
+        <section className="space-y-3">
+          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
             {t(locale, 'storesTitle')}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+          <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 overflow-x-auto sm:overflow-visible no-scrollbar -mx-2.5 px-2.5 sm:mx-0 sm:px-0 pb-1">
             {stores.map((store) => (
               <Link
                 key={store.id}
                 to={`/store/${store.slug}`}
-                className="mk-card p-4 border border-black/[0.06] hover:border-black/[0.15] transition-colors flex flex-col justify-between gap-3"
+                className="shrink-0 w-[240px] sm:w-auto mk-card p-4 border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.15] transition-colors flex flex-col justify-between gap-3"
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#111111] text-white font-display font-bold text-[13px] shrink-0">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#2563EB] text-white font-display font-bold text-[13px] shrink-0">
                     {String(store.name || '').slice(0, 2).toUpperCase()}
                   </span>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1 font-semibold text-[14px] text-[#111111] truncate">
+                    <div className="flex items-center gap-1 font-semibold text-[14px] text-[#111111] dark:text-white truncate">
                       <span className="truncate">{store.name}</span>
-                      <BadgeCheck className="w-4 h-4 text-[#0F8A43] shrink-0" strokeWidth={1.75} />
+                      <BadgeCheck className="w-4 h-4 text-[#059669] shrink-0" strokeWidth={1.75} />
                     </div>
                     <div className="flex items-center gap-1 text-[12px] text-[#8C919B] capitalize">
                       <MapPin className="w-3 h-3" strokeWidth={1.75} />
@@ -423,11 +536,11 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between text-[12px] font-semibold text-[#6E737D] pt-2 border-t border-black/[0.05]">
+                <div className="flex items-center justify-between text-[12px] font-semibold text-[#6E737D] dark:text-[#A1A1AA] pt-2 border-t border-black/[0.05] dark:border-white/[0.08]">
                   <span className="tabular-nums">
                     {store.productCount ?? 0} {t(locale, 'itemsCount')}
                   </span>
-                  <span className="inline-flex items-center gap-0.5 text-[#111111]">
+                  <span className="inline-flex items-center gap-0.5 text-[#111111] dark:text-white">
                     {t(locale, 'openStore')} <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </span>
                 </div>
@@ -437,48 +550,50 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
         </section>
       )}
 
-      {/* 5. HOW IT WORKS: BUYER VS SELLER */}
-      <section className="space-y-4">
+      {/* 6. HOW IT WORKS (placed cleanly below shopping feed) */}
+      <section className="space-y-3.5 pt-2">
         <div className="space-y-1">
-          <h2 className="font-display text-[20px] sm:text-[24px] font-extrabold text-[#111111]">
+          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
             {uxT(locale, 'howTitle')}
           </h2>
-          <p className="text-[14px] text-[#6E737D] max-w-2xl">{uxT(locale, 'howSub')}</p>
+          <p className="text-[13px] sm:text-[14px] text-[#6E737D] dark:text-[#A1A1AA] max-w-2xl">
+            {uxT(locale, 'howSub')}
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          <div className="mk-card p-5 sm:p-6 border border-black/[0.06] space-y-4">
-            <h3 className="text-[13px] font-bold uppercase tracking-[0.04em] text-[#0F8A43]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#059669]">
               {uxT(locale, 'howBuyerTab')}
             </h3>
-            <div className="space-y-4 divide-y divide-black/[0.05]">
+            <div className="space-y-3.5 divide-y divide-black/[0.05] dark:divide-white/[0.08]">
               {buyerSteps.map((s) => (
-                <div key={s.num} className="pt-4 first:pt-0 flex items-start gap-3.5">
-                  <span className="font-mono text-[13px] font-bold text-[#8C919B] tabular-nums shrink-0 pt-0.5">
+                <div key={s.num} className="pt-3.5 first:pt-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] font-bold text-[#8C919B] tabular-nums shrink-0 pt-0.5">
                     {s.num}
                   </span>
                   <div className="space-y-0.5">
-                    <p className="text-[15px] font-bold text-[#111111]">{s.title}</p>
-                    <p className="text-[13px] text-[#6E737D] leading-snug">{s.desc}</p>
+                    <p className="text-[14px] font-bold text-[#111111] dark:text-white">{s.title}</p>
+                    <p className="text-[13px] text-[#6E737D] dark:text-[#A1A1AA] leading-snug">{s.desc}</p>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="mk-card p-5 sm:p-6 border border-black/[0.06] space-y-4">
-            <h3 className="text-[13px] font-bold uppercase tracking-[0.04em] text-[#111111]">
+          <div className="mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#2563EB]">
               {uxT(locale, 'howSellerTab')}
             </h3>
-            <div className="space-y-4 divide-y divide-black/[0.05]">
+            <div className="space-y-3.5 divide-y divide-black/[0.05] dark:divide-white/[0.08]">
               {sellerSteps.map((s) => (
-                <div key={s.num} className="pt-4 first:pt-0 flex items-start gap-3.5">
-                  <span className="font-mono text-[13px] font-bold text-[#8C919B] tabular-nums shrink-0 pt-0.5">
+                <div key={s.num} className="pt-3.5 first:pt-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] font-bold text-[#8C919B] tabular-nums shrink-0 pt-0.5">
                     {s.num}
                   </span>
                   <div className="space-y-0.5">
-                    <p className="text-[15px] font-bold text-[#111111]">{s.title}</p>
-                    <p className="text-[13px] text-[#6E737D] leading-snug">{s.desc}</p>
+                    <p className="text-[14px] font-bold text-[#111111] dark:text-white">{s.title}</p>
+                    <p className="text-[13px] text-[#6E737D] dark:text-[#A1A1AA] leading-snug">{s.desc}</p>
                   </div>
                 </div>
               ))}
@@ -487,22 +602,24 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
         </div>
       </section>
 
-      {/* 6. COMPACT FAQ */}
-      <section className="space-y-3.5">
-        <h2 className="font-display text-[20px] sm:text-[24px] font-extrabold text-[#111111]">
+      {/* 7. COMPACT FAQ */}
+      <section className="space-y-3">
+        <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
           {uxT(locale, 'faqTitle')}
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3">
           {faqs.map((item, idx) => {
             const expanded = openFaq === idx;
             return (
-              <div key={idx} className="mk-card border border-black/[0.06] overflow-hidden">
+              <div key={idx} className="mk-card border border-black/[0.06] dark:border-white/[0.08] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setOpenFaq(expanded ? null : idx)}
-                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left cursor-pointer"
                 >
-                  <span className="text-[14px] font-bold text-[#111111] leading-snug">{item.q}</span>
+                  <span className="text-[14px] font-bold text-[#111111] dark:text-white leading-snug">
+                    {item.q}
+                  </span>
                   <ChevronDown
                     className={`w-4 h-4 text-[#6E737D] shrink-0 transition-transform ${
                       expanded ? 'rotate-180' : ''
@@ -511,7 +628,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                   />
                 </button>
                 {expanded && (
-                  <p className="px-5 pb-4 text-[13px] text-[#6E737D] leading-relaxed border-t border-black/[0.04] pt-3">
+                  <p className="px-4 sm:px-5 pb-4 text-[13px] text-[#6E737D] dark:text-[#A1A1AA] leading-relaxed border-t border-black/[0.04] dark:border-white/[0.06] pt-3">
                     {item.a}
                   </p>
                 )}
@@ -520,28 +637,6 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           })}
         </div>
       </section>
-      {/* 7. RECENTLY VIEWED PRODUCTS (Uzum-inspired strip) */}
-      {recentProducts.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-[20px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
-              {ux.recentlyViewedTitle}
-            </h2>
-            <Link
-              to="/favorites?tab=recent"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white"
-            >
-              <span>{t(locale, 'viewAll')}</span>
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
-            {recentProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        </section>
-      )}
     </main>
   );
 }

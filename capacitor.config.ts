@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#0B0B0D',
+    backgroundColor: '#FFFFFF',
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },
@@ -25,14 +25,17 @@ const config: CapacitorConfig = {
       splashFullScreen: false,
       splashImmersive: false,
     },
+    SystemBars: {
+      insetsHandling: 'css',
+      style: 'LIGHT',
+      initialViewportFitValueHint: 'cover',
+    },
     StatusBar: {
-      overlaysWebView: false,
-      style: 'DARK',
-      backgroundColor: '#FFFFFF',
+      overlaysWebView: true,
+      style: 'LIGHT',
     },
     Keyboard: {
       resize: KeyboardResize.Body,
-      resizeOnFullScreen: true,
     },
   },
 };

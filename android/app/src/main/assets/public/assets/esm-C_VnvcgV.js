@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-D4ImJJcj.js","assets/index-SvN2Ry3C.js","assets/index-B2qqqcSv.css"])))=>i.map(i=>d[i]);
+import{E as e,O as t}from"./index-SvN2Ry3C.js";var n=t(`Network`,{web:()=>e(()=>import(`./web-D4ImJJcj.js`).then(e=>new e.NetworkWeb),__vite__mapDeps([0,1,2]))});export{n as Network};

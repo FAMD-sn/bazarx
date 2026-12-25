@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AppUpdateGate } from './components/AppUpdateGate';
 import { BrandMark } from './components/BrandMark';
 import { CatalogDrawer } from './components/CatalogDrawer';
 import { Footer } from './components/Footer';
@@ -87,14 +88,14 @@ function AppShell() {
   const isStandaloneSellerLanding = pathname === '/for-sellers';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F5F7] text-[#111111]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F5F5F7] dark:bg-[#0B0B0D] text-[#111111] dark:text-[#F5F5F7]">
       {!isStandaloneSellerLanding && (
         <>
           <Header onOpenCatalog={() => setCatalogOpen(true)} />
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
         </>
       )}
-      <div className="flex-1">
+      <div className={`flex-1 ${!isStandaloneSellerLanding ? 'pb-[62px] md:pb-0' : ''}`}>
         <Suspense fallback={<RouteLoader />}>
           <Routes>
             <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
@@ -136,6 +137,7 @@ export default function App() {
     <AppStateProvider>
       <BrowserRouter basename={routerBasename}>
         <NativeBridge />
+        <AppUpdateGate />
         <PullToRefresh />
         <ServiceWorkerNavigator />
         <PwaLifecycleBridge />

@@ -287,6 +287,12 @@ export interface AppMeta {
     websocketChatReady: boolean;
   };
   needsAdminSetup: boolean;
+  appVersion?: {
+    minVersionCode: number;
+    latestVersionCode: number;
+    latestVersionName: string;
+    updateUrl: string;
+  };
 }
 
 export interface OrderInquiryItem {
