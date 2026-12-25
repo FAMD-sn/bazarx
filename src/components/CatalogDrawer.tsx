@@ -346,7 +346,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex md:items-center md:justify-center"
+      className="fixed inset-0 z-[80] flex md:items-center md:justify-center"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'catalogDrawerTitle')}

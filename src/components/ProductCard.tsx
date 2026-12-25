@@ -1,17 +1,18 @@
-import { useState, type MouseEvent } from 'react';
+import { memo, useState, type MouseEvent } from 'react';
 import { BadgeCheck, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getCityLabel } from './CityPicker';
 import { useApp } from '../lib/appContext';
 import { formatApproxConversion, formatMoney, t } from '../lib/i18n';
 import { triggerHaptic } from '../lib/native';
+import { getProductPath } from '../lib/slug';
 import type { ProductItem } from '../lib/types';
 
 interface ProductCardProps {
   product: ProductItem;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export const ProductCard = memo(function ProductCard({ product }: ProductCardProps) {
   const {
     locale,
     meta,
@@ -33,6 +34,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const primaryImage = product.images?.[0] || '';
   const reviewCount = Number(product.reviewCount) || 0;
   const avgRating = Number(product.avgRating) || 0;
+  const productHref = getProductPath(product);
 
   const handleToggleFav = async (e: MouseEvent) => {
     e.preventDefault();
@@ -68,7 +70,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article className="group mk-card overflow-hidden flex flex-col border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#16161B] hover:border-black/[0.12] dark:hover:border-white/[0.18] transition-colors h-full">
-      <Link to={`/product/${product.slug}`} className="relative block aspect-square bg-[#F0F1F4] dark:bg-[#1E1E25] overflow-hidden">
+      <Link to={productHref} className="relative block aspect-square bg-[#F0F1F4] dark:bg-[#1E1E25] overflow-hidden">
         {primaryImage && !imgFailed ? (
           <img
             src={primaryImage}
@@ -129,7 +131,7 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
 
         <Link
-          to={`/product/${product.slug}`}
+          to={productHref}
           className="text-[13px] font-medium leading-[1.32] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 break-words hover:underline min-h-[34px]"
         >
           {text.title}
@@ -187,4 +189,4 @@ export function ProductCard({ product }: ProductCardProps) {
       </div>
     </article>
   );
-}
+});

@@ -35,12 +35,25 @@ export function createId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 }
 
+const CYR_MAP: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+  ҳ: 'h', қ: 'q', ғ: 'g', ҷ: 'j', ӣ: 'i', ӯ: 'u', ў: 'o',
+};
+
 export function slugify(text: string): string {
-  const base = text
+  const latin = text
     .toLowerCase()
-    .replace(/[^a-z0-9а-яёҳқғҷӣӯ]+/gi, '-')
+    .split('')
+    .map((ch) => CYR_MAP[ch] ?? ch)
+    .join('');
+  const base = latin
+    .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
+    .slice(0, 32)
+    .replace(/-+$/g, '');
   return base || 'item';
 }
 

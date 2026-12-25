@@ -12,11 +12,21 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { PwaLifecycleBridge } from './components/PwaLifecycleBridge';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AppStateProvider } from './lib/appContext';
-import { CatalogPage } from './pages/CatalogPage';
-import { CategoryPage } from './pages/CategoryPage';
 import { HomePage } from './pages/HomePage';
-import { ProductPage } from './pages/ProductPage';
-import { StorePage } from './pages/StorePage';
+
+// Lazy-load secondary & heavy pages so the initial mobile bundle stays lean and fast
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const CategoryPage = lazy(() =>
+  import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage }))
+);
+const ProductPage = lazy(() =>
+  import('./pages/ProductPage').then((m) => ({ default: m.ProductPage }))
+);
+const StorePage = lazy(() =>
+  import('./pages/StorePage').then((m) => ({ default: m.StorePage }))
+);
 
 // Lazy-load secondary & heavy portals so the initial mobile bundle stays fast and light
 const AccountPage = lazy(() =>
@@ -95,12 +105,13 @@ function AppShell() {
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
         </>
       )}
-      <div className={`flex-1 ${!isStandaloneSellerLanding ? 'pb-[62px] md:pb-0' : ''}`}>
+      <div className={`flex-1 ${!isStandaloneSellerLanding ? 'pb-[90px] md:pb-0' : ''}`}>
         <Suspense fallback={<RouteLoader />}>
           <Routes>
             <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/category/:slug" element={<CategoryPage />} />
+            <Route path="/p/:slug" element={<ProductPage />} />
             <Route path="/product/:slug" element={<ProductPage />} />
             <Route path="/store/:slug" element={<StorePage />} />
             <Route path="/favorites" element={<FavoritesPage />} />
@@ -132,6 +143,11 @@ function AppShell() {
 export default function App() {
   const baseUrl = import.meta.env.BASE_URL;
   const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
+
+  useEffect(() => {
+    const loader = (window as unknown as { bazarxLoader?: { done?: () => void } }).bazarxLoader;
+    loader?.done?.();
+  }, []);
 
   return (
     <AppStateProvider>

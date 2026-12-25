@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Bookmark,
@@ -36,6 +36,7 @@ import {
 import { ordT } from '../lib/orderI18n';
 import { buildClientOrderDraft } from '../lib/orderMessage';
 import { getUxCopy } from '../lib/sellerLandingI18n';
+import { getShortProductUrl } from '../lib/slug';
 import type { Locale, OrderInquiryItem, ProductItem } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
@@ -98,10 +99,23 @@ export function ProductPage() {
     }
   }, [product, cart]);
 
+  const handleReviewStatsChange = useCallback(
+    (stats: { avgRating: number; reviewCount: number }) => {
+      setLiveReviewStats((prev) =>
+        prev &&
+        prev.avgRating === stats.avgRating &&
+        prev.reviewCount === stats.reviewCount
+          ? prev
+          : stats
+      );
+    },
+    []
+  );
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    apiFetch<{ product: ProductItem; similar: ProductItem[] }>(`/api/products/${slug}`)
+    apiFetch<{ product: ProductItem; similar: ProductItem[] }>(`/api/products/${encodeURIComponent(slug)}`)
       .then((res) => {
         if (!alive) return;
         setProduct(res.product);
@@ -115,7 +129,6 @@ export function ProductPage() {
         });
         setOrderQty(1);
         trackProductView(res.product.id);
-        document.title = `${res.product.translations[locale]?.title || res.product.brand} — BAZARX`;
       })
       .catch(() => {
         if (alive) setProduct(null);
@@ -126,7 +139,12 @@ export function ProductPage() {
     return () => {
       alive = false;
     };
-  }, [slug, apiFetch, locale, trackProductView]);
+  }, [slug, apiFetch, trackProductView]);
+
+  useEffect(() => {
+    if (!product) return;
+    document.title = `${product.translations[locale]?.title || product.brand} — BAZARX`;
+  }, [product, locale]);
 
   if (loading) {
     return (
@@ -189,7 +207,8 @@ export function ProductPage() {
         : t(locale, 'condRefurbished');
 
   const orderCityLabel = getCityLabel(meta?.regions || [], orderCity, locale) || orderCity;
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const shortProductUrl = getShortProductUrl(product);
+  const currentUrl = shortProductUrl;
   const liveOrderDraft = buildClientOrderDraft({
     orderCode: generatedOrderCode || undefined,
     title: text.title,
@@ -316,7 +335,7 @@ export function ProductPage() {
 
   const handleShare = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(shortProductUrl);
       toast(t(locale, 'linkCopied'), 'success');
     } catch {
       toast(t(locale, 'linkCopied'), 'info');
@@ -348,7 +367,7 @@ export function ProductPage() {
   };
 
   return (
-    <main className="mk-container py-4 sm:py-6 space-y-8 pb-36 lg:pb-10">
+    <main className="mk-container py-4 sm:py-6 space-y-6 sm:space-y-8 pb-[164px] lg:pb-10">
       <nav className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E737D]">
         <Link to="/" className="hover:text-[#111111]">{t(locale, 'navHome')}</Link>
         <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -631,61 +650,61 @@ export function ProductPage() {
               </div>
 
               {/* Quick Order Composer */}
-              <div className="rounded-[14px] bg-[#F5F5F7] p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[13px] font-bold text-[#111111]">
+              <div className="rounded-[16px] border border-black/[0.06] dark:border-white/[0.1] bg-[#F5F5F7] dark:bg-white/[0.04] p-3.5 sm:p-4 space-y-3 overflow-hidden">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <h3 className="text-[14px] font-bold text-[#111111] dark:text-white truncate">
                     {ordT(locale, 'orderBoxTitle')}
                   </h3>
                   {generatedOrderCode && (
-                    <span className="rounded-[7px] bg-[#0F8A43]/[0.1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F8A43]">
+                    <span className="shrink-0 rounded-[7px] bg-[#0F8A43]/[0.12] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F8A43]">
                       {generatedOrderCode}
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 rounded-[10px] bg-white border border-black/[0.08] p-1">
+                  <div className="flex items-center gap-1.5 rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.08] dark:border-white/[0.12] p-1">
                     <button
                       type="button"
                       onClick={() => setOrderQty((q) => Math.max(1, q - 1))}
-                      className="flex h-7 w-7 items-center justify-center rounded-[7px] hover:bg-[#F0F1F4] text-[#111111] cursor-pointer"
+                      className="flex h-8 w-8 items-center justify-center rounded-[8px] hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] text-[#111111] dark:text-white cursor-pointer"
                       aria-label="-"
                     >
                       <Minus className="w-3.5 h-3.5" strokeWidth={2} />
                     </button>
-                    <span className="min-w-[26px] text-center text-[14px] font-bold text-[#111111] tabular-nums">
+                    <span className="min-w-[28px] text-center text-[14px] font-bold text-[#111111] dark:text-white tabular-nums">
                       {orderQty}
                     </span>
                     <button
                       type="button"
                       onClick={() => setOrderQty((q) => Math.min(999, q + 1))}
-                      className="flex h-7 w-7 items-center justify-center rounded-[7px] hover:bg-[#F0F1F4] text-[#111111] cursor-pointer"
+                      className="flex h-8 w-8 items-center justify-center rounded-[8px] hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] text-[#111111] dark:text-white cursor-pointer"
                       aria-label="+"
                     >
                       <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                     </button>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right min-w-0">
                     <p className="text-[11px] text-[#8C919B]">{ordT(locale, 'orderTotalLabel')}</p>
-                    <p className="font-display text-[16px] font-extrabold text-[#111111] tabular-nums leading-tight">
+                    <p className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white tabular-nums leading-tight truncate">
                       {formatMoney(product.price * orderQty, product.currency, locale)}
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="block text-[11px] font-semibold text-[#6E737D]">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-[#6E737D] dark:text-[#A1A1AA]">
                     {ordT(locale, 'orderCityLabel')}
                   </label>
                   <SearchableCitySelect
                     value={orderCity}
-                    onChange={(slug) => setOrderCity(slug)}
+                    onChange={(slugVal) => setOrderCity(slugVal)}
                     placeholder={ordT(locale, 'citySelectPlaceholder')}
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#6E737D]">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-[#6E737D] dark:text-[#A1A1AA]">
                     {ordT(locale, 'orderCommentLabel')}
                   </label>
                   <input
@@ -693,7 +712,7 @@ export function ProductPage() {
                     value={orderComment}
                     onChange={(e) => setOrderComment(e.target.value)}
                     placeholder={ordT(locale, 'orderCommentPlaceholder')}
-                    className="w-full rounded-[10px] border border-black/[0.08] bg-white px-3 h-10 text-[13px] text-[#111111] placeholder:text-[#8C919B] focus:border-[#111111]/40 focus:outline-none"
+                    className="w-full rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C22] px-3 h-11 sm:h-10 text-[16px] sm:text-[13px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:border-[#111111]/40 dark:focus:border-white/30 focus:outline-none"
                   />
                 </div>
 
@@ -702,19 +721,19 @@ export function ProductPage() {
                     type="button"
                     disabled={orderBusy}
                     onClick={handleCopyOrderText}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-white border border-black/[0.1] hover:bg-[#ECEEF2] h-9 px-3 text-[12px] font-semibold text-[#111111] cursor-pointer transition-colors disabled:opacity-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.1] dark:border-white/[0.14] hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] h-10 px-3 text-[12px] font-semibold text-[#111111] dark:text-white cursor-pointer transition-colors disabled:opacity-50"
                   >
                     {orderCopied ? (
                       <Check className="w-3.5 h-3.5 text-[#0F8A43]" strokeWidth={2} />
                     ) : (
                       <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                     )}
-                    <span>{orderCopied ? ordT(locale, 'orderCopiedToast') : ordT(locale, 'orderCopyBtn')}</span>
+                    <span className="truncate">{orderCopied ? ordT(locale, 'orderCopiedToast') : ordT(locale, 'orderCopyBtn')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowOrderPreview((v) => !v)}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white border border-black/[0.1] text-[#6E737D] hover:text-[#111111] cursor-pointer"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.1] dark:border-white/[0.14] text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white cursor-pointer"
                     aria-label={ordT(locale, 'orderPreviewToggle')}
                     title={ordT(locale, 'orderPreviewToggle')}
                   >
@@ -726,9 +745,33 @@ export function ProductPage() {
                 </div>
 
                 {showOrderPreview && (
-                  <pre className="rounded-[10px] bg-white border border-black/[0.06] p-2.5 text-[11px] leading-relaxed text-[#374151] whitespace-pre-wrap font-sans">
-                    {liveOrderDraft}
-                  </pre>
+                  <div className="rounded-[12px] bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.1] p-3 space-y-2.5 overflow-hidden max-w-full">
+                    <div className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1 text-[12px] leading-snug">
+                      {generatedOrderCode && (
+                        <>
+                          <span className="text-[#8C919B]">№</span>
+                          <span className="font-mono font-bold text-[#0F8A43] break-words">{generatedOrderCode}</span>
+                        </>
+                      )}
+                      <span className="text-[#8C919B]">{ordT(locale, 'orderTotalLabel')}</span>
+                      <span className="font-semibold text-[#111111] dark:text-white tabular-nums break-words">
+                        {orderQty} × {formatMoney(product.price, product.currency, locale)} = {formatMoney(product.price * orderQty, product.currency, locale)}
+                      </span>
+                      <span className="text-[#8C919B]">SKU</span>
+                      <span className="font-mono text-[#111111] dark:text-white break-all">{product.sku}</span>
+                      {orderCityLabel && (
+                        <>
+                          <span className="text-[#8C919B]">{ordT(locale, 'orderCityLabel')}</span>
+                          <span className="text-[#111111] dark:text-white break-words">{orderCityLabel}</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2">
+                      <pre className="text-[11.5px] leading-relaxed text-[#374151] dark:text-[#D4D4D8] whitespace-pre-wrap break-words [overflow-wrap:anywhere] overflow-x-hidden font-sans m-0">
+                        {liveOrderDraft}
+                      </pre>
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -787,7 +830,7 @@ export function ProductPage() {
 
       <ProductReviews
         productId={product.id}
-        onStatsChange={(stats) => setLiveReviewStats(stats)}
+        onStatsChange={handleReviewStatsChange}
       />
 
       {similar.length > 0 && (
@@ -821,20 +864,20 @@ export function ProductPage() {
         />
       )}
 
-      {/* Mobile Sticky CTA Bar */}
-      <div className="fixed bottom-[58px] inset-x-0 z-30 lg:hidden bg-white/[0.95] dark:bg-[#111114]/[0.95] backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.1] px-3 py-2 flex items-center justify-between gap-2">
+      {/* Mobile Sticky CTA Bar — floats cleanly above the capsule tab bar */}
+      <div className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] inset-x-3 z-30 lg:hidden mx-auto max-w-[440px] rounded-[18px] bg-white/88 dark:bg-[#16161D]/90 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-[0_8px_28px_rgba(0,0,0,0.14)] px-3.5 py-2 flex items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="font-display text-[17px] font-extrabold text-[#111111] dark:text-white tabular-nums truncate">
             {formatMoney(product.price * orderQty, product.currency, locale)}
           </div>
-          <div className="text-[11px] text-[#8C919B] truncate">
+          <div className="text-[11px] text-[#6E737D] dark:text-[#A1A1AA] truncate">
             {orderQty > 1 ? `${orderQty} × ${formatMoney(product.price, product.currency, locale)}` : approx.label}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setContactModalOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] bg-[#0F8A43] hover:bg-[#0B7137] px-4 h-10 text-[13px] font-bold text-white cursor-pointer"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-[12px] bg-[#0F8A43] hover:bg-[#0B7137] px-4 h-10 text-[13px] font-bold text-white cursor-pointer active:scale-[0.97] transition-transform"
         >
           <MessageSquare className="w-4 h-4" strokeWidth={2} />
           <span>{ux.contactSellerBtn}</span>

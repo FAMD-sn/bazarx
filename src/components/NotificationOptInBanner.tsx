@@ -47,7 +47,7 @@ export function NotificationOptInBanner() {
   };
 
   return (
-    <div className="fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom,0px)+68px)] md:bottom-5 md:left-auto md:right-5 md:max-w-sm z-40 rounded-2xl border border-black/[0.08] bg-white/95 backdrop-blur-xl p-4 shadow-2xl bz-enter">
+    <div className="fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom,0px)+82px)] md:bottom-5 md:left-auto md:right-5 md:max-w-sm z-40 rounded-2xl border border-black/[0.08] bg-white/95 backdrop-blur-xl p-4 shadow-2xl bz-enter">
       <button
         type="button"
         onClick={dismiss}

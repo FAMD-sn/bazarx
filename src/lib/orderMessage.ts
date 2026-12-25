@@ -43,22 +43,28 @@ export function buildClientOrderDraft(params: {
   const total = params.quantity * params.unitPrice;
   if (params.locale === 'en') {
     return [
-      `Hello!${params.orderCode ? ` Order ${params.orderCode} on BAZARX` : ' Order inquiry on BAZARX'}`,
+      params.orderCode
+        ? `Order ${params.orderCode} · BAZARX`
+        : 'Order inquiry · BAZARX',
+      '',
       `Product: ${params.title}`,
       `SKU: ${params.sku}`,
-      `Qty: ${params.quantity} × ${params.unitPrice.toLocaleString('en-US')} ${params.currency} = ${total.toLocaleString('en-US')} ${params.currency}`,
-      ...(params.cityLabel ? [`Delivery city: ${params.cityLabel}`] : []),
+      `Total: ${params.quantity} × ${params.unitPrice.toLocaleString('en-US')} = ${total.toLocaleString('en-US')} ${params.currency}`,
+      ...(params.cityLabel ? [`City: ${params.cityLabel}`] : []),
       ...(params.comment?.trim() ? [`Note: ${params.comment.trim()}`] : []),
-      ...(params.productUrl ? [`Link: ${params.productUrl}`] : []),
+      ...(params.productUrl ? ['', params.productUrl] : []),
     ].join('\n');
   }
   return [
-    `Здравствуйте!${params.orderCode ? ` Хочу оформить заказ ${params.orderCode} на BAZARX` : ' Хочу оформить заказ на BAZARX'}`,
+    params.orderCode
+      ? `Заказ ${params.orderCode} · BAZARX`
+      : 'Заявка на заказ · BAZARX',
+    '',
     `Товар: ${params.title}`,
-    `Артикул товара: ${params.sku}`,
-    `Количество: ${params.quantity} шт. × ${params.unitPrice.toLocaleString('ru-RU')} ${params.currency} = ${total.toLocaleString('ru-RU')} ${params.currency}`,
-    ...(params.cityLabel ? [`Город доставки: ${params.cityLabel}`] : []),
+    `Артикул: ${params.sku}`,
+    `Сумма: ${params.quantity} шт. × ${params.unitPrice.toLocaleString('ru-RU')} = ${total.toLocaleString('ru-RU')} ${params.currency}`,
+    ...(params.cityLabel ? [`Город: ${params.cityLabel}`] : []),
     ...(params.comment?.trim() ? [`Комментарий: ${params.comment.trim()}`] : []),
-    ...(params.productUrl ? [`Ссылка: ${params.productUrl}`] : []),
+    ...(params.productUrl ? ['', params.productUrl] : []),
   ].join('\n');
 }

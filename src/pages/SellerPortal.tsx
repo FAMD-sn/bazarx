@@ -32,6 +32,7 @@ import { useApp } from '../lib/appContext';
 import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
 import { ordStatusLabel, ordT } from '../lib/orderI18n';
+import { getProductPath } from '../lib/slug';
 import type {
   CountryCode,
   Locale,
@@ -1633,7 +1634,7 @@ export function SellerPortal() {
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.sku}</td>
                     <td className="px-4 py-3">
                       <Link
-                        to={`/product/${p.slug}`}
+                        to={getProductPath(p)}
                         className="font-semibold text-slate-900 hover:text-[#6E737D] transition"
                       >
                         {p.translations[locale]?.title || p.translations.ru.title}

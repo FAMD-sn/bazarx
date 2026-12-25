@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, MapPin, Search, X } from 'lucide-react';
 import { useApp } from '../lib/appContext';
 import { pickLocalized } from '../lib/i18n';
@@ -73,6 +74,23 @@ export function SearchableCitySelect({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
+  useEffect(() => {
+    if (!open) return;
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('bazarx:android-back', onBack);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('bazarx:android-back', onBack);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   const regions = meta?.regions || [];
 
   const filtered = useMemo(() => {
@@ -97,24 +115,25 @@ export function SearchableCitySelect({
           setOpen(true);
           setSearch('');
         }}
-        className="w-full flex items-center justify-between gap-2 rounded-[10px] border border-slate-200 bg-slate-50 hover:bg-white px-3.5 h-[42px] text-[13px] text-left text-[#111111] transition-colors cursor-pointer"
+        className="w-full flex items-center justify-between gap-2 rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C22] hover:bg-[#F5F5F7] dark:hover:bg-white/[0.08] px-3.5 h-[42px] text-[13px] text-left text-[#111111] dark:text-white transition-colors cursor-pointer"
       >
-        <span className={`inline-flex items-center gap-1.5 truncate ${value ? 'font-medium' : 'text-[#6E737D]'}`}>
+        <span className={`inline-flex items-center gap-1.5 truncate ${value ? 'font-medium' : 'text-[#6E737D] dark:text-[#A1A1AA]'}`}>
           <MapPin className="w-3.5 h-3.5 text-[#8C919B] shrink-0" strokeWidth={1.75} />
           <span className="truncate">{currentLabel}</span>
         </span>
         <ChevronDown className="w-4 h-4 text-[#8C919B] shrink-0" strokeWidth={1.75} />
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+      {open && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setOpen(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-md bg-white rounded-t-[22px] sm:rounded-[20px] max-h-[82vh] flex flex-col overflow-hidden border border-black/[0.06]">
-            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2.5 border-b border-black/[0.06]">
-              <h3 className="font-display text-[16px] font-bold text-[#111111]">
+          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+              <h3 className="font-display text-[16px] font-bold text-[#111111] dark:text-white">
                 {ordT(locale, 'citySelectPlaceholder')}
               </h3>
               <button
@@ -150,7 +169,7 @@ export function SearchableCitySelect({
               </div>
             </div>
 
-            <div className="overflow-y-auto flex-1 p-2 space-y-2 pb-safe">
+            <div className="overflow-y-auto overscroll-contain flex-1 p-2 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] space-y-2">
               {allowEmpty && !search.trim() && (
                 <button
                   type="button"
@@ -210,7 +229,8 @@ export function SearchableCitySelect({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -226,6 +246,23 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
   const { meta, locale } = useApp();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('bazarx:android-back', onBack);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('bazarx:android-back', onBack);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   const regions = meta?.regions || [];
 
@@ -312,11 +349,12 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
         </div>
       )}
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <div className="relative z-10 w-full sm:max-w-md bg-white rounded-t-[22px] sm:rounded-[20px] max-h-[84vh] flex flex-col overflow-hidden border border-black/[0.06]">
-            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2.5 border-b border-black/[0.06]">
+      {open && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
+          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.08]">
               <div>
                 <h3 className="font-display text-[16px] font-bold text-[#111111]">
                   {ordT(locale, 'deliveryTitle')}
@@ -348,7 +386,7 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
               </div>
             </div>
 
-            <div className="overflow-y-auto flex-1 p-2 space-y-2 pb-safe">
+            <div className="overflow-y-auto overscroll-contain flex-1 p-2 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] space-y-2">
               {filtered.map((region) => (
                 <div key={region.country} className="space-y-0.5">
                   <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8C919B]">
@@ -379,7 +417,8 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

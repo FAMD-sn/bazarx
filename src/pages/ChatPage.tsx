@@ -29,6 +29,7 @@ import {
 } from '../lib/chatCache';
 import { formatMoney, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
+import { getProductPath } from '../lib/slug';
 import type { CurrencyCode } from '../lib/types';
 
 interface BuyerContact {
@@ -646,7 +647,7 @@ export function ChatPage() {
                           <>
                             <span>·</span>
                             <Link
-                              to={`/product/${activeConv.product.slug}`}
+                              to={getProductPath(activeConv.product)}
                               className="font-mono hover:text-[#111111] hover:underline truncate"
                             >
                               {activeConv.product.sku}
@@ -738,7 +739,7 @@ export function ChatPage() {
                 {/* Product context strip */}
                 {activeConv.product && (
                   <Link
-                    to={`/product/${activeConv.product.slug}`}
+                    to={getProductPath(activeConv.product)}
                     className="flex items-center gap-2.5 rounded-xl bg-[#F5F5F7] px-2.5 py-1.5 hover:bg-[#EAECEF] transition"
                   >
                     {activeConv.product.image && (
@@ -834,7 +835,7 @@ export function ChatPage() {
                             />
                           </button>
                         )}
-                        {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                        {m.text && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>}
                         <div
                           className={`mt-1 flex items-center justify-end gap-1 text-[10px] tabular-nums ${
                             mine ? 'text-white/70' : 'text-[#8C919B]'

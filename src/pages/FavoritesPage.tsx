@@ -7,6 +7,7 @@ import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { formatMoney, t } from '../lib/i18n';
 import { getUxCopy } from '../lib/sellerLandingI18n';
+import { getProductPath } from '../lib/slug';
 import type { ProductItem, StoreSummary } from '../lib/types';
 
 type Tab = 'favorites' | 'cart' | 'recent' | 'stores';
@@ -247,7 +248,7 @@ export function FavoritesPage() {
                     className="mk-card p-3.5 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex gap-3"
                   >
                     <Link
-                      to={`/product/${item.slug}`}
+                      to={getProductPath(item)}
                       className="h-24 w-24 shrink-0 overflow-hidden rounded-[12px] bg-[#F0F1F4] dark:bg-[#1E1E25]"
                     >
                       {item.images?.[0] && (
@@ -262,7 +263,7 @@ export function FavoritesPage() {
                     <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                       <div>
                         <Link
-                          to={`/product/${item.slug}`}
+                          to={getProductPath(item)}
                           className="text-[13px] font-semibold text-[#111111] dark:text-white line-clamp-2 hover:underline"
                         >
                           {txt.title}

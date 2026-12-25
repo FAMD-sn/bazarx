@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -497,10 +498,10 @@ export function Header({ onOpenCatalog }: HeaderProps) {
         </div>
       </div>
 
-      {/* Two-Step Country -> City Bottom Sheet */}
-      {citySheetOpen && (
+      {/* Two-Step Country -> City Bottom Sheet (portaled above bottom nav) */}
+      {citySheetOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -508,7 +509,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setCitySheetOpen(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-md max-h-[84dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet pb-safe">
+          <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
 
             {/* Sheet Header */}
@@ -576,7 +577,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             </div>
 
             {cityStep === 'country' ? (
-              <div className="p-3.5 space-y-2.5 overflow-y-auto">
+              <div className="p-3.5 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] space-y-2.5 overflow-y-auto overscroll-contain">
                 {/* All countries shortcut */}
                 <button
                   type="button"
@@ -682,7 +683,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                   </div>
                 </div>
 
-                <div className="overflow-y-auto flex-1 p-2.5 space-y-1">
+                <div className="overflow-y-auto overscroll-contain flex-1 p-2.5 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] space-y-1">
                   {/* Whole country option */}
                   {pendingCountry && !citySearch.trim() && (
                     <button
@@ -752,7 +753,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </header>
   );

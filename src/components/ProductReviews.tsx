@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { BadgeCheck, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/appContext';
 import { formatDate } from '../lib/i18n';
@@ -15,6 +15,8 @@ const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR'];
 export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps) {
   const { locale, user, apiFetch, toast } = useApp();
   const copy = getReviewsCopy(locale);
+  const onStatsChangeRef = useRef(onStatsChange);
+  onStatsChangeRef.current = onStatsChange;
 
   const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
   const [avgRating, setAvgRating] = useState(0);
@@ -53,14 +55,17 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
         setBreakdown(res.breakdown || { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 });
         setPage(res.page || 1);
         setTotalPages(res.totalPages || 1);
-        onStatsChange?.({ avgRating: res.avgRating || 0, reviewCount: res.reviewCount || 0 });
+        onStatsChangeRef.current?.({
+          avgRating: res.avgRating || 0,
+          reviewCount: res.reviewCount || 0,
+        });
       } catch {
         // Non-fatal
       } finally {
         setLoading(false);
       }
     },
-    [apiFetch, productId, onStatsChange]
+    [apiFetch, productId]
   );
 
   useEffect(() => {
@@ -97,7 +102,7 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
       setReviewCount(res.reviewCount);
       setBreakdown((prev) => ({ ...prev, [rating]: (prev[rating] || 0) + 1 }));
       setComment('');
-      onStatsChange?.({ avgRating: res.avgRating, reviewCount: res.reviewCount });
+      onStatsChangeRef.current?.({ avgRating: res.avgRating, reviewCount: res.reviewCount });
       toast(copy.submitted, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Error', 'error');
