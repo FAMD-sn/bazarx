@@ -144,9 +144,42 @@ const privacyHtml = buildStaticPage({
 </main>`,
 });
 
+const legalHtml = buildStaticPage({
+  title: 'Условия использования — BAZARX (Terms of Use)',
+  description:
+    'Условия использования маркетплейса BAZARX (com.dorosfamd.marketplace): правила площадки, ответственность продавцов, реклама и контакты.',
+  bodyHtml: `
+<main style="${wrapperStyle}">
+  <p style="${mutedStyle}"><strong>BAZARX</strong> · Android package: <code>com.dorosfamd.marketplace</code> · Обновлено: декабрь 2026</p>
+  <h1 style="${h1Style}">Условия использования BAZARX</h1>
+  <p>Простым языком о том, как работает площадка <strong>BAZARX</strong>, за что мы отвечаем и как защищаем удобство пользователей.</p>
+
+  <h2 style="${h2Style}">1. Роль площадки и 0% комиссии</h2>
+  <p>BAZARX — информационный каталог и площадка для прямого общения покупателей и продавцов из Узбекистана и Таджикистана. Мы берём 0% комиссии с продаж, не принимаем оплату за товары и не выступаем стороной сделки.</p>
+
+  <h2 style="${h2Style}">2. Ответственность за публикации и сделки</h2>
+  <p>Информацию о товарах, ценах, наличии, гарантиях и доставке размещают сами продавцы. BAZARX не несёт юридической или финансовой ответственности за соответствие товаров описанию, сроки доставки, возвраты и переводы между покупателем и продавцом.</p>
+
+  <h2 style="${h2Style}">3. Качество и модерация</h2>
+  <p>Мы проверяем заявки магазинов, проводим модерацию объявлений, принимаем жалобы на нарушения и оперативно ограничиваем недобросовестных продавцов.</p>
+
+  <h2 style="${h2Style}">4. Типы продавцов</h2>
+  <p>Открыть магазин на BAZARX можно как компания (ИП, ООО, МЧЖ, ҶДММ и др.) или как физическое лицо с указанием достоверных данных.</p>
+
+  <h2 style="${h2Style}">5. Реклама и платные услуги платформы</h2>
+  <p>Платные продвижения проходят проверку и помечаются отметкой «Реклама» / «Спонсировано». Вопросы возврата рассматриваются только по неоказанным цифровым услугам самой площадки BAZARX.</p>
+
+  <hr style="border:none;border-top:1px solid #E5E7EB;margin:32px 0;" />
+
+  <h2 style="${h2Style}">Terms of Use Summary (English)</h2>
+  <p><strong>BAZARX</strong> (<code>com.dorosfamd.marketplace</code>) is an informational marketplace connecting buyers and sellers directly in Uzbekistan and Tajikistan with 0% sales commission. Product details, pricing, delivery, and transactions happen directly between buyers and independent sellers. Paid promotions and subscriptions are digital platform services and are labeled as sponsored. Contact: <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> · <a href="/bazarx/privacy">Privacy Policy</a> · <a href="/bazarx/delete-account">Delete Account</a></p>
+</main>`,
+});
+
 const pages = [
   { route: 'delete-account', html: deleteAccountHtml },
   { route: 'privacy', html: privacyHtml },
+  { route: 'legal', html: legalHtml },
 ];
 
 for (const page of pages) {
