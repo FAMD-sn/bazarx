@@ -11,7 +11,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: ALLOWED_ORIGINS
-        value: https://famd-sn.github.io,https://localhost,capacitor://localhost,http://localhost
+        value: https://famd-sn.github.io,https://localhost
       - key: APP_URL
         sync: false
       - key: DATA_DIR

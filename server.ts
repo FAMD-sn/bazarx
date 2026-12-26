@@ -269,19 +269,22 @@ function finalizeBusinessVerification(
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
 
-// CORS for split hosting (e.g. GitHub Pages frontend -> Render/Railway/VPS API)
+const isProductionEnv = process.env.NODE_ENV === 'production';
 const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 const allowedOrigins = new Set<string>([
   'https://famd-sn.github.io',
+  // Android Capacitor WebView origin when androidScheme is 'https'
   'https://localhost',
-  'http://localhost',
-  'capacitor://localhost',
-  'ionic://localhost',
-  'http://localhost:3000',
-  'http://localhost:5173',
+  ...(!isProductionEnv
+    ? [
+        'http://localhost',
+        'http://localhost:3000',
+        'http://localhost:5173',
+      ]
+    : []),
   ...configuredOrigins,
 ]);
 if (process.env.APP_URL) {
@@ -326,11 +329,13 @@ app.use((_req, res, next) => {
       "font-src 'self' data: https://fonts.gstatic.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self' https: wss: http://localhost:3000 ws://localhost:3000 http://localhost:5173 ws://localhost:5173",
+      isProductionEnv
+        ? "connect-src 'self' https: wss:"
+        : "connect-src 'self' https: wss: http://localhost:3000 ws://localhost:3000 http://localhost:5173 ws://localhost:5173",
       "worker-src 'self' blob:",
     ].join('; ')
   );
-  if (process.env.NODE_ENV === 'production') {
+  if (isProductionEnv) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   next();
