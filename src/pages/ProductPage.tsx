@@ -864,8 +864,8 @@ export function ProductPage() {
         />
       )}
 
-      {/* Mobile Sticky CTA Bar — floats cleanly above the capsule tab bar */}
-      <div className="fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] inset-x-4 z-30 lg:hidden mx-auto max-w-[420px] rounded-full bg-white/88 dark:bg-[#1C1C1E]/90 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-between gap-3">
+      {/* Mobile Sticky CTA Bar — floats cleanly above the capsule tab bar and hides when keyboard is open */}
+      <div className="bz-keyboard-hide fixed bottom-[calc(78px+env(safe-area-inset-bottom,0px))] inset-x-4 z-30 lg:hidden mx-auto max-w-[420px] rounded-full bg-white/88 dark:bg-[#1C1C1E]/90 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] px-4 py-2 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-display text-[17px] font-extrabold text-[#111114] dark:text-white tabular-nums truncate">
             {formatMoney(product.price * orderQty, product.currency, locale)}

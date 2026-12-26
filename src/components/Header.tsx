@@ -703,7 +703,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           aria-modal="true"
         >
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
+            className="bz-backdrop fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setCitySheetOpen(false)}
           />
           <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] overflow-hidden shadow-2xl bz-sheet">

@@ -1,13 +1,17 @@
 package com.dorosfamd.marketplace;
 
 import android.os.Bundle;
-import androidx.activity.EdgeToEdge;
+import androidx.appcompat.app.ActionBar;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        EdgeToEdge.enable(this);
+        setTheme(R.style.AppTheme_NoActionBar);
         super.onCreate(savedInstanceState);
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar != null) {
+            actionBar.hide();
+        }
     }
 }

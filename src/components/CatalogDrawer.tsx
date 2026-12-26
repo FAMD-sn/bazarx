@@ -265,9 +265,9 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
       aria-modal="true"
       aria-label={t(locale, 'catalogDrawerTitle')}
     >
-      <div className="fixed inset-0 bg-black/45 backdrop-blur-[4px] transition-opacity duration-200" onClick={onClose} />
+      <div className="bz-backdrop fixed inset-0 bg-black/45 backdrop-blur-[4px]" onClick={onClose} />
 
-      <div className="bz-enter relative z-10 flex h-[100dvh] md:h-[min(680px,calc(100dvh-3rem))] w-full max-w-[960px] flex-col bg-[#F2F2F7] md:bg-white dark:bg-[#000000] md:dark:bg-[#1C1C1E] pt-safe pb-safe md:py-0 md:m-6 md:rounded-[22px] overflow-hidden md:border md:border-black/[0.08] md:dark:border-white/[0.1] md:shadow-2xl">
+      <div className="bz-enter bz-sheet relative z-10 flex h-[100dvh] md:h-[min(680px,calc(100dvh-3rem))] w-full max-w-[960px] flex-col bg-[#F2F2F7] md:bg-white dark:bg-[#000000] md:dark:bg-[#1C1C1E] pt-safe pb-safe md:py-0 md:m-6 md:rounded-[22px] overflow-hidden md:border md:border-black/[0.08] md:dark:border-white/[0.1] md:shadow-2xl">
         {/* TOP HEADER + EMBEDDED SEARCH (WB/Uzum hybrid) */}
         <div className="shrink-0 bg-white dark:bg-[#1C1C1E] border-b border-black/[0.06] dark:border-white/[0.08] px-4 sm:px-5 pt-2.5 pb-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">

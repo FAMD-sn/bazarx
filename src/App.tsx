@@ -149,30 +149,32 @@ function AppShell() {
           <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
         </>
       )}
-      <div className={`flex-1 ${!isStandaloneSellerLanding ? 'pb-[90px] md:pb-0' : ''}`}>
-        <Suspense fallback={<RouteLoader />}>
-          <Routes>
-            <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-            <Route path="/catalog" element={<CatalogPage />} />
-            <Route path="/category/:slug" element={<CategoryPage />} />
-            <Route path="/p/:slug" element={<ProductPage />} />
-            <Route path="/product/:slug" element={<ProductPage />} />
-            <Route path="/store/:slug" element={<StorePage />} />
-            <Route path="/favorites" element={<FavoritesPage />} />
-            <Route path="/account" element={<AccountPage />} />
-            <Route path="/chat" element={<ChatPage />} />
-            <Route path="/app" element={<DownloadAppPage />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route path="/for-sellers" element={<SellerLandingPage />} />
-            <Route path="/seller" element={<SellerPortal />} />
-            <Route path="/admin" element={<AdminPortal />} />
-            <Route path="/guide" element={<GuidePage />} />
-            <Route path="/legal" element={<LegalPage />} />
-            <Route path="/privacy" element={<PrivacyPolicyPage />} />
-            <Route path="/delete-account" element={<DeleteAccountPage />} />
-            <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
-          </Routes>
-        </Suspense>
+      <div className={`flex-1 ${!isStandaloneSellerLanding ? 'pb-[98px] md:pb-0' : ''}`}>
+        <div key={pathname} className="bz-page-enter">
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
+              <Route path="/" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+              <Route path="/catalog" element={<CatalogPage />} />
+              <Route path="/category/:slug" element={<CategoryPage />} />
+              <Route path="/p/:slug" element={<ProductPage />} />
+              <Route path="/product/:slug" element={<ProductPage />} />
+              <Route path="/store/:slug" element={<StorePage />} />
+              <Route path="/favorites" element={<FavoritesPage />} />
+              <Route path="/account" element={<AccountPage />} />
+              <Route path="/chat" element={<ChatPage />} />
+              <Route path="/app" element={<DownloadAppPage />} />
+              <Route path="/auth" element={<AuthPage />} />
+              <Route path="/for-sellers" element={<SellerLandingPage />} />
+              <Route path="/seller" element={<SellerPortal />} />
+              <Route path="/admin" element={<AdminPortal />} />
+              <Route path="/guide" element={<GuidePage />} />
+              <Route path="/legal" element={<LegalPage />} />
+              <Route path="/privacy" element={<PrivacyPolicyPage />} />
+              <Route path="/delete-account" element={<DeleteAccountPage />} />
+              <Route path="*" element={<HomePage onOpenCatalog={() => setCatalogOpen(true)} />} />
+            </Routes>
+          </Suspense>
+        </div>
       </div>
       {!isStandaloneSellerLanding && (
         <>

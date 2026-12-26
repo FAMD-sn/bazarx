@@ -133,7 +133,7 @@ export function AppUpdateGate() {
 
   if (!dismissed && installedCode < latestVersionCode) {
     return (
-      <div className="fixed bottom-[66px] inset-x-3 z-40 md:bottom-5 md:left-auto md:right-5 md:w-[360px] rounded-[16px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#18181D] p-3.5 shadow-xl flex items-center gap-3">
+      <div className="bz-keyboard-hide fixed bottom-[82px] inset-x-3 z-40 md:bottom-5 md:left-auto md:right-5 md:w-[360px] rounded-[16px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] p-3.5 shadow-xl flex items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#2563EB]/12 text-[#2563EB]">
           <ArrowUpCircle className="h-5 w-5" strokeWidth={2} />
         </span>

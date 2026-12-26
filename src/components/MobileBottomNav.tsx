@@ -326,10 +326,10 @@ export function MobileBottomNav({ catalogOpen = false, onOpenCatalog }: MobileBo
   return (
     <nav
       aria-label={t(locale, 'navHome')}
-      className="fixed bottom-[max(10px,env(safe-area-inset-bottom,0px))] inset-x-0 z-50 md:hidden flex justify-center px-4 pointer-events-none"
+      className="bz-keyboard-hide fixed bottom-[max(12px,env(safe-area-inset-bottom,0px))] inset-x-0 z-50 md:hidden flex justify-center px-4 pointer-events-none"
     >
       <div
-        className={`pointer-events-auto relative w-full rounded-full bg-white/84 dark:bg-[#1C1C1E]/86 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] transition-[max-width,padding,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`pointer-events-auto relative w-full rounded-full bg-white/86 dark:bg-[#1C1C1E]/88 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_8px_28px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] transition-[max-width,padding,box-shadow] duration-[340ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           collapsed ? 'max-w-[300px] p-1' : 'max-w-[404px] p-1.5'
         }`}
         style={{ WebkitBackdropFilter: 'blur(26px) saturate(190%)' }}
@@ -350,7 +350,7 @@ export function MobileBottomNav({ catalogOpen = false, onOpenCatalog }: MobileBo
             } ${
               isDragging
                 ? 'transition-opacity duration-150'
-                : 'transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                : 'transition-[transform,opacity] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
             }`}
             style={{
               width: `${100 / TAB_COUNT}%`,

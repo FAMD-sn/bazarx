@@ -24,12 +24,13 @@ const config: CapacitorConfig = {
       splashImmersive: false,
     },
     SystemBars: {
-      insetsHandling: 'css',
+      insetsHandling: 'native',
       style: 'LIGHT',
       initialViewportFitValueHint: 'cover',
     },
     StatusBar: {
-      overlaysWebView: true,
+      overlaysWebView: false,
+      backgroundColor: '#FFFFFF',
       style: 'LIGHT',
     },
     Keyboard: {

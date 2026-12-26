@@ -264,7 +264,7 @@ export function StoreReviews({ storeSlug, storeName, onStatsChange }: StoreRevie
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
                 placeholder={copy.namePlaceholder}
-                className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] px-3 text-[14px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60"
+                className="scroll-mt-24 scroll-mb-24 w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] px-3 text-[16px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60"
               />
             </div>
           )}
@@ -312,7 +312,7 @@ export function StoreReviews({ storeSlug, storeName, onStatsChange }: StoreRevie
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={placeholderText}
-            className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] p-3 text-[14px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60 resize-y"
+            className="scroll-mt-24 scroll-mb-28 w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] p-3 text-[16px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60 resize-y"
           />
           <div className="flex items-center justify-between pt-1">
             <span className="text-[11px] text-[#8E8E93] tabular-nums">{comment.length}/1000</span>

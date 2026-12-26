@@ -54,7 +54,7 @@ export function NotificationOptInBanner() {
   };
 
   return (
-    <div className="fixed left-4 right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] md:bottom-5 md:left-auto md:right-5 md:max-w-sm z-40 rounded-2xl border border-black/[0.08] dark:border-white/[0.14] bg-white/94 dark:bg-[#1C1C1E]/94 backdrop-blur-2xl p-4 shadow-2xl bz-enter">
+    <div className="bz-keyboard-hide fixed left-4 right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+86px)] md:bottom-5 md:left-auto md:right-5 md:max-w-sm z-40 rounded-2xl border border-black/[0.08] dark:border-white/[0.14] bg-white/94 dark:bg-[#1C1C1E]/94 backdrop-blur-2xl p-4 shadow-2xl bz-enter">
       <button
         type="button"
         onClick={dismiss}

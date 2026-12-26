@@ -134,7 +134,7 @@ export function SearchSuggestDropdown({
       role="listbox"
       className={`absolute left-0 right-0 md:left-1/2 md:-translate-x-1/2 top-[calc(100%+8px)] z-50 ${
         showTwoColumns ? 'md:w-[min(820px,calc(100vw-2rem))]' : 'md:w-full'
-      } max-h-[72dvh] md:max-h-[500px] overflow-y-auto md:overflow-hidden flex flex-col rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-[0_20px_56px_rgba(0,0,0,0.18)] dark:shadow-[0_22px_60px_rgba(0,0,0,0.62)] bz-enter`}
+      } max-h-[72dvh] md:max-h-[500px] overflow-y-auto md:overflow-hidden flex flex-col rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] shadow-[0_20px_56px_rgba(0,0,0,0.18)] dark:shadow-[0_22px_60px_rgba(0,0,0,0.62)] bz-pop-in`}
     >
       {correctedQuery && (
         <div className="px-4 py-2 text-[12px] text-[#6E737D] dark:text-[#98989D] border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
