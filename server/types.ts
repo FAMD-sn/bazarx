@@ -484,6 +484,18 @@ export interface ProductReview {
   createdAt: string;
 }
 
+export interface StoreReview {
+  id: string;
+  storeId: string;
+  userId?: string;
+  authorName: string;
+  isVerifiedBuyer: boolean;
+  rating: number;
+  comment: string;
+  ipHash: string;
+  createdAt: string;
+}
+
 export interface ReviewRateEvent {
   id: string;
   ipHash: string;
@@ -512,6 +524,7 @@ export interface DatabaseSchema {
   pushSubscriptions: PushSubscriptionRecord[];
   dailyReadQuotas: DailyReadQuota[];
   reviews?: ProductReview[];
+  storeReviews?: StoreReview[];
   reviewRateEvents?: ReviewRateEvent[];
   refreshSessions?: RefreshSession[];
   regions: RegionInfo[];

@@ -40,6 +40,7 @@ import {
   uploadProductImageToStorage,
 } from './server/firebase.ts';
 import { broadcastWebPush, getVapidPublicKey, initWebPush, sendWebPushToUser } from './server/push.ts';
+import { buildSearchSuggestions } from './server/searchSuggest.ts';
 import {
   analyzePaymentReceipt,
   isGeminiConfigured,
@@ -1664,19 +1665,46 @@ app.get('/api/orders/lookup/:code', optionalAuth, (req: AuthedRequest, res) => {
   });
 });
 
+// Google-style live search autocomplete (catalog index + multilingual terms + typo/layout tolerance)
+app.get('/api/search/suggest', rateLimit(180, 60_000, 'search-suggest'), (req, res) => {
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
+  const rawLocale = typeof req.query.locale === 'string' ? req.query.locale : 'ru';
+  const parsedLocale = localeSchema.safeParse(rawLocale);
+  const locale = parsedLocale.success ? parsedLocale.data : 'ru';
+  const rawCountry = typeof req.query.country === 'string' ? req.query.country : '';
+  const country = rawCountry === 'UZ' || rawCountry === 'TJ' ? rawCountry : '';
+  const city = typeof req.query.city === 'string' ? req.query.city.slice(0, 64) : '';
+
+  const payload = buildSearchSuggestions({
+    rawQuery,
+    locale,
+    country,
+    city,
+    products: db.data.products,
+    categories: db.data.categories,
+    stores: db.data.stores,
+  });
+  res.json(payload);
+});
+
 app.get('/api/stores', (req, res) => {
   const { country = '' } = req.query as Record<string, string>;
   let stores = db.data.stores.filter((s) => s.verificationStatus === 'VERIFIED');
   if (country === 'UZ' || country === 'TJ') {
     stores = stores.filter((s) => s.country === country);
   }
-  const items = stores.map((s) => ({
-    ...s,
-    contacts: resolveStoreContacts(s),
-    productCount: db.data.products.filter(
-      (p) => p.storeId === s.id && p.isActive && p.moderationStatus === 'APPROVED'
-    ).length,
-  }));
+  const items = stores.map((s) => {
+    const rStats = db.getStoreReviewStats(s.id);
+    return {
+      ...s,
+      contacts: resolveStoreContacts(s),
+      productCount: db.data.products.filter(
+        (p) => p.storeId === s.id && p.isActive && p.moderationStatus === 'APPROVED'
+      ).length,
+      avgRating: rStats.avgRating,
+      reviewCount: rStats.reviewCount,
+    };
+  });
   res.json({ items });
 });
 
@@ -1704,14 +1732,188 @@ app.get('/api/stores/:slug', optionalAuth, (req: AuthedRequest, res) => {
   db.saveLazy();
   const apiBaseUrl = getPublicApiBaseUrl(req);
   const products = pageSlice.map((p) => enrichProduct(p, promotedIds, apiBaseUrl));
+  const rStats = db.getStoreReviewStats(store.id);
   res.json({
-    store: { ...store, contacts: resolveStoreContacts(store) },
+    store: {
+      ...store,
+      contacts: resolveStoreContacts(store),
+      avgRating: rStats.avgRating,
+      reviewCount: rStats.reviewCount,
+    },
     totalProducts,
     page: safePage,
     limit: pageSize,
     totalPages,
     products,
   });
+});
+
+// Store Reviews (public read combining direct store reviews + product reviews for this store)
+app.get('/api/stores/:slug/reviews', rateLimit(120, 60_000, 'store-reviews-read'), (req, res) => {
+  const store = db.data.stores.find(
+    (s) => s.slug === req.params.slug || s.id === req.params.slug
+  );
+  if (!store || store.verificationStatus !== 'VERIFIED') {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+
+  const productMap = new Map(
+    db.data.products
+      .filter((p) => p.storeId === store.id)
+      .map((p) => [p.id, p])
+  );
+
+  const directItems = (db.data.storeReviews || [])
+    .filter((r) => r.storeId === store.id)
+    .map(({ ipHash: _ip, ...pub }) => ({
+      ...pub,
+      source: 'store' as const,
+      productSlug: undefined as string | undefined,
+      productTitle: undefined as Record<string, string> | undefined,
+    }));
+
+  const productItems = (db.data.reviews || [])
+    .filter((r) => productMap.has(r.productId))
+    .map(({ ipHash: _ip, ...pub }) => {
+      const prod = productMap.get(pub.productId);
+      return {
+        id: pub.id,
+        storeId: store.id,
+        userId: pub.userId,
+        authorName: pub.authorName,
+        isVerifiedBuyer: pub.isVerifiedBuyer,
+        rating: pub.rating,
+        comment: pub.comment,
+        createdAt: pub.createdAt,
+        source: 'product' as const,
+        productSlug: prod?.slug,
+        productTitle: prod
+          ? {
+              ru: prod.translations.ru?.title || '',
+              tg: prod.translations.tg?.title || prod.translations.ru?.title || '',
+              'uz-Latn': prod.translations['uz-Latn']?.title || prod.translations.ru?.title || '',
+              'uz-Cyrl': prod.translations['uz-Cyrl']?.title || prod.translations.ru?.title || '',
+              en: prod.translations.en?.title || prod.translations.ru?.title || '',
+            }
+          : undefined,
+      };
+    });
+
+  const combined = [...directItems, ...productItems].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(Math.max(1, Number(req.query.limit) || 8), 50);
+  const total = combined.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const slice = combined.slice((page - 1) * limit, page * limit);
+  const breakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  for (const r of combined) {
+    const k = Math.min(5, Math.max(1, Math.round(r.rating)));
+    breakdown[k] += 1;
+  }
+  const stats = db.getStoreReviewStats(store.id);
+  res.json({
+    items: slice,
+    total,
+    page,
+    totalPages,
+    avgRating: stats.avgRating,
+    reviewCount: stats.reviewCount,
+    directReviewCount: stats.directReviewCount,
+    productReviewCount: stats.productReviewCount,
+    breakdown,
+  });
+});
+
+app.post('/api/stores/:slug/reviews', optionalAuth, (req: AuthedRequest, res) => {
+  const ipHash = getClientIpHash(req);
+  const quota = db.checkAndRecordReviewRateLimit(ipHash, 5, 3_600_000);
+  if (!quota.allowed) {
+    res.setHeader('Retry-After', String(quota.retryAfterSec));
+    res.status(429).json({
+      error: 'Too many reviews from your IP address. Maximum 5 reviews per hour.',
+      retryAfterSec: quota.retryAfterSec,
+    });
+    return;
+  }
+
+  const store = db.data.stores.find(
+    (s) => s.slug === req.params.slug || s.id === req.params.slug
+  );
+  if (!store || store.verificationStatus !== 'VERIFIED') {
+    res.status(404).json({ error: 'Store not found' });
+    return;
+  }
+
+  const schema = z.object({
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().min(3).max(1000),
+    authorName: z.string().min(2).max(60).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid review data', issues: parsed.error.issues });
+    return;
+  }
+
+  const comment = sanitizePlainText(parsed.data.comment, 1000);
+  if (comment.length < 3) {
+    res.status(400).json({ error: 'Review text must be at least 3 characters' });
+    return;
+  }
+  const rawAuthor = req.user?.name || parsed.data.authorName || 'Guest';
+  const authorName = sanitizePlainText(rawAuthor, 60) || 'Guest';
+
+  if (!Array.isArray(db.data.storeReviews)) db.data.storeReviews = [];
+  const review = {
+    id: createId('srev'),
+    storeId: store.id,
+    userId: req.user?.id,
+    authorName,
+    isVerifiedBuyer: Boolean(req.user),
+    rating: parsed.data.rating,
+    comment,
+    ipHash,
+    createdAt: new Date().toISOString(),
+  };
+  db.data.storeReviews.unshift(review);
+  if (db.data.storeReviews.length > 5000) {
+    db.data.storeReviews = db.data.storeReviews.slice(0, 5000);
+  }
+  db.save();
+  const stats = db.getStoreReviewStats(store.id);
+  const { ipHash: _ip, ...pub } = review;
+  res.status(201).json({
+    review: { ...pub, source: 'store' as const },
+    avgRating: stats.avgRating,
+    reviewCount: stats.reviewCount,
+    remainingThisHour: quota.remaining,
+  });
+});
+
+app.delete('/api/store-reviews/:id', authRequired, (req: AuthedRequest, res) => {
+  if (!Array.isArray(db.data.storeReviews)) {
+    res.status(404).json({ error: 'Review not found' });
+    return;
+  }
+  const idx = db.data.storeReviews.findIndex((r) => r.id === req.params.id);
+  if (idx < 0) {
+    res.status(404).json({ error: 'Review not found' });
+    return;
+  }
+  const rev = db.data.storeReviews[idx];
+  const isAllowed = rev.userId === req.user!.id || isAdminRole(req.user!.role);
+  if (!isAllowed) {
+    res.status(403).json({ error: 'Insufficient permissions' });
+    return;
+  }
+  db.data.storeReviews.splice(idx, 1);
+  db.save();
+  const stats = db.getStoreReviewStats(rev.storeId);
+  res.json({ ok: true, avgRating: stats.avgRating, reviewCount: stats.reviewCount });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

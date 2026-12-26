@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -19,7 +19,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { apiUrl, isStaticWithoutApi } from '../lib/api';
+import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { getPwaCopy } from '../lib/pwaI18n';
@@ -30,6 +30,11 @@ import { getCityLabel } from './CityPicker';
 import { FlagIcon, flagCodeForLocale } from './FlagIcon';
 import { CatalogGridIcon } from './MarketplaceIcons';
 import { NotificationsBell } from './NotificationsBell';
+import {
+  SearchSuggestDropdown,
+  type SuggestProductPreview,
+  type SuggestionEntry,
+} from './SearchSuggestDropdown';
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'FINANCE', 'SUPPORT', 'ANALYST'];
 
@@ -68,6 +73,14 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   const [cityStep, setCityStep] = useState<'country' | 'city'>('country');
   const [pendingCountry, setPendingCountry] = useState<CountryCode | null>(null);
   const [citySearch, setCitySearch] = useState('');
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<SuggestionEntry[]>([]);
+  const [suggestProducts, setSuggestProducts] = useState<SuggestProductPreview[]>([]);
+  const [suggestCorrected, setSuggestCorrected] = useState<string | undefined>(undefined);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
+  const searchBoxRef = useRef<HTMLFormElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const regions = meta?.regions || [];
   const countryLabel = (code: CountryCode | 'ALL') => {
@@ -179,23 +192,165 @@ export function Header({ onOpenCatalog }: HeaderProps) {
     }
   };
 
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = query.trim();
+  const buildLocalFallbackSuggestions = useCallback(
+    (qRaw: string): SuggestionEntry[] => {
+      const q = qRaw.trim().toLowerCase();
+      const cats = meta?.categories || [];
+      if (!q) {
+        return cats
+          .filter((c) => !c.parentId)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .slice(0, 6)
+          .map((c) => ({ text: pickLocalized(c.name, locale), kind: 'category' as const, slug: c.slug }));
+      }
+      return cats
+        .filter((c) => {
+          const loc = pickLocalized(c.name, locale).toLowerCase();
+          return loc.includes(q) || c.name.ru.toLowerCase().includes(q);
+        })
+        .slice(0, 5)
+        .map((c) => ({ text: pickLocalized(c.name, locale), kind: 'category' as const, slug: c.slug }));
+    },
+    [meta?.categories, locale]
+  );
+
+  // Close search dropdown on outside click
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSuggestOpen(false);
+        setActiveSuggestIdx(-1);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [suggestOpen]);
+
+  // Fetch debounced Google-style live search suggestions
+  useEffect(() => {
+    if (!suggestOpen) return;
+    if (isStaticWithoutApi()) {
+      setSuggestions(buildLocalFallbackSuggestions(query));
+      setSuggestProducts([]);
+      setSuggestCorrected(undefined);
+      setSuggestLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSuggestLoading(true);
+      try {
+        const sp = new URLSearchParams();
+        if (query.trim()) sp.set('q', query.trim());
+        sp.set('locale', locale);
+        if (countryFilter === 'UZ' || countryFilter === 'TJ') sp.set('country', countryFilter);
+        if (cityFilter) sp.set('city', cityFilter);
+        const res = await fetch(apiUrl(`/api/search/suggest?${sp.toString()}`), {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error('suggest failed');
+        const { isJson, data } = await safeParseJson<{
+          suggestions?: SuggestionEntry[];
+          products?: SuggestProductPreview[];
+          correctedQuery?: string;
+        }>(res);
+        if (!isJson || !data) throw new Error('invalid suggest json');
+        setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+        setSuggestProducts(Array.isArray(data.products) ? data.products : []);
+        setSuggestCorrected(data.correctedQuery);
+        setActiveSuggestIdx(-1);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setSuggestions(buildLocalFallbackSuggestions(query));
+        setSuggestProducts([]);
+        setSuggestCorrected(undefined);
+      } finally {
+        if (!controller.signal.aborted) setSuggestLoading(false);
+      }
+    }, 110);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, suggestOpen, locale, countryFilter, cityFilter, buildLocalFallbackSuggestions]);
+
+  const submitQueryText = (text: string) => {
+    const trimmed = text.trim();
     const params = new URLSearchParams();
     if (trimmed) params.set('q', trimmed);
     if (aiMode) params.set('ai', '1');
+    setQuery(trimmed);
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    searchInputRef.current?.blur();
     navigate(`/catalog${params.toString() ? `?${params.toString()}` : ''}`);
+  };
+
+  const handleSearch = (e: FormEvent) => {
+    e.preventDefault();
+    if (suggestOpen && activeSuggestIdx >= 0 && suggestions[activeSuggestIdx]) {
+      handleSelectSuggestion(suggestions[activeSuggestIdx]);
+      return;
+    }
+    submitQueryText(query);
+  };
+
+  const handleSelectSuggestion = (entry: SuggestionEntry) => {
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    searchInputRef.current?.blur();
+    if (entry.kind === 'category' && entry.slug) {
+      navigate(`/category/${entry.slug}`);
+      return;
+    }
+    if (entry.kind === 'store' && entry.slug) {
+      navigate(`/store/${entry.slug}`);
+      return;
+    }
+    submitQueryText(entry.text);
+  };
+
+  const handleFillSuggestion = (text: string) => {
+    setQuery(text);
+    setSuggestOpen(true);
+    setActiveSuggestIdx(-1);
+    searchInputRef.current?.focus();
+  };
+
+  const handleSelectProductPreview = (slug: string) => {
+    setSuggestOpen(false);
+    setActiveSuggestIdx(-1);
+    searchInputRef.current?.blur();
+    navigate(`/p/${slug}`);
+  };
+
+  const handleSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setSuggestOpen(false);
+      setActiveSuggestIdx(-1);
+      return;
+    }
+    if (!suggestOpen || suggestions.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveSuggestIdx((i) => (i + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    }
   };
 
   const handleClearSearch = () => {
     setQuery('');
+    setActiveSuggestIdx(-1);
     if (location.pathname.startsWith('/catalog')) {
       const sp = new URLSearchParams(location.search);
       sp.delete('q');
       const next = sp.toString();
       navigate(`/catalog${next ? `?${next}` : ''}`);
     }
+    searchInputRef.current?.focus();
   };
 
   return (
@@ -370,10 +525,11 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           <NotificationsBell compact />
         </div>
 
-        {/* Center (~52%): Mobile Catalog Icon + Unified Smart Search Bar */}
+        {/* Center (~52%): Mobile Catalog Icon + Unified Smart Search Bar with live autocomplete */}
         <form
+          ref={searchBoxRef}
           onSubmit={handleSearch}
-          className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%] flex items-center gap-2"
+          className="order-3 md:order-none w-full md:flex-1 md:max-w-[52%] flex items-center gap-2 relative"
         >
           <button
             type="button"
@@ -384,40 +540,67 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             <CatalogGridIcon className="w-[18px] h-[18px]" />
           </button>
 
-          <div className="flex flex-1 min-w-0 items-center h-10 md:h-11 rounded-[12px] bg-[#EFEFF4] dark:bg-white/[0.1] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C1E] focus-within:border-[#007AFF]/50 dark:focus-within:border-[#0A84FF]/60 transition-colors pl-3 pr-1.5 gap-2">
-            <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
-            />
-            {query.length > 0 && (
+          <div className="relative flex-1 min-w-0">
+            <div className="flex w-full items-center h-10 md:h-11 rounded-[12px] bg-[#EFEFF4] dark:bg-white/[0.1] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C1E] focus-within:border-[#007AFF]/50 dark:focus-within:border-[#0A84FF]/60 transition-colors pl-3 pr-1.5 gap-2">
+              <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
+              <input
+                ref={searchInputRef}
+                type="text"
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={suggestOpen}
+                aria-autocomplete="list"
+                value={query}
+                onFocus={() => setSuggestOpen(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSuggestOpen(true);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={t(locale, 'searchPlaceholder')}
+                className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
+              />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label={ux.clearSearch}
+                  title={ux.clearSearch}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={2.2} />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleClearSearch}
-                aria-label={ux.clearSearch}
-                title={ux.clearSearch}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
+                onClick={() => setAiMode((v) => !v)}
+                title={t(locale, 'aiSearchBadge')}
+                aria-label={t(locale, 'aiSearchBadge')}
+                className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[38px] h-9 px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  aiMode
+                    ? 'bg-[#007AFF] text-white dark:bg-[#0A84FF]'
+                    : 'text-[#6E737D] dark:text-[#98989D] hover:text-[#111114] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                }`}
               >
-                <X className="h-4 w-4" strokeWidth={2.2} />
+                <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+                <span className="hidden sm:inline">AI</span>
               </button>
+            </div>
+
+            {suggestOpen && (
+              <SearchSuggestDropdown
+                query={query}
+                correctedQuery={suggestCorrected}
+                suggestions={suggestions}
+                products={suggestProducts}
+                activeIndex={activeSuggestIdx}
+                loading={suggestLoading}
+                locale={locale}
+                onSelectSuggestion={handleSelectSuggestion}
+                onFillQuery={handleFillSuggestion}
+                onSelectProduct={handleSelectProductPreview}
+              />
             )}
-            <button
-              type="button"
-              onClick={() => setAiMode((v) => !v)}
-              title={t(locale, 'aiSearchBadge')}
-              aria-label={t(locale, 'aiSearchBadge')}
-              className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[38px] h-9 px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                aiMode
-                  ? 'bg-[#007AFF] text-white dark:bg-[#0A84FF]'
-                  : 'text-[#6E737D] dark:text-[#98989D] hover:text-[#111114] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
-              }`}
-            >
-              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
-              <span className="hidden sm:inline">AI</span>
-            </button>
           </div>
         </form>
 

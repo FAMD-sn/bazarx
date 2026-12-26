@@ -67,6 +67,19 @@ export function Footer() {
                   {ux.accountTitle}
                 </Link>
               </li>
+              <li>
+                <Link to="/guide" className="hover:text-[#111111] dark:hover:text-white transition-colors">
+                  {locale === 'en'
+                    ? 'User guide'
+                    : locale === 'tg'
+                      ? 'Дастурамал'
+                      : locale === 'uz-Latn'
+                        ? 'Qo‘llanma'
+                        : locale === 'uz-Cyrl'
+                          ? 'Қўлланма'
+                          : 'Инструкция по использованию'}
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -149,7 +162,7 @@ export function Footer() {
                       ? 'Maxfiylik siyosati'
                       : locale === 'uz-Cyrl'
                         ? 'Махфийлик сиёсати'
-                        : 'Конфиденциальность'}
+                        : 'Политика конфиденциальности'}
               </Link>
               <Link to="/delete-account" className="hover:text-[#111111] dark:hover:text-white transition-colors">
                 {locale === 'en'

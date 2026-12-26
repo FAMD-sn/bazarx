@@ -50,6 +50,9 @@ const FavoritesPage = lazy(() =>
 const DeleteAccountPage = lazy(() =>
   import('./pages/DeleteAccountPage').then((m) => ({ default: m.DeleteAccountPage }))
 );
+const GuidePage = lazy(() =>
+  import('./pages/GuidePage').then((m) => ({ default: m.GuidePage }))
+);
 const LegalPage = lazy(() =>
   import('./pages/LegalPage').then((m) => ({ default: m.LegalPage }))
 );
@@ -163,6 +166,7 @@ function AppShell() {
             <Route path="/for-sellers" element={<SellerLandingPage />} />
             <Route path="/seller" element={<SellerPortal />} />
             <Route path="/admin" element={<AdminPortal />} />
+            <Route path="/guide" element={<GuidePage />} />
             <Route path="/legal" element={<LegalPage />} />
             <Route path="/privacy" element={<PrivacyPolicyPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />

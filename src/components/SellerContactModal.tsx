@@ -10,8 +10,8 @@ interface SellerContactModalProps {
   open: boolean;
   onClose: () => void;
   store: StoreSummary;
-  productId: string;
-  prefillText: string;
+  productId?: string;
+  prefillText?: string;
   onOpenChat: () => void;
   onChannelClick?: (channel: ContactChannelKind) => void;
 }
@@ -56,7 +56,7 @@ export function SellerContactModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] p-5 sm:p-6 shadow-2xl space-y-4 bz-sheet pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]"
+        className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] p-5 sm:p-6 shadow-2xl space-y-4 bz-sheet pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div

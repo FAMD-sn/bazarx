@@ -1501,6 +1501,32 @@ class BazarxDatabase {
     return { avgRating: Math.round((sum / list.length) * 10) / 10, reviewCount: list.length };
   }
 
+  public getStoreReviewStats(storeId: string): {
+    avgRating: number;
+    reviewCount: number;
+    directReviewCount: number;
+    productReviewCount: number;
+  } {
+    const storeProductIds = new Set(
+      this.data.products.filter((p) => p.storeId === storeId).map((p) => p.id)
+    );
+    const direct = (this.data.storeReviews || []).filter((r) => r.storeId === storeId);
+    const fromProducts = (this.data.reviews || []).filter((r) => storeProductIds.has(r.productId));
+    const totalCount = direct.length + fromProducts.length;
+    if (totalCount === 0) {
+      return { avgRating: 0, reviewCount: 0, directReviewCount: 0, productReviewCount: 0 };
+    }
+    const sum =
+      direct.reduce((acc, r) => acc + r.rating, 0) +
+      fromProducts.reduce((acc, r) => acc + r.rating, 0);
+    return {
+      avgRating: Math.round((sum / totalCount) * 10) / 10,
+      reviewCount: totalCount,
+      directReviewCount: direct.length,
+      productReviewCount: fromProducts.length,
+    };
+  }
+
   public logAudit(
     actor: Pick<User, 'id' | 'email' | 'role'>,
     action: string,

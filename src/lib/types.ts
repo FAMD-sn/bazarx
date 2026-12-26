@@ -86,6 +86,8 @@ export interface StoreSummary {
   isFeatured?: boolean;
   isDemoSeed?: boolean;
   productCount?: number;
+  avgRating?: number;
+  reviewCount?: number;
   viewsCount?: number;
   contactsClickedCount?: number;
 }
@@ -157,6 +159,20 @@ export interface ProductReviewItem {
   rating: number;
   comment: string;
   createdAt: string;
+}
+
+export interface StoreReviewItem {
+  id: string;
+  storeId: string;
+  userId?: string;
+  authorName: string;
+  isVerifiedBuyer: boolean;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  source: 'store' | 'product';
+  productSlug?: string;
+  productTitle?: LocalizedText;
 }
 
 export interface SubscriptionPlan {
