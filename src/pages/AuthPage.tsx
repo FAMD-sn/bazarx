@@ -144,8 +144,8 @@ export function AuthPage() {
                     onClick={() => setRole('BUYER')}
                     className={`rounded-[10px] border h-[42px] transition-colors cursor-pointer ${
                       role === 'BUYER'
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-black/[0.08] bg-white text-[#6E737D] hover:border-black/25'
+                        ? 'border-[#007AFF] bg-[#007AFF] dark:border-[#0A84FF] dark:bg-[#0A84FF] text-white'
+                        : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] text-[#6E737D] dark:text-[#AEAEB2] hover:border-black/25 dark:hover:border-white/25'
                     }`}
                   >
                     {t(locale, 'authRoleBuyer')}
@@ -155,8 +155,8 @@ export function AuthPage() {
                     onClick={() => setRole('SELLER')}
                     className={`rounded-[10px] border h-[42px] transition-colors cursor-pointer ${
                       role === 'SELLER'
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-black/[0.08] bg-white text-[#6E737D] hover:border-black/25'
+                        ? 'border-[#007AFF] bg-[#007AFF] dark:border-[#0A84FF] dark:bg-[#0A84FF] text-white'
+                        : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] text-[#6E737D] dark:text-[#AEAEB2] hover:border-black/25 dark:hover:border-white/25'
                     }`}
                   >
                     {t(locale, 'authRoleSeller')}
@@ -165,7 +165,7 @@ export function AuthPage() {
               )}
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+                <label className="block text-[12px] font-medium text-[#6E737D] dark:text-[#AEAEB2] mb-1">
                   {t(locale, 'authName')}
                 </label>
                 <input
@@ -174,13 +174,13 @@ export function AuthPage() {
                   minLength={2}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+                  className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111114] dark:text-white focus:border-[#007AFF] focus:bg-white dark:focus:bg-[#1C1C1E] focus:outline-none transition-colors"
                 />
               </div>
 
               {!needsAdminSetup && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6E737D] dark:text-[#AEAEB2] mb-1">
                     {t(locale, 'authCountry')}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -194,8 +194,8 @@ export function AuthPage() {
                         onClick={() => setCountry(opt.code)}
                         className={`flex items-center justify-center gap-2 rounded-[10px] border h-[44px] text-[13px] font-semibold transition-colors cursor-pointer ${
                           country === opt.code
-                            ? 'border-[#111111] bg-[#111111] text-white'
-                            : 'border-black/[0.08] bg-[#F0F1F4] text-[#111111] hover:border-black/25'
+                            ? 'border-[#007AFF] bg-[#007AFF] dark:border-[#0A84FF] dark:bg-[#0A84FF] text-white'
+                            : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#111114] dark:text-white hover:border-black/25 dark:hover:border-white/25'
                         }`}
                       >
                         <FlagIcon code={flagCodeForCountry(opt.code)} size={16} />
@@ -209,7 +209,7 @@ export function AuthPage() {
           )}
 
           <div>
-            <label className="block text-[12px] font-medium text-[#6E737D] mb-1">
+            <label className="block text-[12px] font-medium text-[#6E737D] dark:text-[#AEAEB2] mb-1">
               {t(locale, 'authEmail')}
             </label>
             <input
@@ -217,7 +217,7 @@ export function AuthPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+              className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111114] dark:text-white focus:border-[#007AFF] focus:bg-white dark:focus:bg-[#1C1C1E] focus:outline-none transition-colors"
             />
           </div>
 
@@ -231,12 +231,12 @@ export function AuthPage() {
               minLength={mode === 'register' || needsAdminSetup ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-[10px] border border-black/[0.08] bg-[#F0F1F4] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none transition-colors"
+              className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7] dark:bg-[#2C2C2E] px-3.5 h-[44px] text-[16px] sm:text-[14px] text-[#111114] dark:text-white focus:border-[#007AFF] focus:bg-white dark:focus:bg-[#1C1C1E] focus:outline-none transition-colors"
             />
           </div>
 
           {error && (
-            <p className="rounded-[10px] bg-[#FF2E4C]/[0.08] px-3.5 py-2.5 text-[12px] font-medium text-[#FF2E4C]">
+            <p className="rounded-[10px] bg-[#FF3B30]/[0.09] px-3.5 py-2.5 text-[12px] font-medium text-[#FF3B30]">
               {error}
             </p>
           )}
@@ -244,7 +244,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-[10px] bg-[#111111] hover:bg-[#2a2a2e] h-[46px] text-[14px] font-semibold text-white disabled:opacity-50 cursor-pointer transition-colors"
+            className="w-full rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] h-[46px] text-[14px] font-semibold text-white disabled:opacity-50 cursor-pointer transition-colors"
           >
             {busy
               ? t(locale, 'loading')

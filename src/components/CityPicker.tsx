@@ -115,7 +115,7 @@ export function SearchableCitySelect({
           setOpen(true);
           setSearch('');
         }}
-        className="w-full flex items-center justify-between gap-2 rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C22] hover:bg-[#F5F5F7] dark:hover:bg-white/[0.08] px-3.5 h-[42px] text-[13px] text-left text-[#111111] dark:text-white transition-colors cursor-pointer"
+        className="w-full flex items-center justify-between gap-2 rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] px-3.5 h-[42px] text-[13px] text-left text-[#111114] dark:text-white transition-colors cursor-pointer"
       >
         <span className={`inline-flex items-center gap-1.5 truncate ${value ? 'font-medium' : 'text-[#6E737D] dark:text-[#A1A1AA]'}`}>
           <MapPin className="w-3.5 h-3.5 text-[#8C919B] shrink-0" strokeWidth={1.75} />

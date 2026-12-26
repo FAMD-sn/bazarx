@@ -765,7 +765,7 @@ export function AdminPortal() {
                         className={`rounded-lg px-1.5 py-0.5 font-mono tabular-nums text-[10px] ${
                           active
                             ? 'bg-white/25 text-white'
-                            : 'bg-[#FF2E4C]/[0.1] text-[#FF2E4C] font-bold'
+                            : 'bg-[#FF3B30]/[0.1] text-[#FF3B30] font-bold'
                         }`}
                       >
                         {item.count}

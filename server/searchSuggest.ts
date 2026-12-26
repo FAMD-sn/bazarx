@@ -315,22 +315,42 @@ export function buildSearchSuggestions(params: {
 
   if (!queryNorm) {
     // Return popular quick suggestions derived from active catalog + locale defaults
+    const catCount = new Map<string, number>();
+    for (const p of activeProducts) {
+      catCount.set(p.categoryId, (catCount.get(p.categoryId) || 0) + 1);
+    }
     const topCats = categories
       .filter((c) => !c.parentId)
       .sort((a, b) => a.sortOrder - b.sortOrder)
-      .slice(0, 4)
-      .map((c) => ({
-        text: c.name[locale] || c.name.ru,
-        kind: 'category' as const,
-        slug: c.slug,
-      }));
+      .slice(0, 5)
+      .map((c) => {
+        const cnt = catCount.get(c.id) || 0;
+        return {
+          text: c.name[locale] || c.name.ru,
+          kind: 'category' as const,
+          slug: c.slug,
+          count: cnt > 0 ? cnt : undefined,
+        };
+      });
     const defaults = (MULTILINGUAL_TERMS[locale] || MULTILINGUAL_TERMS.ru)
-      .slice(0, 4)
+      .slice(0, 3)
       .map((text) => ({ text, kind: 'query' as const }));
+    const featuredProducts = [...activeProducts]
+      .sort((a, b) => b.viewsCount - a.viewsCount)
+      .slice(0, 6)
+      .map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        sku: p.sku,
+        title: p.translations[locale]?.title || p.translations.ru?.title || '',
+        price: p.price,
+        currency: p.currency,
+        image: p.images?.[0] || null,
+      }));
     return {
       query: trimmed,
-      suggestions: [...defaults, ...topCats].slice(0, 8),
-      products: [],
+      suggestions: [...topCats, ...defaults].slice(0, 8),
+      products: featuredProducts,
     };
   }
 
@@ -433,7 +453,7 @@ export function buildSearchSuggestions(params: {
     .slice(0, 8)
     .map((x) => x.item);
 
-  // Top matching live product previews (up to 4)
+  // Top matching live product previews (up to 6, matching two-column search panel)
   const productMatches = activeProducts
     .map((p) => {
       const title = p.translations[locale]?.title || p.translations.ru?.title || '';
@@ -446,7 +466,7 @@ export function buildSearchSuggestions(params: {
     })
     .filter((x) => x.sc > 0)
     .sort((a, b) => b.sc - a.sc || b.p.viewsCount - a.p.viewsCount)
-    .slice(0, 4)
+    .slice(0, 6)
     .map(({ p, title }) => ({
       id: p.id,
       slug: p.slug,

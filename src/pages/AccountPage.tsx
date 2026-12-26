@@ -380,7 +380,7 @@ export function AccountPage() {
 
           <Link
             to="/privacy"
-            className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+            className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20 dark:hover:border-white/20"
           >
             <div className="flex items-center gap-3">
               <Lock className="h-5 w-5 text-[#525866] dark:text-[#A1A1AA]" />
@@ -395,7 +395,7 @@ export function AccountPage() {
             <button
               type="button"
               onClick={() => setDeleteOpen(true)}
-              className="mk-card p-4 bg-white dark:bg-[#16161B] border border-red-200 dark:border-red-500/30 flex items-center justify-between gap-3 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer text-left"
+              className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-red-200 dark:border-red-500/30 flex items-center justify-between gap-3 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3">
                 <Trash2 className="h-5 w-5 text-[#DC2626] dark:text-red-400" />
@@ -408,7 +408,7 @@ export function AccountPage() {
           ) : (
             <Link
               to="/delete-account"
-              className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+              className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20 dark:hover:border-white/20"
             >
               <div className="flex items-center gap-3">
                 <Trash2 className="h-5 w-5 text-[#DC2626] dark:text-red-400" />

@@ -180,7 +180,7 @@ export function DeleteAccountModal({ open, onClose }: DeleteAccountModalProps) {
         className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
         onClick={() => !busy && onClose()}
       />
-      <div className="relative z-10 w-full sm:max-w-md rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.12] p-5 sm:p-6 pb-safe space-y-4 bz-enter">
+      <div className="relative z-10 w-full sm:max-w-md rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] p-5 sm:p-6 pb-safe space-y-4 bz-enter">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-500/12 text-[#DC2626] dark:text-red-400">

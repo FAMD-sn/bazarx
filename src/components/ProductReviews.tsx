@@ -133,7 +133,7 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
   return (
     <section
       id="reviews"
-      className="mk-card p-5 sm:p-6 border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#16161B] space-y-6"
+      className="rounded-[24px] p-5 sm:p-6 border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] space-y-6"
     >
       {/* Header + Rating Summary */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/[0.06] dark:border-white/[0.08] pb-5">
@@ -189,7 +189,7 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
       {/* Review Form */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-[#F5F5F7] dark:bg-[#1E1E24] p-4 sm:p-5 space-y-3"
+        className="rounded-[18px] bg-[#F2F2F7] dark:bg-[#2C2C2E] p-4 sm:p-5 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[14px] font-bold text-[#111111] dark:text-white">{copy.writeTitle}</h3>
@@ -211,7 +211,7 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
                 placeholder={copy.namePlaceholder}
-                className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
+                className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] px-3 text-[14px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60"
               />
             </div>
           )}
@@ -259,14 +259,14 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={copy.commentPlaceholder}
-            className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#121216] p-3 text-[13px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40 resize-y"
+            className="w-full rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] p-3 text-[14px] sm:text-[13px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none focus:border-[#007AFF]/60 resize-y"
           />
           <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-[#8C919B] tabular-nums">{comment.length}/1000</span>
+            <span className="text-[11px] text-[#8E8E93] tabular-nums">{comment.length}/1000</span>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#111111] dark:bg-white px-5 text-[13px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex h-10 items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 text-[13px] font-semibold text-white hover:bg-[#0066D6] dark:hover:bg-[#409CFF] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {submitting ? copy.submitting : copy.submit}
             </button>
@@ -346,7 +346,7 @@ export function ProductReviews({ productId, onStatsChange }: ProductReviewsProps
           <button
             type="button"
             onClick={() => void loadReviews(page + 1, true)}
-            className="inline-flex h-10 items-center justify-center rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#1E1E24] px-5 text-[13px] font-semibold text-[#111111] dark:text-white hover:bg-[#F5F5F7] dark:hover:bg-white/[0.08] cursor-pointer"
+            className="inline-flex h-10 items-center justify-center rounded-[12px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#2C2C2E] px-5 text-[13px] font-semibold text-[#111114] dark:text-white hover:bg-[#F2F2F7] dark:hover:bg-white/[0.12] cursor-pointer"
           >
             {copy.loadMore}
           </button>

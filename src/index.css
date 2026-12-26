@@ -252,16 +252,16 @@ html.dark .divide-neutral-100 > :not(:last-child) {
 /* Primary black CTA buttons stay visibly lifted & sharp in dark mode */
 html.dark button.bg-\[\#111111\]:not([class*="dark:bg-"]),
 html.dark a.bg-\[\#111111\]:not([class*="dark:bg-"]) {
-  background-color: #2c2c34;
+  background-color: #2c2c2e;
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 html.dark button.bg-\[\#111111\]:not([class*="dark:bg-"]):hover,
 html.dark a.bg-\[\#111111\]:not([class*="dark:bg-"]):hover {
-  background-color: #3a3a44;
+  background-color: #3a3a3c;
 }
 html.dark div.bg-\[\#111111\] {
-  background-color: #2c2c34;
+  background-color: #2c2c2e;
   color: #ffffff;
 }
 
@@ -279,20 +279,20 @@ html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-neutral-50:hover,
 html.dark .hover\:bg-neutral-100:hover {
-  background-color: #26262f;
+  background-color: #2c2c2e;
 }
 html.dark .hover\:text-\[\#111111\]:hover,
 html.dark .active\:text-\[\#111111\]:active {
   color: #ffffff;
 }
 html.dark .focus-within\:bg-white:focus-within {
-  background-color: #18181f;
-  border-color: rgba(255, 255, 255, 0.28);
+  background-color: #1c1c1e;
+  border-color: rgba(10, 132, 255, 0.65);
 }
 html.dark .hover\:border-black\/25:hover,
 html.dark .hover\:border-black\/30:hover,
 html.dark .hover\:border-\[\#111111\]:hover {
-  border-color: rgba(255, 255, 255, 0.35);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 /* Inputs, selects, options & textareas stay readable & crisp */
@@ -302,18 +302,18 @@ html.dark textarea {
   color: #f5f5f7;
 }
 html.dark select option {
-  background-color: #141417;
+  background-color: #1c1c1e;
   color: #f5f5f7;
 }
 html.dark input::placeholder,
 html.dark textarea::placeholder {
-  color: #8b8b98;
+  color: #8e8e93;
 }
 html.dark input:focus,
 html.dark select:focus,
 html.dark textarea:focus {
-  background-color: #18181f;
-  border-color: rgba(255, 255, 255, 0.38);
+  background-color: #1c1c1e;
+  border-color: rgba(10, 132, 255, 0.6);
 }
 
 /* Alert & status contrast adjustments */
@@ -379,7 +379,7 @@ html.dark .bg-\[\#229ED9\]\/15 {
 }
 
 html.dark .mk-skeleton {
-  background: linear-gradient(90deg, #1b1b20 25%, #25252c 50%, #1b1b20 75%);
+  background: linear-gradient(90deg, #1c1c1e 25%, #2c2c2e 50%, #1c1c1e 75%);
   background-size: 200% 100%;
 }
 
@@ -466,8 +466,15 @@ button, [role="button"], nav a {
   max-width: 1400px;
   margin-left: auto;
   margin-right: auto;
-  padding-left: 16px;
-  padding-right: 16px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+@media (min-width: 400px) {
+  .mk-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
 }
 
 @media (min-width: 768px) {

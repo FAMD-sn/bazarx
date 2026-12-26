@@ -405,7 +405,7 @@ export function ProductPage() {
                 );
               })()}
               {product.isPromoted && (
-                <span className="absolute left-3 top-3 rounded-[6px] bg-[#FF2E4C] px-2 py-0.5 text-[11px] font-semibold text-white">
+                <span className="absolute left-3 top-3 rounded-[6px] bg-[#FF3B30] px-2 py-0.5 text-[11px] font-semibold text-white">
                   {t(locale, 'adLabel')}
                 </span>
               )}
@@ -593,11 +593,11 @@ export function ProductPage() {
                 onClick={handleToggleFav}
                 className={`flex items-center justify-center gap-1.5 rounded-[10px] border h-10 text-[12px] font-semibold cursor-pointer ${
                   isFav
-                    ? 'border-[#FF2E4C]/40 bg-[#FF2E4C]/5 text-[#FF2E4C]'
-                    : 'border-black/[0.08] bg-white text-[#111111]'
+                    ? 'border-[#FF3B30]/40 bg-[#FF3B30]/[0.08] text-[#FF3B30]'
+                    : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] text-[#111114] dark:text-white'
                 }`}
               >
-                <Heart className={`h-4 w-4 ${isFav ? 'fill-[#FF2E4C]' : ''}`} strokeWidth={1.75} />
+                <Heart className={`h-4 w-4 ${isFav ? 'fill-[#FF3B30]' : ''}`} strokeWidth={1.75} />
                 {isFav ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}
               </button>
               <button
@@ -606,7 +606,7 @@ export function ProductPage() {
                 className={`flex items-center justify-center gap-1.5 rounded-[10px] border h-10 text-[12px] font-semibold cursor-pointer ${
                   isSavedList
                     ? 'border-[#007AFF] bg-[#007AFF] dark:border-[#0A84FF] dark:bg-[#0A84FF] text-white'
-                    : 'border-black/[0.08] bg-white text-[#111114]'
+                    : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] text-[#111114] dark:text-white'
                 }`}
               >
                 <Bookmark className={`h-4 w-4 ${isSavedList ? 'fill-white' : ''}`} strokeWidth={1.75} />
@@ -663,7 +663,7 @@ export function ProductPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.08] dark:border-white/[0.12] p-1">
+                  <div className="flex items-center gap-1.5 rounded-[11px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] p-1">
                     <button
                       type="button"
                       onClick={() => setOrderQty((q) => Math.max(1, q - 1))}
@@ -712,7 +712,7 @@ export function ProductPage() {
                     value={orderComment}
                     onChange={(e) => setOrderComment(e.target.value)}
                     placeholder={ordT(locale, 'orderCommentPlaceholder')}
-                    className="w-full rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C22] px-3 h-11 sm:h-10 text-[16px] sm:text-[13px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:border-[#111111]/40 dark:focus:border-white/30 focus:outline-none"
+                    className="w-full rounded-[11px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] px-3 h-11 sm:h-10 text-[16px] sm:text-[13px] text-[#111111] dark:text-white placeholder:text-[#8E8E93] focus:border-[#007AFF] dark:focus:border-[#0A84FF] focus:outline-none"
                   />
                 </div>
 
@@ -721,10 +721,10 @@ export function ProductPage() {
                     type="button"
                     disabled={orderBusy}
                     onClick={handleCopyOrderText}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.1] dark:border-white/[0.14] hover:bg-[#ECEEF2] dark:hover:bg-white/[0.1] h-10 px-3 text-[12px] font-semibold text-[#111111] dark:text-white cursor-pointer transition-colors disabled:opacity-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[11px] bg-white dark:bg-[#2C2C2E] border border-black/[0.1] dark:border-white/[0.12] hover:bg-[#ECEEF2] dark:hover:bg-[#3A3A3C] h-10 px-3 text-[12px] font-semibold text-[#111111] dark:text-white cursor-pointer transition-colors disabled:opacity-50"
                   >
                     {orderCopied ? (
-                      <Check className="w-3.5 h-3.5 text-[#0F8A43]" strokeWidth={2} />
+                      <Check className="w-3.5 h-3.5 text-[#0F8A43] dark:text-[#30D158]" strokeWidth={2} />
                     ) : (
                       <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                     )}
@@ -733,7 +733,7 @@ export function ProductPage() {
                   <button
                     type="button"
                     onClick={() => setShowOrderPreview((v) => !v)}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white dark:bg-[#1C1C22] border border-black/[0.1] dark:border-white/[0.14] text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white cursor-pointer"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white dark:bg-[#2C2C2E] border border-black/[0.1] dark:border-white/[0.12] text-[#6E737D] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white cursor-pointer"
                     aria-label={ordT(locale, 'orderPreviewToggle')}
                     title={ordT(locale, 'orderPreviewToggle')}
                   >
@@ -745,12 +745,12 @@ export function ProductPage() {
                 </div>
 
                 {showOrderPreview && (
-                  <div className="rounded-[12px] bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.1] p-3 space-y-2.5 overflow-hidden max-w-full">
+                  <div className="rounded-[12px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] p-3 space-y-2.5 overflow-hidden max-w-full">
                     <div className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1 text-[12px] leading-snug">
                       {generatedOrderCode && (
                         <>
                           <span className="text-[#8C919B]">№</span>
-                          <span className="font-mono font-bold text-[#0F8A43] break-words">{generatedOrderCode}</span>
+                          <span className="font-mono font-bold text-[#0F8A43] dark:text-[#30D158] break-words">{generatedOrderCode}</span>
                         </>
                       )}
                       <span className="text-[#8C919B]">{ordT(locale, 'orderTotalLabel')}</span>
@@ -778,7 +778,7 @@ export function ProductPage() {
               <button
                 type="button"
                 onClick={() => setContactModalOpen(true)}
-                className="w-full h-12 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#0F8A43] hover:bg-[#0B7137] text-[14px] font-bold text-white shadow-sm transition-colors cursor-pointer"
+                className="w-full h-12 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] text-[14px] font-bold text-white shadow-sm transition-colors cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4" strokeWidth={2} />
                 <span>{ux.contactSellerBtn}</span>
@@ -786,21 +786,21 @@ export function ProductPage() {
             </div>
           )}
 
-          <div className="border-t border-black/[0.06] pt-3">
+          <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-3">
             <button
               type="button"
               onClick={() => setReportOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[12px] text-[#8C919B] hover:text-[#111111] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-[12px] text-[#8E8E93] hover:text-[#111111] dark:hover:text-white transition-colors cursor-pointer"
             >
               <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
               {t(locale, 'reportItem')}
             </button>
             {reportOpen && (
-              <form onSubmit={handleReportSubmit} className="mt-2.5 space-y-2 rounded-[12px] bg-[#F5F5F7] p-3">
+              <form onSubmit={handleReportSubmit} className="mt-2.5 space-y-2 rounded-[12px] bg-[#F2F2F7] dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] p-3">
                 <select
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
-                  className="w-full rounded-[8px] border border-black/[0.08] bg-white px-3 py-2 text-[12px]"
+                  className="w-full rounded-[8px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] px-3 py-2 text-[12px] text-[#111111] dark:text-white focus:border-[#007AFF] dark:focus:border-[#0A84FF] focus:outline-none"
                 >
                   <option>Inaccurate listing</option>
                   <option>Suspected fraud</option>
@@ -814,11 +814,11 @@ export function ProductPage() {
                   onChange={(e) => setReportDetails(e.target.value)}
                   rows={2}
                   placeholder={t(locale, 'reportDetails')}
-                  className="w-full rounded-[8px] border border-black/[0.08] bg-white px-3 py-2 text-[12px]"
+                  className="w-full rounded-[8px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] px-3 py-2 text-[12px] text-[#111111] dark:text-white placeholder:text-[#8E8E93] focus:border-[#007AFF] dark:focus:border-[#0A84FF] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="rounded-[8px] bg-[#111111] px-4 py-2 text-[12px] font-semibold text-white cursor-pointer"
+                  className="rounded-[8px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] px-4 py-2 text-[12px] font-semibold text-white transition-colors cursor-pointer"
                 >
                   {t(locale, 'reportSend')}
                 </button>

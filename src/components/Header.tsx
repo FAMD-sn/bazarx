@@ -541,8 +541,8 @@ export function Header({ onOpenCatalog }: HeaderProps) {
           </button>
 
           <div className="relative flex-1 min-w-0">
-            <div className="flex w-full items-center h-10 md:h-11 rounded-[12px] bg-[#EFEFF4] dark:bg-white/[0.1] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C1E] focus-within:border-[#007AFF]/50 dark:focus-within:border-[#0A84FF]/60 transition-colors pl-3 pr-1.5 gap-2">
-              <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.75} />
+            <div className="flex w-full items-center h-10 md:h-11 rounded-[12px] bg-[#EFEFF4] dark:bg-white/[0.1] border border-transparent focus-within:bg-white dark:focus-within:bg-[#1C1C1E] focus-within:border-[#007AFF] dark:focus-within:border-[#0A84FF] focus-within:ring-2 focus-within:ring-[#007AFF]/15 dark:focus-within:ring-[#0A84FF]/25 transition-all pl-3 pr-1.5 gap-1.5">
+              <Search className="h-[18px] w-[18px] text-[#6E737D] dark:text-[#98989D] shrink-0" strokeWidth={1.75} />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -558,7 +558,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 }}
                 onKeyDown={handleSearchKeyDown}
                 placeholder={t(locale, 'searchPlaceholder')}
-                className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111111] dark:text-white placeholder:text-[#8C919B] focus:outline-none min-w-0"
+                className="w-full bg-transparent text-[16px] sm:text-[14px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none min-w-0"
               />
               {query.length > 0 && (
                 <button
@@ -566,7 +566,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                   onClick={handleClearSearch}
                   aria-label={ux.clearSearch}
                   title={ux.clearSearch}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.08] dark:bg-white/[0.14] text-[#4B5563] dark:text-[#E5E7EB] hover:bg-black/[0.14] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/[0.07] dark:bg-white/[0.14] text-[#525866] dark:text-[#E5E5EA] hover:bg-black/[0.13] dark:hover:bg-white/[0.22] transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" strokeWidth={2.2} />
                 </button>
@@ -576,14 +576,27 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 onClick={() => setAiMode((v) => !v)}
                 title={t(locale, 'aiSearchBadge')}
                 aria-label={t(locale, 'aiSearchBadge')}
-                className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[38px] h-9 px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[34px] h-8 px-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   aiMode
                     ? 'bg-[#007AFF] text-white dark:bg-[#0A84FF]'
                     : 'text-[#6E737D] dark:text-[#98989D] hover:text-[#111114] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
                 }`}
               >
                 <Sparkles className="h-4 w-4" strokeWidth={1.75} />
-                <span className="hidden sm:inline">AI</span>
+              </button>
+              <button
+                type="submit"
+                className="hidden sm:inline-flex items-center justify-center rounded-[9px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] px-3.5 h-8 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                {locale === 'en'
+                  ? 'Search'
+                  : locale === 'tg'
+                    ? 'Ёфтан'
+                    : locale === 'uz-Latn'
+                      ? 'Qidirish'
+                      : locale === 'uz-Cyrl'
+                        ? 'Қидириш'
+                        : 'Найти'}
               </button>
             </div>
 
@@ -599,6 +612,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 onSelectSuggestion={handleSelectSuggestion}
                 onFillQuery={handleFillSuggestion}
                 onSelectProduct={handleSelectProductPreview}
+                onViewAllResults={() => submitQueryText(query)}
               />
             )}
           </div>

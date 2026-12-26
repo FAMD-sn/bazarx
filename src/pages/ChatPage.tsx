@@ -579,7 +579,7 @@ export function ChatPage() {
                         {c.lastMessagePreview || 'Новый диалог'}
                       </p>
                       {unread > 0 && (
-                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#FF2E4C] px-1.5 text-[10px] font-bold text-white tabular-nums">
+                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#FF3B30] px-1.5 text-[10px] font-bold text-white tabular-nums">
                           {unread > 99 ? '99+' : unread}
                         </span>
                       )}
