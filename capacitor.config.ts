@@ -11,15 +11,13 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#FFFFFF',
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 2000,
-      launchAutoHide: false,
-      backgroundColor: '#FFFFFF',
+      launchShowDuration: 0,
+      launchAutoHide: true,
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
       splashFullScreen: false,

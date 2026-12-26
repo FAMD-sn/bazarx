@@ -17,7 +17,7 @@ export function Footer() {
     .slice(0, 6);
 
   return (
-    <footer className="mt-12 border-t border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#111114] pb-24 md:pb-0">
+    <footer className="mt-12 border-t border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] pb-24 md:pb-0">
       <div className="mk-container py-8 md:py-10">
         {/* Clean 4-column Uzum-inspired footer structure */}
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">

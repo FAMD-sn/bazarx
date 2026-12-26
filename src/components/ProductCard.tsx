@@ -90,7 +90,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
         )}
 
         {product.isPromoted && (
-          <span className="absolute left-2 top-2 rounded-[6px] bg-[#FF2E4C] px-1.5 py-0.5 text-[10px] font-semibold tracking-tight text-white">
+          <span className="absolute left-2 top-2 rounded-[6px] bg-[#FF3B30] px-1.5 py-0.5 text-[10px] font-semibold tracking-tight text-white">
             {t(locale, 'adLabel')}
           </span>
         )}
@@ -99,10 +99,10 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
           type="button"
           onClick={handleToggleFav}
           aria-label={isFav ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}
-          className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 dark:bg-[#111114]/85 text-[#111111] dark:text-white hover:bg-white transition-transform active:scale-[0.9] cursor-pointer shadow-sm"
+          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/88 dark:bg-[#1C1C1E]/85 backdrop-blur-md text-[#111114] dark:text-white hover:bg-white transition-transform active:scale-[0.9] cursor-pointer shadow-sm ring-1 ring-black/[0.04] dark:ring-white/[0.1]"
         >
           <Heart
-            className={`h-[17px] w-[17px] ${isFav ? 'fill-[#FF2E4C] text-[#FF2E4C]' : ''}`}
+            className={`h-[17px] w-[17px] ${isFav ? 'fill-[#FF3B30] text-[#FF3B30]' : ''}`}
             strokeWidth={1.75}
           />
         </button>

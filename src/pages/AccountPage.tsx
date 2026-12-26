@@ -97,7 +97,7 @@ export function AccountPage() {
   return (
     <main className="mk-container py-5 sm:py-8 max-w-4xl space-y-6">
       {/* Profile Hero Card */}
-      <section className="mk-card p-5 sm:p-6 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08]">
+      <section className="mk-card p-5 sm:p-6 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08]">
         {user ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
@@ -164,10 +164,10 @@ export function AccountPage() {
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <Link
           to="/favorites"
-          className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
+          className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
         >
           <div className="space-y-1">
-            <Heart className="h-5 w-5 text-[#FF2E4C]" strokeWidth={1.9} />
+            <Heart className="h-5 w-5 text-[#FF3B30]" strokeWidth={1.9} />
             <h2 className="font-display text-[15px] font-bold text-[#111111] dark:text-white pt-1">
               {t(locale, 'navFavorites')}
             </h2>
@@ -180,7 +180,7 @@ export function AccountPage() {
 
         <Link
           to="/favorites?tab=cart"
-          className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
+          className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
         >
           <div className="space-y-1">
             <ShoppingBag className="h-5 w-5 text-[#111111] dark:text-white" strokeWidth={1.9} />
@@ -196,7 +196,7 @@ export function AccountPage() {
 
         <Link
           to="/chat"
-          className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
+          className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25 transition-colors flex items-start justify-between gap-3"
         >
           <div className="space-y-1">
             <MessageSquare className="h-5 w-5 text-[#0F8A43]" strokeWidth={1.9} />
@@ -214,7 +214,7 @@ export function AccountPage() {
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           <Link
             to="/chat"
-            className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3"
+            className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3"
           >
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -234,7 +234,7 @@ export function AccountPage() {
             <ChevronRight className="h-4 w-4 text-[#8C919B] shrink-0" />
           </Link>
 
-          <div className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
+          <div className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2">
                 <Bell className="h-5 w-5 shrink-0 text-[#111111] dark:text-white" />
@@ -242,7 +242,7 @@ export function AccountPage() {
                   {ux.accountNotifTitle}
                 </h2>
                 {unreadNotifications > 0 && (
-                  <span className="rounded-full bg-[#FF2E4C] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-[#FF3B30] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
                     {unreadNotifications}
                   </span>
                 )}
@@ -267,7 +267,7 @@ export function AccountPage() {
       )}
 
       {/* Preferences with round flags */}
-      <section className="mk-card p-5 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] space-y-4">
+      <section className="mk-card p-5 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-4">
         <h2 className="font-display text-[16px] font-bold text-[#111111] dark:text-white">
           {ux.accountPreferences}
         </h2>
@@ -277,7 +277,7 @@ export function AccountPage() {
             <label className="text-[12px] font-semibold text-[#6E737D] dark:text-[#A1A1AA]">
               Language
             </label>
-            <div className="flex items-center gap-2 h-11 rounded-[10px] border border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3">
+            <div className="flex items-center gap-2 h-11 rounded-[10px] border border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3">
               <FlagIcon code={flagCodeForLocale(locale)} size={18} />
               <select
                 value={locale}
@@ -306,7 +306,7 @@ export function AccountPage() {
                   className={`inline-flex h-11 items-center justify-center gap-1 rounded-[10px] border text-[12px] font-semibold cursor-pointer ${
                     countryFilter === code
                       ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
-                      : 'border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] text-[#111111] dark:text-white'
+                      : 'border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#111111] dark:text-white'
                   }`}
                 >
                   <FlagIcon code={code === 'ALL' ? 'all' : code === 'UZ' ? 'uz' : 'tg'} size={14} />
@@ -323,7 +323,7 @@ export function AccountPage() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-[10px] border border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] text-[13px] font-semibold text-[#111111] dark:text-white cursor-pointer"
+              className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-[10px] border border-black/[0.1] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[13px] font-semibold text-[#111111] dark:text-white cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {theme === 'dark' ? pwaCopy.lightTheme : pwaCopy.darkTheme}
@@ -352,7 +352,7 @@ export function AccountPage() {
         <div className="flex flex-col gap-3">
           <Link
             to="/app"
-            className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+            className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
           >
             <div className="flex items-center gap-3">
               <Smartphone className="h-5 w-5 text-[#111111] dark:text-white" />
@@ -366,7 +366,7 @@ export function AccountPage() {
           {isAdmin && (
             <Link
               to="/admin"
-              className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
+              className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 hover:border-black/20"
             >
               <div className="flex items-center gap-3">
                 <ShieldCheck className="h-5 w-5 text-[#0F8A43]" />

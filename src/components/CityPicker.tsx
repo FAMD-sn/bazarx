@@ -130,38 +130,38 @@ export function SearchableCitySelect({
             className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setOpen(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
+          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.08]">
-              <h3 className="font-display text-[16px] font-bold text-[#111111] dark:text-white">
+              <h3 className="font-display text-[16px] font-bold text-[#111114] dark:text-white">
                 {ordT(locale, 'citySelectPlaceholder')}
               </h3>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[#F0F1F4] text-[#111111] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EFEFF4] dark:bg-white/[0.1] text-[#111114] dark:text-white cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="p-3 border-b border-black/[0.05]">
-              <div className="flex items-center gap-2 rounded-[10px] bg-[#F0F1F4] px-3 h-10">
-                <Search className="w-4 h-4 text-[#6E737D] shrink-0" strokeWidth={1.75} />
+            <div className="p-3 border-b border-black/[0.05] dark:border-white/[0.08]">
+              <div className="flex items-center gap-2 rounded-[11px] bg-[#EFEFF4] dark:bg-white/[0.08] px-3 h-10">
+                <Search className="w-4 h-4 text-[#6E737D] dark:text-[#98989D] shrink-0" strokeWidth={1.75} />
                 <input
                   type="text"
                   autoFocus
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={ordT(locale, 'citySearchPlaceholder')}
-                  className="w-full bg-transparent text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none"
+                  className="w-full bg-transparent text-[15px] sm:text-[14px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none"
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
-                    className="text-[#8C919B] hover:text-[#111111] cursor-pointer"
+                    className="text-[#8E8E93] hover:text-[#111114] dark:hover:text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -178,7 +178,9 @@ export function SearchableCitySelect({
                     setOpen(false);
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
-                    !value ? 'bg-[#111111] text-white font-semibold' : 'hover:bg-[#F5F5F7] text-[#111111]'
+                    !value
+                      ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white font-semibold'
+                      : 'hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] text-[#111114] dark:text-white'
                   }`}
                 >
                   <span>{emptyLabel || ordT(locale, 'allCitiesLabel')}</span>
@@ -187,13 +189,13 @@ export function SearchableCitySelect({
               )}
 
               {filtered.length === 0 ? (
-                <p className="py-10 text-center text-[13px] text-[#8C919B]">
+                <p className="py-10 text-center text-[13px] text-[#8E8E93]">
                   {ordT(locale, 'cityNoMatches')}
                 </p>
               ) : (
                 filtered.map((region) => (
                   <div key={region.country} className="space-y-0.5">
-                    <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8C919B]">
+                    <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8E8E93]">
                       {pickLocalized(region.name, locale)} ({region.country})
                     </div>
                     {region.cities.map((city) => {
@@ -208,15 +210,15 @@ export function SearchableCitySelect({
                           }}
                           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[10px] text-left cursor-pointer transition-colors ${
                             active
-                              ? 'bg-[#111111] text-white'
-                              : 'hover:bg-[#F5F5F7] text-[#111111]'
+                              ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                              : 'hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] text-[#111114] dark:text-white'
                           }`}
                         >
                           <div className="min-w-0">
                             <div className={`text-[14px] truncate ${active ? 'font-semibold' : 'font-medium'}`}>
                               {pickLocalized(city.name, locale)}
                             </div>
-                            <div className={`text-[11px] truncate ${active ? 'text-white/65' : 'text-[#8C919B]'}`}>
+                            <div className={`text-[11px] truncate ${active ? 'text-white/75' : 'text-[#8E8E93]'}`}>
                               {city.region}
                             </div>
                           </div>
@@ -303,8 +305,8 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
               onClick={() => toggle(preset.slug)}
               className={`rounded-[9px] px-3 h-8 text-[12px] font-semibold cursor-pointer transition-colors ${
                 active
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-[#F0F1F4] text-[#111111] hover:bg-[#E5E7EB]'
+                  ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                  : 'bg-[#EFEFF4] dark:bg-white/[0.08] text-[#111114] dark:text-white hover:bg-[#E5E5EA] dark:hover:bg-white/[0.14]'
               }`}
             >
               {active ? '✓ ' : ''}
@@ -315,7 +317,7 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="rounded-[9px] border border-black/[0.12] bg-white px-3 h-8 text-[12px] font-semibold text-[#111111] hover:bg-[#F5F5F7] cursor-pointer"
+          className="rounded-[9px] border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] px-3 h-8 text-[12px] font-semibold text-[#111114] dark:text-white hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] cursor-pointer"
         >
           + {ordT(locale, 'citySelectPlaceholder')}
         </button>
@@ -328,21 +330,21 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
               key={slug}
               type="button"
               onClick={() => toggle(slug)}
-              className="inline-flex items-center gap-1 rounded-[8px] bg-[#0F8A43]/[0.08] text-[#0F8A43] px-2.5 py-1 text-[12px] font-semibold cursor-pointer hover:bg-[#0F8A43]/[0.14]"
+              className="inline-flex items-center gap-1 rounded-[8px] bg-[#0F8A43]/[0.08] dark:bg-[#34D399]/[0.14] text-[#0F8A43] dark:text-[#34D399] px-2.5 py-1 text-[12px] font-semibold cursor-pointer hover:bg-[#0F8A43]/[0.14]"
             >
               <span>{getCityLabel(regions, slug, locale)}</span>
               <X className="w-3 h-3" strokeWidth={2} />
             </button>
           ))}
           {value.length > 8 && (
-            <span className="text-[12px] font-semibold text-[#6E737D] tabular-nums">
+            <span className="text-[12px] font-semibold text-[#6E737D] dark:text-[#AEAEB2] tabular-nums">
               +{value.length - 8}
             </span>
           )}
           <button
             type="button"
             onClick={() => onChange([])}
-            className="text-[11px] font-medium text-[#8C919B] hover:text-[#111111] ml-1 cursor-pointer"
+            className="text-[11px] font-medium text-[#8E8E93] hover:text-[#111114] dark:hover:text-white ml-1 cursor-pointer"
           >
             {ordT(locale, 'clearSelection')}
           </button>
@@ -352,36 +354,36 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
       {open && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#16161B] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
+          <div className="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#1C1C1E] rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.12] shadow-2xl bz-sheet">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.08]">
               <div>
-                <h3 className="font-display text-[16px] font-bold text-[#111111]">
+                <h3 className="font-display text-[16px] font-bold text-[#111114] dark:text-white">
                   {ordT(locale, 'deliveryTitle')}
                 </h3>
-                <p className="text-[11px] text-[#8C919B] tabular-nums">
+                <p className="text-[11px] text-[#8E8E93] tabular-nums">
                   {ordT(locale, 'deliverySelectedCount')}: {value.length}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-[9px] bg-[#111111] text-white px-3.5 h-8 text-[12px] font-semibold cursor-pointer"
+                className="rounded-[9px] bg-[#007AFF] dark:bg-[#0A84FF] text-white px-3.5 h-8 text-[12px] font-semibold cursor-pointer"
               >
                 {ordT(locale, 'doneBtn')}
               </button>
             </div>
 
-            <div className="p-3 border-b border-black/[0.05]">
-              <div className="flex items-center gap-2 rounded-[10px] bg-[#F0F1F4] px-3 h-10">
-                <Search className="w-4 h-4 text-[#6E737D] shrink-0" strokeWidth={1.75} />
+            <div className="p-3 border-b border-black/[0.05] dark:border-white/[0.08]">
+              <div className="flex items-center gap-2 rounded-[11px] bg-[#EFEFF4] dark:bg-white/[0.08] px-3 h-10">
+                <Search className="w-4 h-4 text-[#6E737D] dark:text-[#98989D] shrink-0" strokeWidth={1.75} />
                 <input
                   type="text"
                   autoFocus
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={ordT(locale, 'citySearchPlaceholder')}
-                  className="w-full bg-transparent text-[14px] text-[#111111] placeholder:text-[#8C919B] focus:outline-none"
+                  className="w-full bg-transparent text-[15px] sm:text-[14px] text-[#111114] dark:text-white placeholder:text-[#8E8E93] focus:outline-none"
                 />
               </div>
             </div>
@@ -389,7 +391,7 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
             <div className="overflow-y-auto overscroll-contain flex-1 p-2 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] space-y-2">
               {filtered.map((region) => (
                 <div key={region.country} className="space-y-0.5">
-                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8C919B]">
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#8E8E93]">
                     {pickLocalized(region.name, locale)} ({region.country})
                   </div>
                   {region.cities.map((city) => {
@@ -400,14 +402,16 @@ export function DeliveryCitiesPicker({ value, onChange }: DeliveryCitiesPickerPr
                         type="button"
                         onClick={() => toggle(city.slug)}
                         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[10px] text-left cursor-pointer transition-colors ${
-                          active ? 'bg-[#0F8A43]/[0.1] text-[#0F8A43]' : 'hover:bg-[#F5F5F7] text-[#111111]'
+                          active
+                            ? 'bg-[#0F8A43]/[0.1] dark:bg-[#34D399]/[0.15] text-[#0F8A43] dark:text-[#34D399]'
+                            : 'hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] text-[#111114] dark:text-white'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="text-[14px] font-medium truncate">
                             {pickLocalized(city.name, locale)}
                           </div>
-                          <div className="text-[11px] text-[#8C919B] truncate">{city.region}</div>
+                          <div className="text-[11px] text-[#8E8E93] truncate">{city.region}</div>
                         </div>
                         {active && <Check className="w-4 h-4 shrink-0" strokeWidth={2} />}
                       </button>

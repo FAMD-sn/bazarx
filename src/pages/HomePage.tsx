@@ -158,10 +158,13 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [quickFilter, setQuickFilter] = useState<'ALL' | 'IN_STOCK' | 'UZ' | 'TJ'>('ALL');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [activeBanner, setActiveBanner] = useState(0);
   const touchStartX = useRef<number | null>(null);
+  const autoRetriedRef = useRef(false);
 
   const handleBannerTouchStart = (e: TouchEvent) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
@@ -210,13 +213,16 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
 
   useEffect(() => {
     let active = true;
+    let retryTimer: number | null = null;
     if (isStaticWithoutApi()) {
       setProducts([]);
       setStores([]);
+      setLoadError(true);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setLoadError(false);
     const params = new URLSearchParams({ limit: '24', sort: 'featured' });
     const effCountry =
       quickFilter === 'UZ' || quickFilter === 'TJ'
@@ -228,11 +234,13 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     if (cityFilter) params.set('city', cityFilter);
     if (quickFilter === 'IN_STOCK') params.set('availability', 'IN_STOCK');
 
-    const safeFetchJson = async <T,>(url: string): Promise<{ items: T[] }> => {
+    const safeFetchJson = async <T,>(url: string): Promise<{ items: T[]; ok: boolean }> => {
       const res = await fetch(apiUrl(url));
       const { isJson, data } = await safeParseJson<{ items?: T[] }>(res);
-      if (!res.ok || !isJson || !data || !Array.isArray(data.items)) return { items: [] };
-      return { items: data.items };
+      if (!res.ok || !isJson || !data || !Array.isArray(data.items)) {
+        return { items: [], ok: false };
+      }
+      return { items: data.items, ok: true };
     };
 
     Promise.all([
@@ -241,22 +249,46 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
     ])
       .then(([prodRes, storeRes]) => {
         if (!active) return;
+        if (!prodRes.ok) {
+          if (!autoRetriedRef.current) {
+            autoRetriedRef.current = true;
+            retryTimer = window.setTimeout(() => {
+              if (active) setRetryTick((n) => n + 1);
+            }, 2200);
+            return;
+          }
+          setProducts([]);
+          setStores([]);
+          setLoadError(true);
+          setLoading(false);
+          return;
+        }
+        autoRetriedRef.current = false;
         setProducts(prodRes.items);
         setStores(storeRes.items);
+        setLoadError(false);
+        setLoading(false);
       })
       .catch(() => {
         if (!active) return;
+        if (!autoRetriedRef.current) {
+          autoRetriedRef.current = true;
+          retryTimer = window.setTimeout(() => {
+            if (active) setRetryTick((n) => n + 1);
+          }, 2200);
+          return;
+        }
         setProducts([]);
         setStores([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        setLoadError(true);
+        setLoading(false);
       });
 
     return () => {
       active = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, [countryFilter, cityFilter, quickFilter]);
+  }, [countryFilter, cityFilter, quickFilter, retryTick]);
 
   // Dismiss mandatory startup animation only once products data AND visible images have settled
   const loaderDismissedRef = useRef(false);
@@ -384,7 +416,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
         {/* Desktop secondary promo card (hidden on phone so products stay immediately visible!) */}
         <Link
           to="/for-sellers"
-          className="hidden lg:flex lg:col-span-3 flex-col justify-between rounded-[20px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] p-5 hover:border-black/[0.15] dark:hover:border-white/[0.18] transition-colors"
+          className="hidden lg:flex lg:col-span-3 flex-col justify-between rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] p-5 hover:border-black/[0.15] dark:hover:border-white/[0.18] transition-colors"
         >
           <div className="space-y-2">
             <span className="text-[12px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
@@ -527,6 +559,51 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
+          </div>
+        ) : loadError ? (
+          <div className="mk-card rounded-[20px] p-6 sm:p-8 border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1">
+              <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#111114] dark:text-white">
+                {locale === 'en'
+                  ? 'Could not load listings'
+                  : locale === 'tg'
+                    ? 'Молҳо бор нашуданд'
+                    : locale === 'uz-Latn'
+                      ? 'Mahsulotlarni yuklab bo‘lmadi'
+                      : locale === 'uz-Cyrl'
+                        ? 'Маҳсулотларни юклаб бўлмади'
+                        : 'Не удалось загрузить товары'}
+              </h3>
+              <p className="max-w-lg text-[13px] sm:text-[14px] text-[#6E737D] dark:text-[#98989D] leading-relaxed">
+                {locale === 'en'
+                  ? 'Check your connection or wait a moment while the server wakes up.'
+                  : locale === 'tg'
+                    ? 'Пайвасти интернетро санҷед ё пас аз чанд сония дубора кӯшиш кунед.'
+                    : locale === 'uz-Latn'
+                      ? 'Internet ulanishini tekshiring yoki bir necha soniyadan so‘ng qayta urinib ko‘ring.'
+                      : locale === 'uz-Cyrl'
+                        ? 'Интернет уланишини текширинг ёки бир неча сониядан сўнг қайта уриниб кўринг.'
+                        : 'Проверьте интернет или подождите пару секунд, пока сервер ответит.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                autoRetriedRef.current = false;
+                setRetryTick((n) => n + 1);
+              }}
+              className="inline-flex items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[13px] font-semibold text-white hover:bg-[#0066D6] transition-colors whitespace-nowrap cursor-pointer shrink-0"
+            >
+              {locale === 'en'
+                ? 'Retry'
+                : locale === 'tg'
+                  ? 'Аз нав'
+                  : locale === 'uz-Latn'
+                    ? 'Qayta urinish'
+                    : locale === 'uz-Cyrl'
+                      ? 'Қайта уриниш'
+                      : 'Повторить'}
+            </button>
           </div>
         ) : (
           <div className="mk-card rounded-[20px] p-6 sm:p-8 border border-black/[0.06] dark:border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-6">

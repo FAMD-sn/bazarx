@@ -31,9 +31,9 @@ export function NotificationOptInBanner() {
     }
   });
 
-  // In native APK, prompt even guests politely so they receive reminders & promo/new-arrival alerts
+  // Match website 1:1 — keep the first screen calm for guests on both web and native app
   const showPushAsk = Boolean(
-    (isNative || user) &&
+    user &&
       pushSupported &&
       pushPermission === 'default' &&
       !pushSubscribed &&

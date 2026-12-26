@@ -466,7 +466,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
             placeholder={t(locale, 'priceFrom')}
-            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
           />
           <input
             type="number"
@@ -474,7 +474,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
             placeholder={t(locale, 'priceTo')}
-            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 text-[13px] text-[#111111] dark:text-white tabular-nums focus:outline-none focus:border-[#111111]/40 dark:focus:border-white/40"
           />
         </div>
       </div>
@@ -498,7 +498,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
                     className={`rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
                       active
                         ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
-                        : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25 dark:hover:border-white/30'
+                        : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25 dark:hover:border-white/30'
                     }`}
                   >
                     {pickLocalized(opt.label, locale)}
@@ -552,7 +552,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
               className={`rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium cursor-pointer transition-colors ${
                 condition === cond
                   ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
-                  : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7]'
+                  : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#374151] dark:text-[#E4E4E7]'
               }`}
             >
               {cond ? getConditionLabel(cond, locale) : ux.allCategories.split(' ')[0]}
@@ -576,7 +576,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
                 className={`inline-flex h-9 items-center justify-center gap-1 rounded-[8px] border text-[12px] font-semibold cursor-pointer transition-colors ${
                   countryFilter === code
                     ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
-                    : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#1E1E24] text-[#374151] dark:text-[#E4E4E7]'
+                    : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#374151] dark:text-[#E4E4E7]'
                 }`}
               >
                 <FlagIcon code={code === 'ALL' ? 'all' : code === 'UZ' ? 'uz' : 'tg'} size={13} />
@@ -607,7 +607,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
           <select
             value={currency}
             onChange={(e) => setCurrency(e.target.value)}
-            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
           >
             <option value="">{t(locale, 'allCurrencies')}</option>
             <option value="UZS">UZS</option>
@@ -622,7 +622,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
           <select
             value={availability}
             onChange={(e) => setAvailability(e.target.value)}
-            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#121216] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
+            className="w-full h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 text-[13px] text-[#111111] dark:text-white focus:outline-none"
           >
             <option value="">{ux.allCategories.split(' ')[0]}</option>
             <option value="IN_STOCK">{t(locale, 'inStock')}</option>
@@ -729,7 +729,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
           <button
             type="button"
             onClick={() => setMobileFilterOpen(true)}
-            className="lg:hidden inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#16161B] px-3.5 text-[13px] font-semibold text-[#111111] dark:text-white cursor-pointer"
+            className="lg:hidden inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] px-3.5 text-[13px] font-semibold text-[#111111] dark:text-white cursor-pointer"
           >
             <SlidersHorizontal className="h-4 w-4" />
             {ux.filtersTitle}
@@ -744,7 +744,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
             value={sort}
             onChange={(e) => setSort(e.target.value)}
             aria-label={t(locale, 'sortFeatured')}
-            className="h-10 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#16161B] px-3 text-[13px] font-semibold text-[#111111] dark:text-white focus:outline-none cursor-pointer"
+            className="h-10 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] px-3 text-[13px] font-semibold text-[#111111] dark:text-white focus:outline-none cursor-pointer"
           >
             <option value="featured">{t(locale, 'sortFeatured')}</option>
             <option value="popular">{t(locale, 'sortPopular')}</option>
@@ -764,7 +764,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
               key={sub.id}
               type="button"
               onClick={() => selectSubcategory(sub.slug)}
-              className="shrink-0 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] px-3.5 py-2 text-[13px] font-medium text-[#111111] dark:text-white hover:border-[#111111] dark:hover:border-white transition-colors cursor-pointer whitespace-nowrap"
+              className="shrink-0 rounded-[10px] border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] px-3.5 py-2 text-[13px] font-medium text-[#111111] dark:text-white hover:border-[#111111] dark:hover:border-white transition-colors cursor-pointer whitespace-nowrap"
             >
               {pickLocalized(sub.name, locale)}
             </button>
@@ -781,7 +781,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
               className={`shrink-0 rounded-[10px] border px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 subsubcategory === ssub.slug
                   ? 'border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#111111]'
-                  : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25'
+                  : 'border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] text-[#374151] dark:text-[#E4E4E7] hover:border-black/25'
               }`}
             >
               {pickLocalized(ssub.name, locale)}
@@ -810,7 +810,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
 
       {/* Main 12-col layout with wider, clean Filter Sidebar (lg:col-span-3) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-        <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[112px] mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#16161B] max-h-[calc(100vh-132px)] overflow-y-auto">
+        <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[112px] mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] max-h-[calc(100vh-132px)] overflow-y-auto">
           {filterPanelContent}
         </aside>
 
@@ -837,7 +837,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
             </div>
           ) : items.length === 0 ? (
             /* Clean Empty State: ONLY Reset Filters & Go Home (NO "List your product" CTA!) */
-            <div className="mk-card p-10 sm:p-14 text-center flex flex-col items-center border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#16161B]">
+            <div className="mk-card p-10 sm:p-14 text-center flex flex-col items-center border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E]">
               <EmptyStateSvg className="w-20 h-20 mb-4" />
               <h2 className="font-display text-[20px] font-bold text-[#111111] dark:text-white">
                 {apiUnavailable ? t(locale, 'authErrorDefault') : ux.emptyNoMatchTitle}
@@ -846,17 +846,28 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
                 {apiUnavailable ? t(locale, 'noResultsDesc') : ux.emptyNoMatchSub}
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[#111111] dark:bg-white px-5 text-[14px] font-semibold text-white dark:text-[#111111] hover:bg-[#262626] dark:hover:bg-[#E5E7EB] transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  {ux.resetFilters}
-                </button>
+                {apiUnavailable ? (
+                  <button
+                    type="button"
+                    onClick={() => void fetchProducts()}
+                    className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 text-[14px] font-semibold text-white hover:bg-[#0066D6] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    {locale === 'en' ? 'Retry' : locale === 'tg' ? 'Аз нав' : 'Повторить'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 text-[14px] font-semibold text-white hover:bg-[#0066D6] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    {ux.resetFilters}
+                  </button>
+                )}
                 <Link
                   to="/"
-                  className="inline-flex h-11 items-center justify-center rounded-[12px] border border-black/[0.12] dark:border-white/[0.16] bg-white dark:bg-[#1E1E24] px-5 text-[14px] font-semibold text-[#111111] dark:text-white hover:bg-[#F5F5F7] dark:hover:bg-white/[0.08] transition-colors"
+                  className="inline-flex h-11 items-center justify-center rounded-[12px] border border-black/[0.12] dark:border-white/[0.16] bg-white dark:bg-[#2C2C2E] px-5 text-[14px] font-semibold text-[#111114] dark:text-white hover:bg-[#F2F2F7] dark:hover:bg-white/[0.08] transition-colors"
                 >
                   {ux.goHome}
                 </Link>
@@ -892,7 +903,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
           onClick={() => setMobileFilterOpen(false)}
         >
           <div
-            className="w-full max-w-[340px] h-full bg-white dark:bg-[#16161B] p-5 overflow-y-auto shadow-2xl space-y-4 bz-enter"
+            className="w-full max-w-[340px] h-full bg-white dark:bg-[#1C1C1E] p-5 overflow-y-auto shadow-2xl space-y-4 bz-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-end">
@@ -906,7 +917,7 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
               </button>
             </div>
             {filterPanelContent}
-            <div className="sticky bottom-0 pt-3 pb-safe bg-white dark:bg-[#16161B] border-t border-black/[0.06] dark:border-white/[0.08]">
+            <div className="sticky bottom-0 pt-3 pb-safe bg-white dark:bg-[#1C1C1E] border-t border-black/[0.06] dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}

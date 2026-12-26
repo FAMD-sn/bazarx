@@ -22,6 +22,8 @@ export function CategoryPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   const allCategories = meta?.categories || [];
   const category = allCategories.find((c) => c.slug === slug);
@@ -38,11 +40,13 @@ export function CategoryPage() {
       setProducts([]);
       setTotal(0);
       setTotalPages(1);
+      setLoadError(true);
       setLoading(false);
       return;
     }
     let active = true;
     setLoading(true);
+    setLoadError(false);
     const sp = new URLSearchParams({
       category: slug,
       page: String(page),
@@ -52,13 +56,20 @@ export function CategoryPage() {
     if (countryFilter !== 'ALL') sp.set('country', countryFilter);
 
     fetch(apiUrl(`/api/products?${sp.toString()}`))
-      .then((r) => safeParseJson<{ items?: ProductItem[]; total?: number; totalPages?: number }>(r))
-      .then(({ isJson, data }) => {
+      .then(async (r) => {
+        const parsed = await safeParseJson<{ items?: ProductItem[]; total?: number; totalPages?: number }>(r);
         if (!active) return;
-        setProducts(isJson && data && Array.isArray(data.items) ? data.items : []);
-        setTotal(isJson && data && typeof data.total === 'number' ? data.total : 0);
+        if (!r.ok || !parsed.isJson || !parsed.data || !Array.isArray(parsed.data.items)) {
+          setProducts([]);
+          setTotal(0);
+          setTotalPages(1);
+          setLoadError(true);
+          return;
+        }
+        setProducts(parsed.data.items);
+        setTotal(typeof parsed.data.total === 'number' ? parsed.data.total : parsed.data.items.length);
         setTotalPages(
-          isJson && data && typeof data.totalPages === 'number' ? Math.max(1, data.totalPages) : 1
+          typeof parsed.data.totalPages === 'number' ? Math.max(1, parsed.data.totalPages) : 1
         );
       })
       .catch(() => {
@@ -66,6 +77,7 @@ export function CategoryPage() {
           setProducts([]);
           setTotal(0);
           setTotalPages(1);
+          setLoadError(true);
         }
       })
       .finally(() => {
@@ -75,7 +87,7 @@ export function CategoryPage() {
     return () => {
       active = false;
     };
-  }, [slug, activeSubSlug, countryFilter, page]);
+  }, [slug, activeSubSlug, countryFilter, page, retryTick]);
 
   const handlePageChange = (nextPage: number) => {
     const next = new URLSearchParams(searchParams);
@@ -86,27 +98,27 @@ export function CategoryPage() {
 
   return (
     <main className="mk-container py-4 sm:py-6 space-y-4">
-      <nav className="flex items-center gap-1.5 text-[12px] text-[#6E737D]">
-        <Link to="/" className="hover:text-[#111111]">{t(locale, 'navHome')}</Link>
+      <nav className="flex items-center gap-1.5 text-[12px] text-[#6E737D] dark:text-[#98989D]">
+        <Link to="/" className="hover:text-[#111114] dark:hover:text-white">{t(locale, 'navHome')}</Link>
         <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-        <Link to="/catalog" className="hover:text-[#111111]">{t(locale, 'navCatalog')}</Link>
+        <Link to="/catalog" className="hover:text-[#111114] dark:hover:text-white">{t(locale, 'navCatalog')}</Link>
         <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-        <span className="font-semibold text-[#111111]">
+        <span className="font-semibold text-[#111114] dark:text-white">
           {category ? pickLocalized(category.name, locale) : slug}
         </span>
       </nav>
 
-      {/* Clean White Editorial Category Header */}
-      <section className="rounded-[20px] bg-white border border-black/[0.05] p-5 sm:p-7 flex items-center justify-between gap-6">
+      {/* Clean Editorial Category Header */}
+      <section className="rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08] p-5 sm:p-7 flex items-center justify-between gap-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-[24px] sm:text-[32px] font-extrabold text-[#111111] leading-tight">
+          <h1 className="font-display text-[24px] sm:text-[32px] font-extrabold text-[#111114] dark:text-white leading-tight">
             {category ? pickLocalized(category.name, locale) : slug}
           </h1>
-          <p className="text-[13px] text-[#8C919B] tabular-nums">
+          <p className="text-[13px] text-[#8E8E93] tabular-nums">
             {total} {t(locale, 'itemsCount')}
           </p>
         </div>
-        <div className="h-20 w-20 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-[16px] bg-[#F0F1F4]">
+        <div className="h-20 w-20 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-[16px] bg-[#EFEFF4] dark:bg-[#2C2C2E]">
           <img
             src={visual.image}
             alt={category ? pickLocalized(category.name, locale) : slug}
@@ -123,8 +135,8 @@ export function CategoryPage() {
             onClick={() => setSearchParams({})}
             className={`shrink-0 rounded-full px-3.5 h-9 text-[13px] font-semibold transition-colors cursor-pointer ${
               !activeSubSlug
-                ? 'bg-[#111111] text-white'
-                : 'bg-white border border-black/[0.06] text-[#6E737D] hover:text-[#111111]'
+                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                : 'bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.1] text-[#6E737D] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-white'
             }`}
           >
             {t(locale, 'viewAll')}
@@ -136,8 +148,8 @@ export function CategoryPage() {
               onClick={() => setSearchParams({ subcategory: sub.slug })}
               className={`shrink-0 rounded-full px-3.5 h-9 text-[13px] font-semibold transition-colors cursor-pointer ${
                 activeSubSlug === sub.slug
-                  ? 'bg-[#111111] text-white'
-                  : 'bg-white border border-black/[0.06] text-[#6E737D] hover:text-[#111111]'
+                  ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                  : 'bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.1] text-[#6E737D] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-white'
               }`}
             >
               {pickLocalized(sub.name, locale)}
@@ -172,16 +184,56 @@ export function CategoryPage() {
             onPageChange={handlePageChange}
           />
         </>
+      ) : loadError ? (
+        <div className="mk-card p-8 text-center flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08]">
+          <h3 className="font-display text-[18px] font-bold text-[#111114] dark:text-white">
+            {locale === 'en'
+              ? 'Could not load listings'
+              : locale === 'tg'
+                ? 'Молҳо бор нашуданд'
+                : locale === 'uz-Latn'
+                  ? 'Mahsulotlarni yuklab bo‘lmadi'
+                  : locale === 'uz-Cyrl'
+                    ? 'Маҳсулотларни юклаб бўлмади'
+                    : 'Не удалось загрузить товары'}
+          </h3>
+          <p className="mt-1 max-w-md text-[13px] text-[#6E737D] dark:text-[#98989D]">
+            {locale === 'en'
+              ? 'Check your connection or wait a moment while the server wakes up.'
+              : locale === 'tg'
+                ? 'Пайвасти интернетро санҷед ё пас аз чанд сония дубора кӯшиш кунед.'
+                : locale === 'uz-Latn'
+                  ? 'Internet ulanishini tekshiring yoki bir necha soniyadan so‘ng qayta urinib ko‘ring.'
+                  : locale === 'uz-Cyrl'
+                    ? 'Интернет уланишини текширинг ёки бир неча сониядан сўнг қайта уриниб кўринг.'
+                    : 'Проверьте интернет или подождите пару секунд, пока сервер ответит.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setRetryTick((n) => n + 1)}
+            className="mt-5 inline-flex items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[13px] font-semibold text-white cursor-pointer"
+          >
+            {locale === 'en'
+              ? 'Retry'
+              : locale === 'tg'
+                ? 'Аз нав'
+                : locale === 'uz-Latn'
+                  ? 'Qayta urinish'
+                  : locale === 'uz-Cyrl'
+                    ? 'Қайта уриниш'
+                    : 'Повторить'}
+          </button>
+        </div>
       ) : (
-        <div className="mk-card p-10 text-center flex flex-col items-center border border-black/[0.05]">
+        <div className="mk-card p-10 text-center flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
           <EmptyStateSvg className="w-20 h-20 mb-3" />
-          <h3 className="font-display text-[18px] font-bold text-[#111111]">
+          <h3 className="font-display text-[18px] font-bold text-[#111114] dark:text-white">
             {t(locale, 'cleanLaunchTitle')}
           </h3>
-          <p className="mt-1 max-w-md text-[13px] text-[#6E737D]">{t(locale, 'cleanLaunchDesc')}</p>
+          <p className="mt-1 max-w-md text-[13px] text-[#6E737D] dark:text-[#98989D]">{t(locale, 'cleanLaunchDesc')}</p>
           <Link
             to="/seller"
-            className="mt-5 inline-flex items-center justify-center rounded-[12px] bg-[#111111] px-5 h-11 text-[13px] font-semibold text-white"
+            className="mt-5 inline-flex items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[13px] font-semibold text-white"
           >
             {t(locale, 'cleanLaunchCta')}
           </Link>

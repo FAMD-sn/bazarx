@@ -1,7 +1,8 @@
 import { apiUrl, isStaticWithoutApi } from './api';
+import { isNativePlatform } from './native';
 
 export function isPushSupported(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || isNativePlatform()) return false;
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
@@ -33,7 +34,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 let registrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 
 export function registerBazarxServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+  if (typeof window === 'undefined' || isNativePlatform() || !('serviceWorker' in navigator)) {
     return Promise.resolve(null);
   }
   if (!registrationPromise) {

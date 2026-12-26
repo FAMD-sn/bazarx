@@ -24,6 +24,8 @@ export function StorePage() {
   const [totalPages, setTotalPages] = useState(1);
   const PAGE_SIZE = 20;
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     setPage(1);
@@ -35,14 +37,17 @@ export function StorePage() {
       setProducts([]);
       setTotalProducts(0);
       setTotalPages(1);
+      setLoadError(true);
       setLoading(false);
       return;
     }
     let alive = true;
     setLoading(true);
+    setLoadError(false);
     fetch(apiUrl(`/api/stores/${slug}?page=${page}&limit=${PAGE_SIZE}`))
       .then(async (r) => {
-        if (!r.ok) throw new Error('Not found');
+        if (r.status === 404) return { notFound: true as const };
+        if (!r.ok) throw new Error('Network error');
         const { isJson, data } = await safeParseJson<{
           store?: StoreSummary;
           products?: ProductItem[];
@@ -50,20 +55,30 @@ export function StorePage() {
           totalPages?: number;
         }>(r);
         if (!isJson || !data) throw new Error('Invalid response');
-        return data;
+        return { notFound: false as const, data };
       })
       .then((res) => {
         if (!alive) return;
-        setStore(res.store || null);
-        const list = res.products || [];
+        if (res.notFound) {
+          setStore(null);
+          setProducts([]);
+          setTotalProducts(0);
+          setTotalPages(1);
+          return;
+        }
+        setStore(res.data.store || null);
+        const list = res.data.products || [];
         setProducts(list);
         setTotalProducts(
-          typeof res.totalProducts === 'number' ? res.totalProducts : list.length
+          typeof res.data.totalProducts === 'number' ? res.data.totalProducts : list.length
         );
-        setTotalPages(typeof res.totalPages === 'number' ? Math.max(1, res.totalPages) : 1);
+        setTotalPages(typeof res.data.totalPages === 'number' ? Math.max(1, res.data.totalPages) : 1);
       })
       .catch(() => {
-        if (alive) setStore(null);
+        if (alive) {
+          setStore(null);
+          setLoadError(true);
+        }
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -71,11 +86,11 @@ export function StorePage() {
     return () => {
       alive = false;
     };
-  }, [slug, page]);
+  }, [slug, page, retryTick]);
 
   if (loading) {
     return (
-      <main className="mk-container py-8 text-[14px] text-[#6E737D]">
+      <main className="mk-container py-8 text-[14px] text-[#6E737D] dark:text-[#98989D]">
         {t(locale, 'loading')}
       </main>
     );
@@ -84,9 +99,26 @@ export function StorePage() {
   if (!store) {
     return (
       <main className="mk-container py-16 text-center max-w-xl">
-        <div className="mk-card p-10 flex flex-col items-center border border-black/[0.05]">
+        <div className="mk-card p-10 flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
           <EmptyStateSvg className="w-20 h-20 mb-3" />
-          <p className="font-display text-[18px] font-bold text-[#111111]">{t(locale, 'storeNotFound')}</p>
+          <p className="font-display text-[18px] font-bold text-[#111114] dark:text-white">
+            {loadError
+              ? locale === 'en'
+                ? 'Could not load store'
+                : locale === 'tg'
+                  ? 'Мағоза бор нашуд'
+                  : 'Не удалось загрузить магазин'
+              : t(locale, 'storeNotFound')}
+          </p>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => setRetryTick((n) => n + 1)}
+              className="mt-5 inline-flex items-center justify-center rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[13px] font-semibold text-white cursor-pointer"
+            >
+              {locale === 'en' ? 'Retry' : locale === 'tg' ? 'Аз нав' : 'Повторить'}
+            </button>
+          )}
         </div>
       </main>
     );
@@ -121,18 +153,18 @@ export function StorePage() {
 
   return (
     <main className="mk-container py-4 sm:py-6 space-y-6">
-      <section className="rounded-[20px] bg-white border border-black/[0.06] p-5 sm:p-7 space-y-5">
+      <section className="rounded-[20px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] p-5 sm:p-7 space-y-5">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#6E737D]">
-              <span className="inline-flex items-center gap-1 font-medium text-[#111111]">
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#6E737D] dark:text-[#98989D]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#111114] dark:text-white">
                 <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
                 {store.country} · {getCityLabel(meta?.regions || [], store.city, locale)}
               </span>
               {store.verificationStatus === 'VERIFIED' && (
                 <>
                   <span>·</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#0F8A43]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#0F8A43] dark:text-[#34D399]">
                     <BadgeCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                     {t(locale, 'verifiedStore')}
                   </span>
@@ -143,13 +175,13 @@ export function StorePage() {
                 {products.length} {t(locale, 'itemsCount')}
               </span>
             </div>
-            <h1 className="font-display text-[26px] sm:text-[32px] font-extrabold text-[#111111] leading-tight">
+            <h1 className="font-display text-[26px] sm:text-[32px] font-extrabold text-[#111114] dark:text-white leading-tight">
               {store.name}
             </h1>
-            <p className="text-[14px] text-[#6E737D] leading-relaxed">
+            <p className="text-[14px] text-[#6E737D] dark:text-[#AEAEB2] leading-relaxed">
               {pickLocalized(store.description, locale)}
             </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[#6E737D] pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[#6E737D] dark:text-[#98989D] pt-0.5">
               {store.address && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.address}
@@ -160,16 +192,16 @@ export function StorePage() {
                   <Clock className="h-3.5 w-3.5" strokeWidth={1.75} /> {store.workingHours}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 text-[#111111]">
-                <Truck className="h-3.5 w-3.5 text-[#0F8A43]" strokeWidth={1.75} />
-                <span className="text-[#6E737D]">{ordT(locale, 'deliveryShownLabel')}:</span>
+              <span className="inline-flex items-center gap-1 text-[#111114] dark:text-white">
+                <Truck className="h-3.5 w-3.5 text-[#0F8A43] dark:text-[#34D399]" strokeWidth={1.75} />
+                <span className="text-[#6E737D] dark:text-[#98989D]">{ordT(locale, 'deliveryShownLabel')}:</span>
                 <span className="font-medium">
                   {formatDeliverySummary(meta?.regions || [], store.deliveryCities, locale)}
                 </span>
               </span>
             </div>
             {store.deliveryNote && (
-              <p className="text-[12px] text-[#6E737D]">{store.deliveryNote}</p>
+              <p className="text-[12px] text-[#6E737D] dark:text-[#98989D]">{store.deliveryNote}</p>
             )}
           </div>
 
@@ -179,19 +211,19 @@ export function StorePage() {
             aria-label={t(locale, 'addToFavorites')}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[12px] px-4 h-11 text-[13px] font-semibold cursor-pointer shrink-0 transition-colors border ${
               isFavStore
-                ? 'border-[#FF2E4C]/35 bg-[#FF2E4C]/5 text-[#FF2E4C]'
-                : 'border-black/[0.08] bg-[#F5F5F7] text-[#111111] hover:bg-[#ECEEF2]'
+                ? 'border-[#FF3B30]/35 bg-[#FF3B30]/[0.08] text-[#FF3B30]'
+                : 'border-black/[0.08] dark:border-white/[0.12] bg-[#F2F2F7] dark:bg-white/[0.08] text-[#111114] dark:text-white hover:bg-[#E5E5EA] dark:hover:bg-white/[0.14]'
             }`}
           >
             <Heart
-              className={`h-4 w-4 ${isFavStore ? 'fill-[#FF2E4C] text-[#FF2E4C]' : ''}`}
+              className={`h-4 w-4 ${isFavStore ? 'fill-[#FF3B30] text-[#FF3B30]' : ''}`}
               strokeWidth={1.75}
             />
             <span>{isFavStore ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}</span>
           </button>
         </div>
 
-        <div className="border-t border-black/[0.06] pt-4 space-y-2">
+        <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-4 space-y-2">
           <ContactChannels
             contacts={store.contacts}
             onOpenChat={handleOpenChat}
@@ -204,18 +236,18 @@ export function StorePage() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-[20px] font-extrabold text-[#111111]">
+          <h2 className="font-display text-[20px] font-extrabold text-[#111114] dark:text-white">
             {t(locale, 'productsInStore')}
           </h2>
-          <span className="text-[13px] text-[#8C919B] tabular-nums">
+          <span className="text-[13px] text-[#8E8E93] tabular-nums">
             {totalProducts} {t(locale, 'itemsCount')}
           </span>
         </div>
 
         {products.length === 0 ? (
-          <div className="mk-card flex flex-col items-center py-10 text-center border border-black/[0.05]">
+          <div className="mk-card flex flex-col items-center py-10 text-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
             <EmptyStateSvg className="w-20 h-20 mb-3" />
-            <p className="text-[13px] text-[#6E737D]">{t(locale, 'sellerProductsEmpty')}</p>
+            <p className="text-[13px] text-[#6E737D] dark:text-[#98989D]">{t(locale, 'sellerProductsEmpty')}</p>
           </div>
         ) : (
           <>

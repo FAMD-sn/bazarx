@@ -59,7 +59,7 @@ const COPY: Record<
 };
 
 export function NativeBridge() {
-  const { authReady, theme, locale, toast, refreshMeta } = useApp();
+  const { theme, locale, toast, refreshMeta } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const copy = COPY[locale] || COPY.ru;
@@ -75,18 +75,24 @@ export function NativeBridge() {
     pathnameRef.current = location.pathname;
   }, [location.pathname]);
 
-  // 1. Hide native SplashScreen cleanly after initial auth check completes (or max 1.8s)
+  // 1. Hand off from the native Android OS splash immediately on first painted frame
+  //    and restart the WebView SVG intro animation so it always plays cleanly from 0.00s.
   useEffect(() => {
     if (!isNativePlatform()) return;
-    if (authReady) {
-      void hideSplashScreen();
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void hideSplashScreen();
-    }, 1800);
-    return () => window.clearTimeout(timer);
-  }, [authReady]);
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        void hideSplashScreen();
+        const loader = (window as unknown as { bazarxLoader?: { restart?: () => void } }).bazarxLoader;
+        loader?.restart?.();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, []);
 
   // 2. Sync Android StatusBar with light/dark theme
   useEffect(() => {
@@ -248,7 +254,7 @@ export function NativeBridge() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#F5F5F7] dark:bg-[#0B0B0D] px-6 text-center pt-safe pb-safe"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#F2F2F7] dark:bg-[#000000] px-6 text-center pt-safe pb-safe"
       role="alertdialog"
       aria-modal="true"
     >

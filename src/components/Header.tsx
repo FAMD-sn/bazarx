@@ -199,9 +199,9 @@ export function Header({ onOpenCatalog }: HeaderProps) {
   };
 
   return (
-    <header className="relative md:sticky md:top-0 z-40 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#111114] md:bg-white/[0.92] md:dark:bg-[#111114]/[0.92] md:backdrop-blur-xl">
+    <header className="relative md:sticky md:top-0 z-40 pt-safe border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] md:bg-white/[0.92] md:dark:bg-[#1C1C1E]/[0.92] md:backdrop-blur-xl">
       {/* Slim Utility Bar: Country Flags + Separated Seller Link + Language Flag */}
-      <div className="hidden sm:block border-b border-black/[0.05] dark:border-white/[0.06] bg-[#F5F5F7]/80 dark:bg-[#0B0B0D]/80">
+      <div className="hidden sm:block border-b border-black/[0.05] dark:border-white/[0.06] bg-[#F2F2F7]/80 dark:bg-[#000000]/80">
         <div className="mk-container flex h-8 items-center justify-between text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
           <div className="flex items-center gap-3">
             <button
@@ -432,7 +432,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
               {t(locale, 'navFavorites')}
             </span>
             {favoriteIds.length > 0 && (
-              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
+              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[10px] font-bold text-white tabular-nums">
                 {favoriteIds.length > 99 ? '99+' : favoriteIds.length}
               </span>
             )}
@@ -440,24 +440,24 @@ export function Header({ onOpenCatalog }: HeaderProps) {
 
           <Link
             to="/chat"
-            className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[56px]"
+            className="flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111114] dark:text-white hover:bg-[#EFEFF4] dark:hover:bg-white/[0.08] transition-colors min-w-[56px]"
           >
             <MessageSquare className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#AEAEB2] mt-0.5 whitespace-nowrap">
               {t(locale, 'navChat')}
             </span>
           </Link>
 
           <Link
             to="/favorites?tab=cart"
-            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111111] dark:text-white hover:bg-[#F0F1F4] dark:hover:bg-white/[0.08] transition-colors min-w-[60px]"
+            className="relative flex flex-col items-center justify-center rounded-[12px] px-2.5 py-1.5 text-[#111114] dark:text-white hover:bg-[#EFEFF4] dark:hover:bg-white/[0.08] transition-colors min-w-[60px]"
           >
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#A1A1AA] mt-0.5 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-[#6E737D] dark:text-[#AEAEB2] mt-0.5 whitespace-nowrap">
               {ux.cartTitle}
             </span>
             {cartCount > 0 && (
-              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF2E4C] px-1 text-[10px] font-bold text-white tabular-nums">
+              <span className="absolute top-1 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[10px] font-bold text-white tabular-nums">
                 {cartCount > 99 ? '99+' : cartCount}
               </span>
             )}
@@ -509,7 +509,7 @@ export function Header({ onOpenCatalog }: HeaderProps) {
             className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setCitySheetOpen(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#16161B] overflow-hidden shadow-2xl bz-sheet">
+          <div className="relative z-10 w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#1C1C1E] overflow-hidden shadow-2xl bz-sheet">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20 sm:hidden" aria-hidden="true" />
 
             {/* Sheet Header */}

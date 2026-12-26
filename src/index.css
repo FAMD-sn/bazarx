@@ -134,7 +134,7 @@ html:not(.dark) .text-\[\#6E737D\] {
 
 /* Clean neutral dark-mode surface & contrast bridge across all pages & portals */
 html.dark .bg-white {
-  background-color: #141417;
+  background-color: #1c1c1e;
 }
 html.dark .bg-white\/\[0\.88\],
 html.dark .bg-white\/\[0\.92\],
@@ -142,18 +142,19 @@ html.dark .bg-white\/95,
 html.dark .bg-white\/90,
 html.dark .bg-white\/85,
 html.dark .bg-white\/80 {
-  background-color: rgba(20, 20, 23, 0.92);
+  background-color: rgba(28, 28, 30, 0.92);
 }
 html.dark .bg-white\/70,
 html.dark .bg-white\/60 {
-  background-color: rgba(28, 28, 34, 0.78);
+  background-color: rgba(44, 44, 46, 0.78);
 }
 html.dark .bg-\[\#F5F5F7\],
 html.dark .bg-\[\#F5F5F7\]\/70,
 html.dark .bg-\[\#F5F5F7\]\/60,
 html.dark .bg-\[\#F5F5F7\]\/50,
-html.dark .bg-\[\#f5f5f7\] {
-  background-color: #0e0e12;
+html.dark .bg-\[\#f5f5f7\],
+html.dark .bg-\[\#F2F2F7\] {
+  background-color: #000000;
 }
 html.dark .bg-\[\#F0F1F4\],
 html.dark .bg-\[\#F0F1F4\]\/60,
@@ -166,11 +167,11 @@ html.dark .bg-slate-50\/80,
 html.dark .bg-slate-50\/70,
 html.dark .bg-neutral-50,
 html.dark .bg-neutral-100 {
-  background-color: #1d1d24;
+  background-color: #2c2c2e;
 }
 html.dark .bg-slate-100,
 html.dark .bg-neutral-200 {
-  background-color: #272730;
+  background-color: #3a3a3c;
 }
 html.dark .bg-black\/\[0\.04\],
 html.dark .bg-black\/\[0\.05\],

@@ -164,14 +164,14 @@ export function ProductPage() {
   if (!product) {
     return (
       <main className="mk-container py-16 text-center max-w-xl">
-        <div className="mk-card p-10 flex flex-col items-center border border-black/[0.05]">
+        <div className="mk-card p-10 flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
           <EmptyStateSvg className="w-20 h-20 mb-3" />
-          <h1 className="font-display text-[20px] font-bold text-[#111111]">
+          <h1 className="font-display text-[20px] font-bold text-[#111114] dark:text-white">
             {t(locale, 'productNotFound')}
           </h1>
           <Link
             to="/catalog"
-            className="mt-5 rounded-[12px] bg-[#111111] px-5 h-11 text-[14px] font-semibold text-white inline-flex items-center"
+            className="mt-5 rounded-[12px] bg-[#007AFF] dark:bg-[#0A84FF] px-5 h-11 text-[14px] font-semibold text-white inline-flex items-center"
           >
             {t(locale, 'heroCtaCatalog')}
           </Link>

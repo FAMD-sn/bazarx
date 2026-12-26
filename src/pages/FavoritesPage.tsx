@@ -188,7 +188,7 @@ export function FavoritesPage() {
               className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] px-4 h-10 text-[13px] font-semibold transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]'
-                  : 'bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.1] text-[#374151] dark:text-[#E4E4E7] hover:border-black/20'
+                  : 'bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] text-[#374151] dark:text-[#E4E4E7] hover:border-black/20'
               }`}
             >
               <Icon className="h-4 w-4" strokeWidth={1.85} />
@@ -222,7 +222,7 @@ export function FavoritesPage() {
         </div>
       ) : tab === 'cart' ? (
         cartProducts.length === 0 ? (
-          <div className="mk-card p-10 text-center flex flex-col items-center bg-white dark:bg-[#16161B] border border-black/[0.05] dark:border-white/[0.08]">
+          <div className="mk-card p-10 text-center flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
             <EmptyStateSvg className="w-20 h-20 mb-3" />
             <h2 className="font-display text-[18px] font-bold text-[#111111] dark:text-white">
               {ux.cartTitle}
@@ -245,11 +245,11 @@ export function FavoritesPage() {
                 return (
                   <div
                     key={item.id}
-                    className="mk-card p-3.5 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex gap-3"
+                    className="mk-card p-3.5 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex gap-3"
                   >
                     <Link
                       to={getProductPath(item)}
-                      className="h-24 w-24 shrink-0 overflow-hidden rounded-[12px] bg-[#F0F1F4] dark:bg-[#1E1E25]"
+                      className="h-24 w-24 shrink-0 overflow-hidden rounded-[12px] bg-[#EFEFF4] dark:bg-[#2C2C2E]"
                     >
                       {item.images?.[0] && (
                         <img
@@ -305,7 +305,7 @@ export function FavoritesPage() {
               })}
             </div>
 
-            <div className="mk-card p-5 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
+            <div className="mk-card p-5 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA]">
                   {ux.cartTitle} ({cartCount})
@@ -329,7 +329,7 @@ export function FavoritesPage() {
         )
       ) : tab === 'stores' ? (
         stores.length === 0 ? (
-          <div className="mk-card p-10 text-center bg-white dark:bg-[#16161B] text-[13px] text-[#6E737D]">
+          <div className="mk-card p-10 text-center bg-white dark:bg-[#1C1C1E] text-[13px] text-[#6E737D]">
             {t(locale, 'storesSavedEmpty')}
           </div>
         ) : (
@@ -338,7 +338,7 @@ export function FavoritesPage() {
               <Link
                 key={s.id}
                 to={`/store/${s.slug}`}
-                className="mk-card p-4 bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 transition-colors"
+                className="mk-card p-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 transition-colors"
               >
                 <p className="font-display text-[16px] font-bold text-[#111111] dark:text-white">{s.name}</p>
                 <p className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA] mt-0.5">{s.country} · {s.city}</p>
@@ -351,7 +351,7 @@ export function FavoritesPage() {
           const list = tab === 'favorites' ? favProducts : recentProducts;
           if (list.length === 0) {
             return (
-              <div className="mk-card p-10 text-center flex flex-col items-center bg-white dark:bg-[#16161B] border border-black/[0.05] dark:border-white/[0.08]">
+              <div className="mk-card p-10 text-center flex flex-col items-center bg-white dark:bg-[#1C1C1E] border border-black/[0.05] dark:border-white/[0.08]">
                 <EmptyStateSvg className="w-20 h-20 mb-3" />
                 <p className="text-[14px] text-[#6E737D] dark:text-[#A1A1AA]">
                   {tab === 'favorites' ? t(locale, 'favoritesEmptyTitle') : t(locale, 'recentlyEmpty')}

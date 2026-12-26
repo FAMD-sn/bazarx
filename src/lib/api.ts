@@ -7,12 +7,21 @@ export const isGitHubPagesHost = (): boolean => {
   return window.location.hostname.endsWith('.github.io');
 };
 
+export const isNativeHost = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  const proto = window.location.protocol;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  return proto === 'capacitor:' || proto === 'ionic:' || (host === 'localhost' && window.location.port === '');
+};
+
 /**
- * True when deployed on static GitHub Pages without a configured external backend URL.
- * Prevents noisy 404/405 requests to non-existent /api/* routes on static hosting.
+ * True when deployed on static GitHub Pages or bundled Capacitor app without a configured external backend URL.
+ * Prevents noisy 404/405 requests to non-existent local /api/* routes.
  */
 export const isStaticWithoutApi = (): boolean => {
-  return !API_BASE_URL && isGitHubPagesHost();
+  return !API_BASE_URL && (isGitHubPagesHost() || isNativeHost());
 };
 
 export function apiUrl(path: string): string {
