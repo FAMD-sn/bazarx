@@ -36,7 +36,7 @@ import {
 import { ordT } from '../lib/orderI18n';
 import { buildClientOrderDraft } from '../lib/orderMessage';
 import { getUxCopy } from '../lib/sellerLandingI18n';
-import { getShortProductUrl } from '../lib/slug';
+import { getProductPath, getShortProductUrl } from '../lib/slug';
 import type { Locale, OrderInquiryItem, ProductItem } from '../lib/types';
 import { uxT } from '../lib/uxI18n';
 
@@ -143,8 +143,105 @@ export function ProductPage() {
 
   useEffect(() => {
     if (!product) return;
-    document.title = `${product.translations[locale]?.title || product.brand} — BAZARX`;
-  }, [product, locale]);
+    const text = product.translations[locale] || product.translations.ru || product.translations.en;
+    const title = (text?.title || product.brand || 'Товар').trim();
+    const cityLabel = product.city || product.store?.city || '';
+    const storeName = product.store?.name || 'BAZARX';
+    const fullTitle = `${title}${cityLabel ? ` — ${cityLabel}` : ''} | BAZARX`;
+    const priceLabel = formatMoney(product.price, product.currency, locale);
+    const rawDesc = (text?.description || '').replace(/\s+/g, ' ').trim();
+    const metaDesc = `Купить ${title} за ${priceLabel}${cityLabel ? ` в г. ${cityLabel}` : ''}. Магазин: ${storeName}. ${rawDesc}`.slice(0, 158);
+    const canonicalPath = getProductPath(product);
+    const origin =
+      typeof window !== 'undefined' && window.location.hostname && window.location.hostname !== 'localhost'
+        ? window.location.origin
+        : 'https://bazarx.dorosfamd.com';
+    const canonicalUrl = `${origin}${canonicalPath}`;
+    const validImages = (product.images || []).filter((u) => /^https:\/\//i.test(u));
+    const ogImage = validImages[0] || `${origin}/pwa-512x512.png`;
+
+    document.title = fullTitle;
+    const setMeta = (selector: string, attr: string, val: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute(attr, val);
+    };
+    setMeta('meta[name="description"]', 'content', metaDesc);
+    setMeta('meta[property="og:type"]', 'content', 'product');
+    setMeta('meta[property="og:title"]', 'content', fullTitle);
+    setMeta('meta[property="og:description"]', 'content', metaDesc);
+    setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+    setMeta('meta[property="og:image"]', 'content', ogImage);
+    setMeta('meta[name="twitter:title"]', 'content', fullTitle);
+    setMeta('meta[name="twitter:description"]', 'content', metaDesc);
+    setMeta('meta[name="twitter:image"]', 'content', ogImage);
+    setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+
+    const availMap: Record<string, string> = {
+      IN_STOCK: 'https://schema.org/InStock',
+      LIMITED: 'https://schema.org/LimitedAvailability',
+      PREORDER: 'https://schema.org/PreOrder',
+      OUT_OF_STOCK: 'https://schema.org/OutOfStock',
+    };
+    const ratingVal = liveReviewStats?.avgRating ?? product.avgRating ?? 0;
+    const reviewCnt = liveReviewStats?.reviewCount ?? product.reviewCount ?? 0;
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'BAZARX', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Каталог', item: `${origin}/catalog` },
+            { '@type': 'ListItem', position: 3, name: title, item: canonicalUrl },
+          ],
+        },
+        {
+          '@type': 'Product',
+          name: title,
+          description: rawDesc || metaDesc,
+          ...(validImages.length > 0 ? { image: validImages.slice(0, 5) } : {}),
+          ...(product.sku ? { sku: product.sku } : {}),
+          ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
+          offers: {
+            '@type': 'Offer',
+            url: canonicalUrl,
+            priceCurrency: product.currency,
+            price: product.price,
+            availability: availMap[product.availability] || 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/NewCondition',
+            seller: {
+              '@type': 'Organization',
+              name: storeName,
+            },
+          },
+          ...(reviewCnt > 0 && ratingVal > 0
+            ? {
+                aggregateRating: {
+                  '@type': 'AggregateRating',
+                  ratingValue: Number(ratingVal).toFixed(1),
+                  reviewCount: reviewCnt,
+                },
+              }
+            : {}),
+        },
+      ],
+    };
+
+    let script = document.getElementById('bazarx-dynamic-jsonld') as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'bazarx-dynamic-jsonld';
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(jsonLd);
+
+    return () => {
+      const existing = document.getElementById('bazarx-dynamic-jsonld');
+      if (existing) existing.remove();
+    };
+  }, [product, locale, liveReviewStats]);
 
   if (loading) {
     return (

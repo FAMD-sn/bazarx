@@ -129,6 +129,68 @@ export function StorePage() {
     []
   );
 
+  useEffect(() => {
+    if (!store) return;
+    const origin =
+      typeof window !== 'undefined' && window.location.hostname && window.location.hostname !== 'localhost'
+        ? window.location.origin
+        : 'https://bazarx.dorosfamd.com';
+    const canonicalUrl = `${origin}/store/${store.slug}`;
+    const fullTitle = `${store.name} — магазин на BAZARX${store.city ? ` (${store.city})` : ''}`;
+    const localizedDesc = store.description ? pickLocalized(store.description, locale) : '';
+    const metaDesc = (
+      localizedDesc ||
+      `Проверенный магазин ${store.name} на маркетплейсе BAZARX${store.city ? ` (${store.city})` : ''}.`
+    ).slice(0, 158);
+    const ogImage = `${origin}/pwa-512x512.png`;
+
+    document.title = fullTitle;
+    const setMeta = (selector: string, attr: string, val: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute(attr, val);
+    };
+    setMeta('meta[name="description"]', 'content', metaDesc);
+    setMeta('meta[property="og:title"]', 'content', fullTitle);
+    setMeta('meta[property="og:description"]', 'content', metaDesc);
+    setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+    setMeta('meta[property="og:image"]', 'content', ogImage);
+    setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+
+    const ratingVal = liveStats?.avgRating ?? store.avgRating ?? 0;
+    const reviewCnt = liveStats?.reviewCount ?? store.reviewCount ?? 0;
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Store',
+      name: store.name,
+      description: metaDesc,
+      url: canonicalUrl,
+      image: ogImage,
+      ...(reviewCnt > 0 && ratingVal > 0
+        ? {
+            aggregateRating: {
+              '@type': 'AggregateRating',
+              ratingValue: Number(ratingVal).toFixed(1),
+              reviewCount: reviewCnt,
+            },
+          }
+        : {}),
+    };
+
+    let script = document.getElementById('bazarx-dynamic-jsonld') as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'bazarx-dynamic-jsonld';
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(jsonLd);
+
+    return () => {
+      const existing = document.getElementById('bazarx-dynamic-jsonld');
+      if (existing) existing.remove();
+    };
+  }, [store, liveStats, locale]);
+
   if (loading) {
     return (
       <main className="mk-container py-6 sm:py-8 space-y-5">
