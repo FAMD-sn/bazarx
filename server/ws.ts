@@ -7,6 +7,7 @@ import type { ChatMessage, Conversation } from './types.ts';
 
 interface AuthedSocket extends WebSocket {
   userId?: string;
+  isAlive?: boolean;
   rooms: Set<string>;
 }
 
@@ -63,6 +64,7 @@ export function serializeConversationPayload(c: Conversation, viewerUserId: stri
 }
 
 export interface ChatWsOptions {
+  allowedOrigins?: Set<string>;
   onChatMessage?: (info: {
     recipientId: string;
     senderName: string;
@@ -72,9 +74,52 @@ export interface ChatWsOptions {
   }) => void;
 }
 
+const MAX_CONNECTIONS_PER_USER = 5;
+const AUTH_TIMEOUT_MS = 10_000;
+const HEARTBEAT_INTERVAL_MS = 45_000;
+
 export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
-  const wss = new WebSocketServer({ server, path: '/ws/chat' });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws/chat',
+    maxPayload: 512 * 1024, // 512 KB cap to prevent memory exhaustion
+    perMessageDeflate: false, // Avoid zlib CPU spikes on low-resource hosts
+    verifyClient: (info, done) => {
+      const origin = info.origin?.trim().replace(/\/+$/, '');
+      if (!origin || !opts?.allowedOrigins || opts.allowedOrigins.size === 0) {
+        done(true);
+        return;
+      }
+      if (opts.allowedOrigins.has(origin)) {
+        done(true);
+      } else {
+        done(false, 403, 'Origin not allowed');
+      }
+    },
+  });
   const clients = new Set<AuthedSocket>();
+
+  const heartbeat = setInterval(() => {
+    for (const client of clients) {
+      if (client.isAlive === false) {
+        clients.delete(client);
+        client.terminate();
+        continue;
+      }
+      client.isAlive = false;
+      try {
+        client.ping();
+      } catch {
+        clients.delete(client);
+        client.terminate();
+      }
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeat.unref?.();
+
+  wss.on('close', () => {
+    clearInterval(heartbeat);
+  });
 
   function isUserOnline(userId: string): boolean {
     for (const client of clients) {
@@ -146,9 +191,27 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
   wss.on('connection', (rawSocket) => {
     const ws = rawSocket as AuthedSocket;
     ws.rooms = new Set();
+    ws.isAlive = true;
     clients.add(ws);
 
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
+
+    const authTimer = setTimeout(() => {
+      if (!ws.userId) {
+        clients.delete(ws);
+        try {
+          ws.close(4001, 'Auth timeout');
+        } catch {
+          ws.terminate();
+        }
+      }
+    }, AUTH_TIMEOUT_MS);
+    authTimer.unref?.();
+
     ws.on('message', (buffer) => {
+      ws.isAlive = true;
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(buffer.toString()) as Record<string, unknown>;
@@ -163,10 +226,25 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
         const token = typeof msg.token === 'string' ? msg.token : '';
         const user = db.getUserByToken(token);
         if (!user) {
+          clearTimeout(authTimer);
           ws.send(JSON.stringify({ type: 'auth_error', error: 'Unauthorized' }));
           ws.close();
           return;
         }
+        // Cap concurrent sockets per user to prevent resource exhaustion
+        let existingCount = 0;
+        for (const c of clients) {
+          if (c !== ws && c.userId === user.id && c.readyState === WebSocket.OPEN) {
+            existingCount += 1;
+          }
+        }
+        if (existingCount >= MAX_CONNECTIONS_PER_USER) {
+          clearTimeout(authTimer);
+          ws.send(JSON.stringify({ type: 'error', error: 'Too many active sessions' }));
+          ws.close(4002, 'Too many connections');
+          return;
+        }
+        clearTimeout(authTimer);
         ws.userId = user.id;
         // Join all conversations belonging to this user
         for (const c of db.data.conversations) {
@@ -325,6 +403,7 @@ export function attachChatWebSocket(server: Server, opts?: ChatWsOptions) {
     });
 
     ws.on('close', () => {
+      clearTimeout(authTimer);
       clients.delete(ws);
     });
   });

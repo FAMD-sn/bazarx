@@ -275,32 +275,56 @@ export function requireRoles(allowed: UserRole[]) {
   };
 }
 
-const rateBuckets = new Map<string, number[]>();
+const rateBuckets = new Map<string, { hits: number[]; windowMs: number }>();
+const MAX_RATE_KEYS = 20_000;
+
+const ratePruneTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of rateBuckets) {
+    const alive = bucket.hits.filter((ts) => now - ts < bucket.windowMs);
+    if (alive.length === 0) {
+      rateBuckets.delete(key);
+    } else if (alive.length !== bucket.hits.length) {
+      bucket.hits = alive;
+    }
+  }
+}, 60_000);
+ratePruneTimer.unref?.();
+
+function consumeRateSlot(key: string, maxRequests: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = rateBuckets.get(key);
+  const recent = existing ? existing.hits.filter((ts) => now - ts < windowMs) : [];
+  if (recent.length >= maxRequests) {
+    const oldest = recent[0] || now;
+    const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
+    rateBuckets.set(key, { hits: recent, windowMs });
+    return { allowed: false, retryAfterSec };
+  }
+  if (!existing && rateBuckets.size >= MAX_RATE_KEYS) {
+    const firstKey = rateBuckets.keys().next().value;
+    if (firstKey !== undefined) rateBuckets.delete(firstKey);
+  }
+  recent.push(now);
+  rateBuckets.set(key, { hits: recent, windowMs });
+  return { allowed: true, retryAfterSec: 0 };
+}
 
 export function rateLimit(maxRequests: number, windowMs: number, keyPrefix: string) {
   return (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${keyPrefix}:${ip}`;
-    const now = Date.now();
-    const recent = (rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
-    if (recent.length >= maxRequests) {
+    const result = consumeRateSlot(`${keyPrefix}:${ip}`, maxRequests, windowMs);
+    if (!result.allowed) {
+      res.setHeader('Retry-After', String(result.retryAfterSec));
       res.status(429).json({ error: 'Too many requests. Please slow down.' });
       return;
     }
-    recent.push(now);
-    rateBuckets.set(key, recent);
     next();
   };
 }
 
 export function checkChatRateLimit(userId: string): boolean {
-  const key = `ws-chat:${userId}`;
-  const now = Date.now();
-  const recent = (rateBuckets.get(key) || []).filter((ts) => now - ts < 10_000);
-  if (recent.length >= 12) return false;
-  recent.push(now);
-  rateBuckets.set(key, recent);
-  return true;
+  return consumeRateSlot(`ws-chat:${userId}`, 12, 10_000).allowed;
 }
 
 export function generateSkuPrefix(email: string): string {

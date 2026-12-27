@@ -466,14 +466,38 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [token, user, apiFetch]
   );
 
-  const refreshMeta = useCallback(async () => {
+  const lastAuthRefreshRef = useRef<number>(0);
+  const lastNotifRefreshRef = useRef<number>(0);
+
+  const refreshMeta = useCallback(async (force = false) => {
     if (isStaticWithoutApi()) return;
+    const META_CACHE_KEY = 'bazarx_meta_cache_v1';
+    const META_TTL_MS = 5 * 60 * 1000;
+    if (!force) {
+      try {
+        const raw = window.sessionStorage.getItem(META_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { ts?: number; data?: AppMeta };
+          if (parsed?.ts && Date.now() - parsed.ts < META_TTL_MS && Array.isArray(parsed.data?.categories)) {
+            setMeta(parsed.data);
+            return;
+          }
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
     try {
       const res = await fetch(apiUrl('/api/meta'));
       const { isJson, data } = await safeParseJson<AppMeta>(res);
       if (!res.ok || !isJson || !data) return;
       if (Array.isArray(data.categories)) {
         setMeta(data);
+        try {
+          window.sessionStorage.setItem(META_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+        } catch {
+          // Ignore quota errors
+        }
       }
     } catch {
       // Static hosting mode keeps STATIC_META_FALLBACK
@@ -522,6 +546,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     void performSilentRefresh(3)
       .then((result) => {
         if (!alive) return;
+        lastAuthRefreshRef.current = Date.now();
         if (result.status === 'ok' && result.token && result.user) {
           setToken(result.token);
           setUser(result.user);
@@ -539,27 +564,29 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Keep session alive silently every 12 minutes and whenever user returns to app/tab
+  // Minimal-load session keep-alive: every 6 hours, or on resume only if signed in & >25m since last refresh
   useEffect(() => {
-    if (isStaticWithoutApi()) return;
+    if (isStaticWithoutApi() || !token) return;
     let alive = true;
     const syncKeepAlive = async () => {
       if (!alive || document.hidden) return;
+      if (Date.now() - lastAuthRefreshRef.current < 25 * 60 * 1000) return;
       const result = await performSilentRefresh(2);
       if (!alive) return;
+      lastAuthRefreshRef.current = Date.now();
       if (result.status === 'ok' && result.token && result.user) {
         setToken(result.token);
         setUser(result.user);
-      } else if (result.status === 'unauth' && token) {
+      } else if (result.status === 'unauth') {
         setToken(null);
         setUser(null);
       }
     };
     const interval = window.setInterval(() => {
-      if (token) void syncKeepAlive();
-    }, 12 * 60 * 1000);
+      void syncKeepAlive();
+    }, 6 * 60 * 60 * 1000);
     const onVisibility = () => {
-      if (!document.hidden && (token || authReady)) {
+      if (!document.hidden) {
         void syncKeepAlive();
       }
     };
@@ -569,7 +596,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [token, authReady]);
+  }, [token]);
 
   // Merge guest favorites & cart IDs into the server account after login
   const syncDoneForUserRef = useRef<string | null>(null);
@@ -686,6 +713,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // If browser already granted permission and user logs in, silently ensure server has subscription
   useEffect(() => {
     if (!token || isStaticWithoutApi()) return;
+    lastNotifRefreshRef.current = Date.now();
     void refreshNotifications();
     if (!isNativePlatform() && pushSupported && Notification.permission === 'granted') {
       subscribeToWebPush(token)
@@ -696,9 +724,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         .catch(() => {});
     }
     const onForeground = () => {
-      if (!document.hidden) {
-        void refreshNotifications();
-      }
+      if (document.hidden) return;
+      // Throttle foreground notification fetches to at most once every 3 minutes (WS pushes live alerts)
+      if (Date.now() - lastNotifRefreshRef.current < 3 * 60 * 1000) return;
+      lastNotifRefreshRef.current = Date.now();
+      void refreshNotifications();
     };
     document.addEventListener('visibilitychange', onForeground);
     return () => {

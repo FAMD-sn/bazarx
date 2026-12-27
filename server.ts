@@ -267,6 +267,7 @@ function finalizeBusinessVerification(
   return store;
 }
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
 
@@ -316,9 +317,10 @@ app.use((req, res, next) => {
 });
 
 // Security headers (do not set X-Frame-Options so AI Studio preview iframe renders properly)
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
@@ -339,8 +341,22 @@ app.use((_req, res, next) => {
   if (isProductionEnv) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
+  if (
+    req.path.startsWith('/api/auth') ||
+    req.path.startsWith('/api/admin') ||
+    req.path.startsWith('/api/seller') ||
+    req.path.startsWith('/api/notifications') ||
+    req.path.startsWith('/api/favorites') ||
+    req.path.startsWith('/api/chat') ||
+    req.path.startsWith('/api/push')
+  ) {
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
   next();
 });
+
+// Global API shield to keep server load low and absorb bot/scraper bursts
+app.use('/api', rateLimit(240, 60_000, 'api-global'));
 
 const REFRESH_COOKIE_NAME = 'bx_rt';
 const REFRESH_TTL_SEC = 365 * 86_400;
@@ -849,7 +865,8 @@ app.get('/sitemap.xml', (_req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap / Meta & Auth Routes
 // ─────────────────────────────────────────────────────────────────────────────
-app.get('/api/meta', (_req, res) => {
+app.get('/api/meta', rateLimit(60, 60_000, 'meta-read'), (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
   const hasAdmin = db.data.users.some((u) => u.role === 'SUPER_ADMIN' || u.role === 'ADMIN');
   const tg = getTelegramConfig();
   res.json({
@@ -1137,7 +1154,13 @@ app.get('/api/media/product', rateLimit(180, 60_000, 'media-product'), async (re
   res.send(file.buffer);
 });
 
-app.get('/api/products', optionalAuth, (req: AuthedRequest, res) => {
+app.get('/api/products', rateLimit(120, 60_000, 'products-read'), optionalAuth, (req: AuthedRequest, res) => {
+  if (!req.user) {
+    res.setHeader('Cache-Control', 'public, max-age=45, stale-while-revalidate=120');
+    res.setHeader('Vary', 'Origin, Authorization');
+  } else {
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
   const {
     q = '',
     category = '',
@@ -1687,7 +1710,8 @@ app.get('/api/search/suggest', rateLimit(180, 60_000, 'search-suggest'), (req, r
   res.json(payload);
 });
 
-app.get('/api/stores', (req, res) => {
+app.get('/api/stores', rateLimit(90, 60_000, 'stores-read'), (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
   const { country = '' } = req.query as Record<string, string>;
   let stores = db.data.stores.filter((s) => s.verificationStatus === 'VERIFIED');
   if (country === 'UZ' || country === 'TJ') {
@@ -4922,6 +4946,7 @@ async function startServer() {
 
   const server = http.createServer(app);
   wsHub = attachChatWebSocket(server, {
+    allowedOrigins,
     onChatMessage: ({ recipientId, senderName, preview, conversationId, recipientOnline }) => {
       dispatchUserNotification({
         userId: recipientId,
@@ -4945,12 +4970,24 @@ async function startServer() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
+      app.use(
+        express.static(distDir, {
+          maxAge: '7d',
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('.html')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        })
+      );
       app.get('*', (req, res) => {
         if (req.path.startsWith('/api/')) {
           res.status(404).json({ error: 'Not found' });
           return;
         }
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distDir, 'index.html'));
       });
     }
