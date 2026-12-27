@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Smartphone } from './BazarIcons';
+import mobileAppIcon from '../assets/images/icon3d_mobile_app_1798397406037.jpg';
 import { useApp } from '../lib/appContext';
 import { formatDate, pickLocalized, t } from '../lib/i18n';
 import { getPwaCopy } from '../lib/pwaI18n';
@@ -119,9 +119,18 @@ export function Footer() {
               <p className="font-semibold text-[#111111] dark:text-white">{pwaCopy.appFooter}</p>
               <Link
                 to="/app"
-                className="inline-flex items-center gap-2 rounded-[10px] border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-white/[0.06] px-3 py-2 text-[12px] font-semibold text-[#111111] dark:text-white hover:bg-[#ECEEF2] dark:hover:bg-white/[0.12] transition-colors"
+                className="inline-flex items-center gap-2.5 rounded-[12px] border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-white/[0.06] pl-2 pr-3.5 py-1.5 text-[12px] font-semibold text-[#111111] dark:text-white hover:bg-[#ECEEF2] dark:hover:bg-white/[0.12] transition-colors"
               >
-                <Smartphone className="h-4 w-4" strokeWidth={1.85} />
+                <span className="h-7 w-7 shrink-0 overflow-hidden rounded-[7px] bg-white dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.1]">
+                  <img
+                    src={mobileAppIcon}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </span>
                 <span>iPhone &amp; Android (PWA)</span>
               </Link>
             </div>

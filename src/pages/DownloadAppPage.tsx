@@ -17,7 +17,7 @@ import {
   Smartphone,
   Zap,
 } from '../components/BazarIcons';
-import { BrandMark } from '../components/BrandMark';
+import mobileAppIcon from '../assets/images/icon3d_mobile_app_1798397406037.jpg';
 import { useApp } from '../lib/appContext';
 import { getPwaCopy } from '../lib/pwaI18n';
 import { usePwaInstall } from '../lib/usePwaInstall';
@@ -120,24 +120,24 @@ export function DownloadAppPage() {
         {/* Hero Install Card */}
         <section className="rounded-3xl border border-black/[0.07] bg-white p-5 sm:p-8 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
-            <div className="flex h-16 w-16 sm:h-[76px] sm:w-[76px] shrink-0 items-center justify-center rounded-[20px] bg-[#111111] p-3">
-              <BrandMark className="h-full w-full" />
+            <div className="h-16 w-16 sm:h-[76px] sm:w-[76px] shrink-0 overflow-hidden rounded-[18px] bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.1]">
+              <img
+                src={mobileAppIcon}
+                alt="BAZARX"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#F0F1F4] px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
-                  <RefreshCw className="h-3 w-3" />
-                  {copy.badgeInstant}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#F0F1F4] px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
-                  <Zap className="h-3 w-3" />
-                  {copy.badgeNoStore}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1.5 text-[12px] font-medium text-[#6E737D]">
+                <span>{copy.badgeInstant}</span>
+                <span aria-hidden="true">·</span>
+                <span>{copy.badgeNoStore}</span>
                 {isInstalled && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                    <CheckCircle2 className="h-3 w-3" />
-                    {copy.badgeInstalled}
-                  </span>
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-emerald-700">{copy.badgeInstalled}</span>
+                  </>
                 )}
               </div>
               <h1 className="font-display text-[23px] sm:text-[30px] font-extrabold tracking-tight text-[#111111] leading-tight">

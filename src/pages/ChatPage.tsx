@@ -361,7 +361,7 @@ export function ChatPage() {
     return (
       <main className="mk-container py-10 sm:py-16">
         <div className="mk-card rounded-[18px] border border-black/[0.06] p-8 sm:p-10 max-w-xl mx-auto text-center flex flex-col items-center">
-          <EmptyStateSvg className="w-24 h-24 mb-4" />
+          <EmptyStateSvg variant="chat" className="w-24 h-24 mb-4" />
           <h1 className="text-xl sm:text-2xl font-bold text-[#111111] tracking-tight">
             {t(locale, 'signInRequiredTitle')}
           </h1>
@@ -514,7 +514,7 @@ export function ChatPage() {
 
           {conversations.length === 0 ? (
             <div className="p-8 flex flex-col items-center text-center space-y-3">
-              <EmptyStateSvg className="w-24 h-24" />
+              <EmptyStateSvg variant="chat" className="w-24 h-24" />
               <p className="text-xs sm:text-sm text-[#6E737D] leading-relaxed">
                 {t(locale, 'chatEmptyList')}
               </p>
@@ -599,7 +599,7 @@ export function ChatPage() {
         >
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
-              <EmptyStateSvg className="w-24 h-24 mb-3" />
+              <EmptyStateSvg variant="chat" className="w-24 h-24 mb-3" />
               <p className="text-sm text-[#6E737D]">{t(locale, 'chatSelectPrompt')}</p>
             </div>
           ) : (

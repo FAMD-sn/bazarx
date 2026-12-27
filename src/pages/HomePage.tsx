@@ -11,6 +11,9 @@ import {
 import bannerBlue from '../assets/images/promo_banner_marketplace_blue_1798226107715.jpg';
 import bannerEmerald from '../assets/images/promo_banner_direct_emerald_1798226109055.jpg';
 import bannerAmber from '../assets/images/promo_banner_sellers_amber_1798226109891.jpg';
+import iconZeroPercent from '../assets/images/icon3d_zero_percent_1798397405843.jpg';
+import iconVerifiedShield from '../assets/images/icon3d_verified_shield_1798397404950.jpg';
+import iconDirectChat from '../assets/images/icon3d_direct_chat_1798397404823.jpg';
 import { getCategoryVisual } from '../components/CategoryVisuals';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';
@@ -712,6 +715,104 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           <p className="text-[13px] sm:text-[14px] text-[#6E737D] dark:text-[#A1A1AA] max-w-2xl">
             {uxT(locale, 'howSub')}
           </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          {[
+            {
+              img: iconZeroPercent,
+              title:
+                locale === 'en'
+                  ? '0% commission'
+                  : locale === 'tg'
+                    ? '0% комиссия'
+                    : locale === 'uz-Latn'
+                      ? '0% komissiya'
+                      : locale === 'uz-Cyrl'
+                        ? '0% комиссия'
+                        : '0% комиссии',
+              desc:
+                locale === 'en'
+                  ? 'Honest store prices with zero markup'
+                  : locale === 'tg'
+                    ? 'Нархҳои ростқавлонаи мағозаҳо бе иловапулӣ'
+                    : locale === 'uz-Latn'
+                      ? 'Do‘konlarning ustamasiz halol narxlari'
+                      : locale === 'uz-Cyrl'
+                        ? 'Дўконларнинг устамасиз ҳалол нархлари'
+                        : 'Честные цены магазинов без наценок',
+            },
+            {
+              img: iconVerifiedShield,
+              title:
+                locale === 'en'
+                  ? 'Verified stores'
+                  : locale === 'tg'
+                    ? 'Мағозаҳои санҷидашуда'
+                    : locale === 'uz-Latn'
+                      ? 'Tasdiqlangan do‘konlar'
+                      : locale === 'uz-Cyrl'
+                        ? 'Тасдиқланган дўконлар'
+                        : 'Проверенные магазины',
+              desc:
+                locale === 'en'
+                  ? 'Checked sellers across UZ and TJ'
+                  : locale === 'tg'
+                    ? 'Фурӯшандагони санҷидашуда дар ӮЗ ва ТҶ'
+                    : locale === 'uz-Latn'
+                      ? 'O‘Z va TJ bo‘ylab tekshirilgan sotuvchilar'
+                      : locale === 'uz-Cyrl'
+                        ? 'ЎЗ ва ТЖ бўйлаб текширилган сотувчилар'
+                        : 'Реальные продавцы в Узбекистане и Таджикистане',
+            },
+            {
+              img: iconDirectChat,
+              title:
+                locale === 'en'
+                  ? 'Direct contact'
+                  : locale === 'tg'
+                    ? 'Тамоси мустақим'
+                    : locale === 'uz-Latn'
+                      ? 'To‘g‘ridan-to‘g‘ri aloqa'
+                      : locale === 'uz-Cyrl'
+                        ? 'Тўғридан-тўғри алоқа'
+                        : 'Связь напрямую',
+              desc:
+                locale === 'en'
+                  ? 'Built-in chat, Telegram, WhatsApp and phone'
+                  : locale === 'tg'
+                    ? 'Чат, Telegram, WhatsApp ва телефон'
+                    : locale === 'uz-Latn'
+                      ? 'Chat, Telegram, WhatsApp va telefon'
+                      : locale === 'uz-Cyrl'
+                        ? 'Чат, Telegram, WhatsApp ва телефон'
+                        : 'Чат, Telegram, WhatsApp и телефон в карточке',
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="mk-card flex items-center gap-3.5 p-3.5 sm:p-4 border border-black/[0.06] dark:border-white/[0.08]"
+            >
+              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[13px] bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08]">
+                <img
+                  src={item.img}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-[#111114] dark:text-white truncate">
+                  {item.title}
+                </p>
+                <p className="text-[12px] text-[#6E737D] dark:text-[#A1A1AA] leading-snug line-clamp-2">
+                  {item.desc}
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

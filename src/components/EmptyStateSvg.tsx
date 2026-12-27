@@ -1,24 +1,35 @@
-export function EmptyStateSvg({ className = 'w-20 h-20' }: { className?: string }) {
+import parcelIcon from '../assets/images/icon3d_empty_parcel_1798397404650.jpg';
+import chatIcon from '../assets/images/icon3d_direct_chat_1798397404823.jpg';
+import shieldIcon from '../assets/images/icon3d_verified_shield_1798397404950.jpg';
+
+export type EmptyStateVariant = 'parcel' | 'chat' | 'shield';
+
+interface EmptyStateSvgProps {
+  className?: string;
+  variant?: EmptyStateVariant;
+}
+
+const VARIANT_SRC: Record<EmptyStateVariant, string> = {
+  parcel: parcelIcon,
+  chat: chatIcon,
+  shield: shieldIcon,
+};
+
+export function EmptyStateSvg({ className = 'w-20 h-20', variant = 'parcel' }: EmptyStateSvgProps) {
   return (
-    <svg viewBox="0 0 80 80" fill="none" className={className} aria-hidden="true">
-      <rect width="80" height="80" rx="20" fill="#F0F1F4" />
-      <path
-        d="M28 31v-4c0-6.6 5.4-12 12-12s12 5.4 12 12v4"
-        stroke="#111111"
-        strokeWidth="2.2"
-        strokeLinecap="round"
+    <div
+      className={`overflow-hidden rounded-[22%] bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.1] shrink-0 select-none ${className}`}
+      aria-hidden="true"
+    >
+      <img
+        src={VARIANT_SRC[variant]}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        draggable={false}
+        className="h-full w-full object-cover"
       />
-      <rect
-        x="21"
-        y="31"
-        width="38"
-        height="31"
-        rx="7"
-        fill="#FFFFFF"
-        stroke="#D1D5DB"
-        strokeWidth="1.75"
-      />
-      <path d="M32 45h16M35 51h10" stroke="#9CA3AF" strokeWidth="1.75" strokeLinecap="round" />
-    </svg>
+    </div>
   );
 }

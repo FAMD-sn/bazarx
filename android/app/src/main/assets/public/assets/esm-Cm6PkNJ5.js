@@ -1,1 +1,0 @@
-import{P as e}from"./index-C134iqkM.js";var t;{let e=t||={};e.Dark=`DARK`,e.Light=`LIGHT`,e.Default=`DEFAULT`}var n;{let e=n||={};e.None=`NONE`,e.Slide=`SLIDE`,e.Fade=`FADE`}var r=e(`StatusBar`);export{r as StatusBar,t as Style};
