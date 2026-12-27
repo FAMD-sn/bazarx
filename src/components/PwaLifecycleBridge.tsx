@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { WifiOff } from 'lucide-react';
+import { WifiOff } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { isNativePlatform } from '../lib/native';
 import { getPwaCopy } from '../lib/pwaI18n';

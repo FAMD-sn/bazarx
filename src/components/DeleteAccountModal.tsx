@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Loader2, Trash2, X } from './BazarIcons';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { translateApiError } from '../lib/errorI18n';

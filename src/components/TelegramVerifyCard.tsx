@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { TelegramPlaneIcon } from './MarketplaceIcons';
 

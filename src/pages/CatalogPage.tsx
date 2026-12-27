@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ChevronRight, RotateCcw, SlidersHorizontal, X } from '../components/BazarIcons';
 import { getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { FlagIcon } from '../components/FlagIcon';
@@ -718,9 +718,8 @@ export function CatalogPage({ fixedCategorySlug }: { fixedCategorySlug?: string 
             </button>
           )}
           {aiParsedSummary && (
-            <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#111111] dark:bg-white px-2 py-0.5 text-[11px] font-semibold text-white dark:text-[#111111]">
-              <Sparkles className="h-3 w-3" />
-              {aiParsedSummary}
+            <span className="text-[12px] font-medium text-[#6E737D] dark:text-[#98989D]">
+              · {aiParsedSummary}
             </span>
           )}
         </div>

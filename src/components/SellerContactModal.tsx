@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { getUxCopy } from '../lib/sellerLandingI18n';
 import type { StoreSummary } from '../lib/types';

@@ -12,7 +12,7 @@ import {
   Send,
   Trash2,
   X,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';

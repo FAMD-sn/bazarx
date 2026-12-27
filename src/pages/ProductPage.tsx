@@ -17,7 +17,7 @@ import {
   Share2,
   Star,
   Truck,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatDeliverySummary, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';

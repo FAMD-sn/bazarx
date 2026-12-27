@@ -1,4 +1,4 @@
-import { ArrowRight, FolderOpen, Package, Search, Store, Tag } from 'lucide-react';
+import { ArrowRight, FolderOpen, Package, Search, Store, Tag } from './BazarIcons';
 import { formatMoney } from '../lib/i18n';
 import type { CurrencyCode, Locale } from '../lib/types';
 
@@ -89,25 +89,25 @@ export function SearchSuggestDropdown({
 
   const suggestionsHeading =
     locale === 'en'
-      ? 'SUGGESTIONS'
+      ? 'Suggestions'
       : locale === 'tg'
-        ? 'ПЕШНИҲОДҲО'
+        ? 'Пешниҳодҳо'
         : locale === 'uz-Latn'
-          ? 'TAVSIYALAR'
+          ? 'Tavsiyalar'
           : locale === 'uz-Cyrl'
-            ? 'ТАВСИЯЛАР'
-            : 'ПОДСКАЗКИ';
+            ? 'Тавсиялар'
+            : 'Подсказки';
 
   const productsHeading =
     locale === 'en'
-      ? 'PRODUCTS'
+      ? 'Products'
       : locale === 'tg'
-        ? 'МОЛҲО'
+        ? 'Молҳо'
         : locale === 'uz-Latn'
-          ? 'MAHSULOTLAR'
+          ? 'Mahsulotlar'
           : locale === 'uz-Cyrl'
-            ? 'МАҲСУЛОТЛАР'
-            : 'ТОВАРЫ';
+            ? 'Маҳсулотлар'
+            : 'Товары';
 
   const allResultsLabel =
     locale === 'en'
@@ -165,7 +165,7 @@ export function SearchSuggestDropdown({
               : 'w-full'
           } p-2.5 sm:p-3.5 md:overflow-y-auto`}
         >
-          <div className="px-2 pb-1.5 text-[11px] font-bold tracking-[0.04em] text-[#6E737D] dark:text-[#8E8E93]">
+          <div className="px-2 pb-1.5 text-[11.5px] font-semibold text-[#6E737D] dark:text-[#8E8E93]">
             {suggestionsHeading}
           </div>
 
@@ -230,7 +230,7 @@ export function SearchSuggestDropdown({
         {showTwoColumns && (
           <div className="flex-1 min-w-0 flex flex-col justify-between p-2.5 sm:p-3.5 md:overflow-y-auto">
             <div>
-              <div className="px-2 pb-1.5 text-[11px] font-bold tracking-[0.04em] text-[#6E737D] dark:text-[#8E8E93]">
+              <div className="px-2 pb-1.5 text-[11.5px] font-semibold text-[#6E737D] dark:text-[#8E8E93]">
                 {productsHeading}
               </div>
 

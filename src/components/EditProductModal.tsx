@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ImagePlus, Loader2, Save, X } from 'lucide-react';
+import { ImagePlus, Loader2, Save, X } from './BazarIcons';
 import { pickLocalized } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
 import type { Category, Locale, ProductItem } from '../lib/types';

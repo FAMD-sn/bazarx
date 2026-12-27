@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpCircle, Download, X } from 'lucide-react';
+import { ArrowUpCircle, Download, X } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { isNativeAndroid, openExternalUrl } from '../lib/native';
 import type { Locale } from '../lib/types';

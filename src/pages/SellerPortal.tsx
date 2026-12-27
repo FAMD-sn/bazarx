@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  Globe2,
   ImagePlus,
   Loader2,
   Pencil,
@@ -16,12 +17,11 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Store,
   Trash2,
   Upload,
   UserCheck,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
@@ -2057,7 +2057,7 @@ export function SellerPortal() {
                 disabled={translating}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-black/[0.1] px-3.5 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white cursor-pointer transition"
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Globe2 className="h-3.5 w-3.5" />
                 {translating ? t(locale, 'aiThinking') : t(locale, 'sellerAutoTranslate')}
               </button>
             </div>

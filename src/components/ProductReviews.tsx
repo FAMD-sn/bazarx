@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BadgeCheck, ShieldCheck, Star, Trash2 } from 'lucide-react';
+import { BadgeCheck, ShieldCheck, Star, Trash2 } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { formatDate } from '../lib/i18n';
 import { getReviewsCopy } from '../lib/reviewsI18n';

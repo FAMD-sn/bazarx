@@ -1,4 +1,4 @@
-import { Check, Copy, Globe, Instagram, MessageCircle, MessageSquare, Music2, Phone, Send } from 'lucide-react';
+import { Check, Copy, Globe, Instagram, MessageCircle, MessageSquare, Music2, Phone, Send } from './BazarIcons';
 import { useState } from 'react';
 import { apiUrl } from '../lib/api';
 import { useApp } from '../lib/appContext';

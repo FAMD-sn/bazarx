@@ -16,7 +16,7 @@ import {
   Sun,
   Trash2,
   User,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { FlagIcon, flagCodeForLocale } from '../components/FlagIcon';
 import { apiUrl, isStaticWithoutApi } from '../lib/api';

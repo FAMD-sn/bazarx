@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Mail, ShieldAlert, Trash2 } from 'lucide-react';
+import { CheckCircle2, Mail, ShieldAlert, Trash2 } from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { useApp } from '../lib/appContext';

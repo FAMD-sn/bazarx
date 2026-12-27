@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Download, Smartphone, X } from 'lucide-react';
+import { Bell, Download, Smartphone, X } from './BazarIcons';
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { isNativePlatform } from '../lib/native';

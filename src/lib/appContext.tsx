@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Bell, CheckCircle2, MessageSquare, X } from 'lucide-react';
+import { AlertCircle, Bell, CheckCircle2, MessageSquare, X } from '../components/BazarIcons';
 import { apiUrl, isStaticWithoutApi, safeParseJson, wsUrl } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import { translateApiError } from './errorI18n';

@@ -38,10 +38,10 @@ export function CatalogGridIcon({ className = 'w-5 h-5' }: IconProps) {
 export function ZeroCommissionIcon({ className = 'w-9 h-9' }: IconProps) {
   return (
     <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#F0F1F4" />
-      <path d="M14 26L26 14" stroke="#111111" strokeWidth="1.75" strokeLinecap="round" />
-      <circle cx="15" cy="15.5" r="2.75" stroke="#111111" strokeWidth="1.75" />
-      <circle cx="25" cy="24.5" r="2.75" stroke="#111111" strokeWidth="1.75" />
+      <rect width="40" height="40" rx="11" fill="currentColor" fillOpacity="0.06" />
+      <path d="M14 26L26 14" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <circle cx="15" cy="15.5" r="2.75" stroke="currentColor" strokeWidth="1.75" fill="currentColor" fillOpacity="0.12" />
+      <circle cx="25" cy="24.5" r="2.75" stroke="currentColor" strokeWidth="1.75" fill="currentColor" fillOpacity="0.12" />
     </svg>
   );
 }
@@ -50,17 +50,19 @@ export function ZeroCommissionIcon({ className = 'w-9 h-9' }: IconProps) {
 export function VerifiedShieldIcon({ className = 'w-9 h-9' }: IconProps) {
   return (
     <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#F0F1F4" />
+      <rect width="40" height="40" rx="11" fill="currentColor" fillOpacity="0.06" />
       <path
         d="M20 9.5l-8.5 3.4v7.4c0 5.5 3.6 9.8 8.5 11.4 4.9-1.6 8.5-5.9 8.5-11.4v-7.4L20 9.5z"
-        stroke="#111111"
+        stroke="currentColor"
+        fill="currentColor"
+        fillOpacity="0.09"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
         d="M16.5 20.5l2.5 2.5 4.8-5.1"
         stroke="#0F8A43"
-        strokeWidth="1.85"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -72,14 +74,16 @@ export function VerifiedShieldIcon({ className = 'w-9 h-9' }: IconProps) {
 export function DirectChatIcon({ className = 'w-9 h-9' }: IconProps) {
   return (
     <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#F0F1F4" />
+      <rect width="40" height="40" rx="11" fill="currentColor" fillOpacity="0.06" />
       <path
         d="M12.5 13h15a2 2 0 012 2v9a2 2 0 01-2 2H18l-5.5 4.5V26a2 2 0 01-2-2v-9a2 2 0 012-2z"
-        stroke="#111111"
+        stroke="currentColor"
+        fill="currentColor"
+        fillOpacity="0.09"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
-      <path d="M16 19.5h8" stroke="#111111" strokeWidth="1.75" strokeLinecap="round" />
+      <path d="M16 19.5h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
     </svg>
   );
 }

@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Percent,
   Store,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import sellerHeroImg from '../assets/images/seller_landing_hero_1798140701071.jpg';
 import { BrandMark } from '../components/BrandMark';

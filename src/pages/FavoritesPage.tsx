@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, Heart, ShoppingBag, Store, Trash2 } from 'lucide-react';
+import { Clock, Heart, ShoppingBag, Store, Trash2 } from '../components/BazarIcons';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';
 import { ProductCard } from '../components/ProductCard';

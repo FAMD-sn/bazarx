@@ -11,7 +11,7 @@ import {
   Star,
   Store,
   Upload,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import type { Locale } from '../lib/types';

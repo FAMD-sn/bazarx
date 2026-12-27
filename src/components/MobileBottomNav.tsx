@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Home, MessageSquare, ShoppingBag, User } from 'lucide-react';
+import { Home, MessageSquare, ShoppingBag, User } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { t } from '../lib/i18n';
 import { triggerHaptic } from '../lib/native';

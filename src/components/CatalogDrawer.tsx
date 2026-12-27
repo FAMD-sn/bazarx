@@ -5,7 +5,7 @@ import {
   ChevronRight,
   Search,
   X,
-} from 'lucide-react';
+} from './BazarIcons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { pickLocalized, t } from '../lib/i18n';
@@ -428,7 +428,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
 
                   {/* Wildberries-inspired 3-Column Visual Photo Grid of Departments */}
                   <div className="space-y-2">
-                    <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#98989D]">
+                    <h3 className="px-0.5 text-[13px] font-semibold text-[#6E737D] dark:text-[#98989D]">
                       {labels.sections}
                     </h3>
                     <div className="grid grid-cols-3 gap-2">
@@ -463,7 +463,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                   {/* Uzum-inspired Clean Vertical Quick-Jump Rows with custom duotone icons */}
                   {popularSubs.length > 0 && (
                     <div className="space-y-2">
-                      <h3 className="px-0.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6E737D] dark:text-[#98989D]">
+                      <h3 className="px-0.5 text-[13px] font-semibold text-[#6E737D] dark:text-[#98989D]">
                         {labels.popular}
                       </h3>
                       <div className="rounded-[18px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.09] divide-y divide-black/[0.05] dark:divide-white/[0.07] overflow-hidden">

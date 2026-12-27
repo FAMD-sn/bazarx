@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, Clock, Heart, MapPin, MessageSquare, Star, Truck } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, MapPin, MessageSquare, Star, Truck } from '../components/BazarIcons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formatDeliverySummary, getCityLabel } from '../components/CityPicker';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';

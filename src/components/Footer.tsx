@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Smartphone } from 'lucide-react';
+import { Smartphone } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { formatDate, pickLocalized, t } from '../lib/i18n';
 import { getPwaCopy } from '../lib/pwaI18n';

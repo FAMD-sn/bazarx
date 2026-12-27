@@ -5,12 +5,9 @@ import {
   BadgeCheck,
   ChevronDown,
   ChevronRight,
-  Clock,
-  Flame,
-  LayoutGrid,
   MapPin,
   Store as StoreIcon,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import bannerBlue from '../assets/images/promo_banner_marketplace_blue_1798226107715.jpg';
 import bannerEmerald from '../assets/images/promo_banner_direct_emerald_1798226109055.jpg';
 import bannerAmber from '../assets/images/promo_banner_sellers_amber_1798226109891.jpg';
@@ -442,9 +439,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {/* 2. COMPACT VISUAL CATEGORY TILES (Uzum-style horizontal strip on mobile, clean 6-col on desktop) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-[17px] sm:text-[21px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
-            <LayoutGrid className="h-[18px] w-[18px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
-            <span>{uxT(locale, 'allDeptsTitle')}</span>
+          <h2 className="font-display text-[17px] sm:text-[21px] font-extrabold text-[#111114] dark:text-white tracking-[-0.015em]">
+            {uxT(locale, 'allDeptsTitle')}
           </h2>
           {onOpenCatalog ? (
             <button
@@ -500,9 +496,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <h2 className="font-display text-[18px] sm:text-[23px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
-              <Flame className="h-[19px] w-[19px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
-              <span>{t(locale, 'featuredTitle')}</span>
+            <h2 className="font-display text-[18px] sm:text-[23px] font-extrabold text-[#111114] dark:text-white tracking-[-0.02em]">
+              {t(locale, 'featuredTitle')}
             </h2>
             {products.length > 0 && (
               <span className="text-[12px] text-[#8C919B] tabular-nums">
@@ -647,9 +642,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {recentProducts.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
-              <Clock className="h-[18px] w-[18px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
-              <span>{ux.recentlyViewedTitle}</span>
+            <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white tracking-[-0.015em]">
+              {ux.recentlyViewedTitle}
             </h2>
             <Link
               to="/favorites?tab=recent"
@@ -670,9 +664,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {/* 5. VERIFIED STORES */}
       {stores.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
-            <BadgeCheck className="h-[19px] w-[19px] text-[#0F8A43]" strokeWidth={2.1} />
-            <span>{t(locale, 'storesTitle')}</span>
+          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white tracking-[-0.015em]">
+            {t(locale, 'storesTitle')}
           </h2>
           <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 overflow-x-auto sm:overflow-visible no-scrollbar -mx-2.5 px-2.5 sm:mx-0 sm:px-0 pb-1">
             {stores.map((store) => (
@@ -723,7 +716,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
-            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#059669]">
+            <h3 className="text-[13px] font-bold text-[#059669] dark:text-[#34D399]">
               {uxT(locale, 'howBuyerTab')}
             </h3>
             <div className="space-y-3.5 divide-y divide-black/[0.05] dark:divide-white/[0.08]">
@@ -742,7 +735,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
           </div>
 
           <div className="mk-card p-5 border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
-            <h3 className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#007AFF]">
+            <h3 className="text-[13px] font-bold text-[#007AFF] dark:text-[#0A84FF]">
               {uxT(locale, 'howSellerTab')}
             </h3>
             <div className="space-y-3.5 divide-y divide-black/[0.05] dark:divide-white/[0.08]">

@@ -15,9 +15,8 @@ import {
   RefreshCw,
   Share,
   Smartphone,
-  Sparkles,
   Zap,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { BrandMark } from '../components/BrandMark';
 import { useApp } from '../lib/appContext';
 import { getPwaCopy } from '../lib/pwaI18n';
@@ -411,7 +410,7 @@ export function DownloadAppPage() {
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {[
             { icon: RefreshCw, title: copy.benefit1Title, desc: copy.benefit1Desc },
-            { icon: Sparkles, title: copy.benefit2Title, desc: copy.benefit2Desc },
+            { icon: CheckCircle2, title: copy.benefit2Title, desc: copy.benefit2Desc },
             { icon: Zap, title: copy.benefit3Title, desc: copy.benefit3Desc },
             { icon: Bell, title: copy.benefit4Title, desc: copy.benefit4Desc },
           ].map((item) => {
@@ -419,15 +418,15 @@ export function DownloadAppPage() {
             return (
               <div
                 key={item.title}
-                className="rounded-2xl border border-black/[0.06] bg-white p-4 space-y-1.5"
+                className="rounded-2xl border border-black/[0.06] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-4 space-y-1.5"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0F1F4] text-[#111111]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0F1F4] dark:bg-white/[0.08] text-[#111111] dark:text-white">
                   <Icon className="h-4 w-4" />
                 </div>
-                <h2 className="text-[13px] sm:text-[14px] font-bold text-[#111111] leading-snug">
+                <h2 className="text-[13px] sm:text-[14px] font-bold text-[#111111] dark:text-white leading-snug">
                   {item.title}
                 </h2>
-                <p className="text-[11.5px] sm:text-[12px] text-[#6E737D] leading-relaxed">
+                <p className="text-[11.5px] sm:text-[12px] text-[#6E737D] dark:text-[#A1A1AA] leading-relaxed">
                   {item.desc}
                 </p>
               </div>

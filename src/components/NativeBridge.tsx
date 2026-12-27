@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { RefreshCw, WifiOff } from './BazarIcons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import {

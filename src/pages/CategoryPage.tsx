@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '../components/BazarIcons';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCategoryVisual } from '../components/CategoryVisuals';
 import { EmptyStateSvg } from '../components/EmptyStateSvg';

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { BadgeCheck, Heart, MapPin, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { BadgeCheck, Heart, MapPin, Minus, Plus, ShoppingBag, Star } from './BazarIcons';
 import { Link } from 'react-router-dom';
 import { getCityLabel } from './CityPicker';
 import { useApp } from '../lib/appContext';
@@ -80,7 +80,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
           : t(locale, 'outOfStock');
 
   return (
-    <article className="bz-cv-auto group mk-card overflow-hidden flex flex-col bg-white dark:bg-[#1C1C1E] ring-1 ring-black/[0.045] dark:ring-white/[0.07] hover:ring-black/[0.12] dark:hover:ring-white/[0.18] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 h-full">
+    <article className="bz-cv-auto group mk-card overflow-hidden flex flex-col bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.18] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 h-full">
       <Link to={productHref} className="relative block aspect-square bg-[#F2F2F7] dark:bg-[#2C2C2E] overflow-hidden">
         {primaryImage && !imgFailed ? (
           <img

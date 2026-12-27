@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from './BazarIcons';
 import type { Locale } from '../lib/types';
 
 interface PaginationProps {

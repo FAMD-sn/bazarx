@@ -1,4 +1,4 @@
-import { Lock, Mail, ShieldCheck, Trash2 } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, Trash2 } from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import type { Locale } from '../lib/types';

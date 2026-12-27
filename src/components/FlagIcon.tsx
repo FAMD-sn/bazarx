@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-react';
+import { Globe } from './BazarIcons';
 import type { CountryCode, CurrencyCode, Locale } from '../lib/types';
 
 export type FlagCode = 'ru' | 'tg' | 'uz' | 'en' | 'all';

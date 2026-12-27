@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, CheckCheck, Megaphone, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, Megaphone, MessageSquare, Package, Send } from './BazarIcons';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../lib/appContext';
 import { formatDate } from '../lib/i18n';
@@ -17,7 +17,7 @@ function NotificationIcon({ type }: { type: NotificationItem['type'] }) {
   if (type === 'NEW_PRODUCT') {
     return (
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#007AFF]/12 text-[#007AFF] dark:bg-[#0A84FF]/20 dark:text-[#0A84FF]">
-        <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
+        <Package className="h-3.5 w-3.5" strokeWidth={2} />
       </span>
     );
   }
@@ -198,7 +198,7 @@ export function NotificationsBell({ compact = false }: { compact?: boolean }) {
                     <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6E737D] dark:text-[#98989D] break-words">
                       {n.body}
                     </p>
-                    <p className="mt-1 text-[10px] font-mono text-[#8C919B] dark:text-[#8E8E93]">
+                    <p className="mt-1 text-[10.5px] tabular-nums text-[#8C919B] dark:text-[#8E8E93]">
                       {formatDate(n.createdAt, locale)}
                     </p>
                   </div>

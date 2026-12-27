@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, MapPin, Search, X } from 'lucide-react';
+import { Check, ChevronDown, MapPin, Search, X } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { pickLocalized } from '../lib/i18n';
 import { ordT } from '../lib/orderI18n';

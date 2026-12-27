@@ -19,7 +19,7 @@ import {
   SlidersHorizontal,
   Users,
   X,
-} from 'lucide-react';
+} from '../components/BazarIcons';
 import { Link } from 'react-router-dom';
 import { Pagination } from '../components/Pagination';
 import { adminRoleLabel, adminStatusLabel, getAdminStrings } from '../lib/adminI18n';

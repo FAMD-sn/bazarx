@@ -14,11 +14,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
-  Sparkles,
   Sun,
   User,
   X,
-} from 'lucide-react';
+} from './BazarIcons';
 import { apiUrl, isStaticWithoutApi, safeParseJson } from '../lib/api';
 import { useApp } from '../lib/appContext';
 import { LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
@@ -576,13 +575,14 @@ export function Header({ onOpenCatalog }: HeaderProps) {
                 onClick={() => setAiMode((v) => !v)}
                 title={t(locale, 'aiSearchBadge')}
                 aria-label={t(locale, 'aiSearchBadge')}
-                className={`inline-flex items-center justify-center gap-1 rounded-[9px] min-w-[34px] h-8 px-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                aria-pressed={aiMode}
+                className={`inline-flex items-center justify-center rounded-[8px] min-w-[34px] h-7 px-2 text-[11px] font-bold tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   aiMode
                     ? 'bg-[#007AFF] text-white dark:bg-[#0A84FF]'
                     : 'text-[#6E737D] dark:text-[#98989D] hover:text-[#111114] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
                 }`}
               >
-                <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+                {locale === 'en' ? 'AI' : 'ИИ'}
               </button>
               <button
                 type="submit"

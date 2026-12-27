@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from './BazarIcons';
 import { useApp } from '../lib/appContext';
 import { triggerHaptic } from '../lib/native';
 

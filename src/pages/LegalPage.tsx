@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '../components/BazarIcons';
 import { useApp } from '../lib/appContext';
 import type { Locale } from '../lib/types';
 
