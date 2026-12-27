@@ -1268,7 +1268,7 @@ class BazarxDatabase {
   };
 
   public createSession(userId: string, tokenHash: string) {
-    const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
     const now = Date.now();
     this.data.sessions = this.data.sessions.filter(
       (s) => new Date(s.expiresAt).getTime() > now
@@ -1286,7 +1286,7 @@ class BazarxDatabase {
 
   public createRefreshSession(userId: string, tokenHash: string, userAgentHash?: string) {
     const now = Date.now();
-    const expiresAt = new Date(now + 30 * 86_400_000).toISOString();
+    const expiresAt = new Date(now + 365 * 86_400_000).toISOString();
     const createdAt = new Date(now).toISOString();
     if (!Array.isArray(this.data.refreshSessions)) this.data.refreshSessions = [];
     this.data.refreshSessions = this.data.refreshSessions.filter(
@@ -1310,7 +1310,7 @@ class BazarxDatabase {
     oldRawToken: string,
     newTokenHash: string,
     userAgentHash?: string
-  ): { user: User; expiresAt: string } | undefined {
+  ): { user: User; expiresAt: string; rotated: boolean } | undefined {
     if (!Array.isArray(this.data.refreshSessions)) return undefined;
     const oldHash = hashToken(oldRawToken);
     const now = Date.now();
@@ -1328,16 +1328,18 @@ class BazarxDatabase {
       this.save();
       return undefined;
     }
-    const expiresAt = new Date(now + 30 * 86_400_000).toISOString();
+    const expiresAt = new Date(now + 365 * 86_400_000).toISOString();
+    const createdAtMs = existing.createdAt ? new Date(existing.createdAt).getTime() : 0;
+    const shouldRotateHash = !Number.isFinite(createdAtMs) || now - createdAtMs >= 6 * 3_600_000;
     this.data.refreshSessions[idx] = {
-      tokenHash: newTokenHash,
+      tokenHash: shouldRotateHash ? newTokenHash : existing.tokenHash,
       userId: user.id,
       expiresAt,
-      createdAt: new Date(now).toISOString(),
+      createdAt: shouldRotateHash ? new Date(now).toISOString() : existing.createdAt,
       userAgentHash: userAgentHash || existing.userAgentHash,
     };
     this.save();
-    return { user, expiresAt };
+    return { user, expiresAt, rotated: shouldRotateHash };
   }
 
   public removeRefreshSession(rawToken: string) {

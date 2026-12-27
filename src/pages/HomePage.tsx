@@ -5,6 +5,9 @@ import {
   BadgeCheck,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Flame,
+  LayoutGrid,
   MapPin,
   Store as StoreIcon,
 } from 'lucide-react';
@@ -368,8 +371,8 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
               key={b.to + idx}
               to={b.to}
               aria-hidden={activeBanner !== idx}
-              className={`absolute inset-0 block transition-opacity duration-500 ${
-                activeBanner === idx ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'
+              className={`group absolute inset-0 block transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                activeBanner === idx ? 'opacity-100 scale-100 z-10' : 'opacity-0 scale-[1.02] pointer-events-none z-0'
               }`}
             >
               <img
@@ -389,9 +392,9 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                 <p className="text-[11.5px] sm:text-[13px] lg:text-[14px] text-white/88 leading-snug mt-1.5 sm:mt-2 max-w-md line-clamp-2">
                   {b.sub}
                 </p>
-                <span className="mt-2.5 sm:mt-4 inline-flex w-fit items-center gap-1.5 rounded-[10px] bg-white text-[#111111] px-3.5 sm:px-4 h-8 sm:h-10 text-[12px] sm:text-[13px] font-bold hover:bg-[#F0F1F4] transition-colors">
+                <span className="bz-press mt-2.5 sm:mt-4 inline-flex w-fit items-center gap-1.5 rounded-[10px] bg-white text-[#111111] px-3.5 sm:px-4 h-8 sm:h-10 text-[12px] sm:text-[13px] font-bold hover:bg-[#F0F1F4]">
                   <span>{b.cta}</span>
-                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" strokeWidth={2.2} />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={2.2} />
                 </span>
               </div>
             </Link>
@@ -439,25 +442,26 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {/* 2. COMPACT VISUAL CATEGORY TILES (Uzum-style horizontal strip on mobile, clean 6-col on desktop) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-[17px] sm:text-[21px] font-extrabold text-[#111111] dark:text-white">
-            {uxT(locale, 'allDeptsTitle')}
+          <h2 className="font-display text-[17px] sm:text-[21px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
+            <LayoutGrid className="h-[18px] w-[18px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
+            <span>{uxT(locale, 'allDeptsTitle')}</span>
           </h2>
           {onOpenCatalog ? (
             <button
               type="button"
               onClick={onOpenCatalog}
-              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF] cursor-pointer"
+              className="group inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF] cursor-pointer"
             >
               <span>{t(locale, 'allCategories')}</span>
-              <ChevronRight className="w-4 h-4" strokeWidth={2} />
+              <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
             </button>
           ) : (
             <Link
               to="/catalog"
-              className="inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
+              className="group inline-flex items-center gap-0.5 text-[12px] sm:text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
             >
               <span>{t(locale, 'viewAll')}</span>
-              <ChevronRight className="w-4 h-4" strokeWidth={2} />
+              <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
             </Link>
           )}
         </div>
@@ -470,18 +474,19 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
               <Link
                 key={cat.id}
                 to={`/category/${cat.slug}`}
-                className="group shrink-0 w-[74px] md:w-auto flex flex-col items-center gap-1.5 text-center active:scale-[0.96] transition-transform"
+                className="bz-press group shrink-0 w-[74px] md:w-auto flex flex-col items-center gap-1.5 text-center"
               >
-                <div className="w-[68px] h-[68px] md:w-full md:aspect-square md:h-auto max-h-[116px] rounded-[16px] bg-white dark:bg-[#1A1A21] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden p-1 transition-transform duration-200 group-hover:-translate-y-0.5">
+                <div className="w-[68px] h-[68px] md:w-full md:aspect-square md:h-auto max-h-[116px] rounded-[16px] bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] group-hover:border-black/[0.14] dark:group-hover:border-white/[0.18] overflow-hidden p-1 transition-[transform,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
                   <img
                     src={vis.image}
                     alt={fullName}
                     loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover rounded-[12px]"
+                    className="h-full w-full object-cover rounded-[12px] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
                   />
                 </div>
-                <span className="text-[11px] sm:text-[12px] font-semibold leading-[1.15] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 w-full">
+                <span className="text-[11px] sm:text-[12px] font-semibold leading-[1.15] text-[#111114] dark:text-[#F5F5F7] line-clamp-2 w-full">
                   <span className="md:hidden">{compactCatName(fullName)}</span>
                   <span className="hidden md:inline">{fullName}</span>
                 </span>
@@ -495,8 +500,9 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <h2 className="font-display text-[18px] sm:text-[23px] font-extrabold text-[#111111] dark:text-white">
-              {t(locale, 'featuredTitle')}
+            <h2 className="font-display text-[18px] sm:text-[23px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
+              <Flame className="h-[19px] w-[19px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
+              <span>{t(locale, 'featuredTitle')}</span>
             </h2>
             {products.length > 0 && (
               <span className="text-[12px] text-[#8C919B] tabular-nums">
@@ -522,7 +528,7 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
                     if (chip.id === 'UZ' || chip.id === 'TJ') setCountryFilter(chip.id);
                     if (chip.id === 'ALL') setCountryFilter('ALL');
                   }}
-                  className={`shrink-0 h-8 sm:h-9 rounded-[10px] px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  className={`bz-press shrink-0 h-8 sm:h-9 rounded-[10px] px-3 text-[12px] font-semibold cursor-pointer ${
                     active
                       ? 'bg-[#007AFF] text-white'
                       : 'bg-white dark:bg-white/[0.08] text-[#525866] dark:text-[#D4D4D8] border border-black/[0.06] dark:border-white/[0.1] hover:text-[#111111] dark:hover:text-white'
@@ -641,15 +647,16 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {recentProducts.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
-              {ux.recentlyViewedTitle}
+            <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
+              <Clock className="h-[18px] w-[18px] text-[#007AFF] dark:text-[#0A84FF]" strokeWidth={2.1} />
+              <span>{ux.recentlyViewedTitle}</span>
             </h2>
             <Link
               to="/favorites?tab=recent"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
+              className="group inline-flex items-center gap-1 text-[13px] font-semibold text-[#007AFF] dark:text-[#0A84FF]"
             >
               <span>{t(locale, 'viewAll')}</span>
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+              <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={1.9} />
             </Link>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2 sm:gap-3">
@@ -663,8 +670,9 @@ export function HomePage({ onOpenCatalog }: HomePageProps) {
       {/* 5. VERIFIED STORES */}
       {stores.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111111] dark:text-white">
-            {t(locale, 'storesTitle')}
+          <h2 className="font-display text-[18px] sm:text-[22px] font-extrabold text-[#111114] dark:text-white inline-flex items-center gap-2">
+            <BadgeCheck className="h-[19px] w-[19px] text-[#0F8A43]" strokeWidth={2.1} />
+            <span>{t(locale, 'storesTitle')}</span>
           </h2>
           <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 overflow-x-auto sm:overflow-visible no-scrollbar -mx-2.5 px-2.5 sm:mx-0 sm:px-0 pb-1">
             {stores.map((store) => (

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Bell, CheckCircle2, MessageSquare, X } from 'lucide-react';
 import { apiUrl, isStaticWithoutApi, safeParseJson, wsUrl } from './api';
 import { STATIC_META_FALLBACK } from './defaultTaxonomy';
 import { translateApiError } from './errorI18n';
@@ -50,7 +51,7 @@ interface AppStateContextValue {
   apiFetch: <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
   currencyPreview: CurrencyCode;
   setCurrencyPreview: (c: CurrencyCode) => void;
-  toast: (message: string, kind?: 'info' | 'error' | 'success') => void;
+  toast: (message: string, kind?: 'info' | 'error' | 'success', url?: string) => void;
   // Guest + synced Favorites
   favoriteIds: string[];
   isFavorite: (productId: string) => boolean;
@@ -86,6 +87,91 @@ const CART_STORAGE_KEY = 'bazarx_cart_v1';
 const THEME_STORAGE_KEY = 'bazarx_theme_v1';
 const GUEST_FAVS_KEY = 'bazarx_guest_favs_v1';
 const RECENT_VIEWED_KEY = 'bazarx_recent_v1';
+const SEEN_NOTIFS_KEY = 'bazarx_seen_notif_ids_v1';
+
+interface RefreshResult {
+  status: 'ok' | 'unauth' | 'transient';
+  token?: string;
+  user?: PublicUser;
+}
+
+let inFlightRefreshPromise: Promise<RefreshResult> | null = null;
+
+async function performSilentRefresh(maxAttempts = 3): Promise<RefreshResult> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = (async (): Promise<RefreshResult> => {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const res = await fetch(apiUrl('/api/auth/refresh'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'BAZARX' },
+        });
+        if (res.status === 401 || res.status === 403) {
+          return { status: 'unauth' };
+        }
+        if (res.ok) {
+          const { isJson, data } = await safeParseJson<{ token?: string; user?: PublicUser }>(res);
+          if (isJson && data?.token && data?.user) {
+            return { status: 'ok', token: data.token, user: data.user };
+          }
+          return { status: 'transient' };
+        }
+      } catch {
+        // Network timeout / server waking up — retry with backoff
+      }
+      if (attempt < maxAttempts - 1) {
+        const delayMs = attempt === 0 ? 1500 : 3000;
+        await new Promise((resolve) => window.setTimeout(resolve, delayMs));
+      }
+    }
+    return { status: 'transient' };
+  })().finally(() => {
+    inFlightRefreshPromise = null;
+  });
+  return inFlightRefreshPromise;
+}
+
+async function showBrowserNotification(item: {
+  id?: string;
+  title: string;
+  body: string;
+  url?: string;
+  type?: NotificationItem['type'];
+}): Promise<void> {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return;
+  if (Notification.permission !== 'granted') return;
+  const targetUrl =
+    item.url && item.url.startsWith('/') && !item.url.startsWith('//') ? item.url : '/';
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.showNotification) {
+        await reg.showNotification(item.title.slice(0, 90), {
+          body: item.body.slice(0, 220),
+          icon: `${import.meta.env.BASE_URL}pwa-192x192.png`,
+          badge: `${import.meta.env.BASE_URL}pwa-192x192.png`,
+          tag: item.id || `bazarx-${item.type || 'alert'}`,
+          data: { url: targetUrl },
+        });
+        return;
+      }
+    }
+    const notif = new Notification(item.title.slice(0, 90), {
+      body: item.body.slice(0, 220),
+      icon: `${import.meta.env.BASE_URL}pwa-192x192.png`,
+      tag: item.id || `bazarx-${item.type || 'alert'}`,
+    });
+    notif.onclick = () => {
+      window.focus();
+      window.history.pushState({}, '', targetUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      notif.close();
+    };
+  } catch {
+    // Ignore browser notification restrictions
+  }
+}
 
 function readStringArray(key: string): string[] {
   if (typeof window === 'undefined') return [];
@@ -98,6 +184,14 @@ function readStringArray(key: string): string[] {
       : [];
   } catch {
     return [];
+  }
+}
+
+function writeSeenNotifIds(ids: string[]) {
+  try {
+    window.localStorage.setItem(SEEN_NOTIFS_KEY, JSON.stringify(ids.slice(0, 100)));
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -264,14 +358,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [countryFilter, setCountryFilterState] = useState<CountryCode | 'ALL'>('ALL');
   const [cityFilter, setCityFilter] = useState<string>('');
   const [currencyPreview, setCurrencyPreview] = useState<CurrencyCode>('TJS');
-  const [toastMsg, setToastMsg] = useState<{ text: string; kind: 'info' | 'error' | 'success' } | null>(null);
+  const [toastMsg, setToastMsg] = useState<{
+    text: string;
+    kind: 'info' | 'error' | 'success';
+    url?: string;
+    id: number;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const toast = useCallback((text: string, kind: 'info' | 'error' | 'success' = 'info') => {
-    setToastMsg({ text, kind });
-    window.setTimeout(() => {
-      setToastMsg((prev) => (prev?.text === text ? null : prev));
-    }, 3600);
-  }, []);
+  const toast = useCallback(
+    (text: string, kind: 'info' | 'error' | 'success' = 'info', url?: string) => {
+      const safeUrl =
+        url && url.startsWith('/') && !url.startsWith('//') ? url : undefined;
+      const id = Date.now() + Math.random();
+      setToastMsg({ text, kind, url: safeUrl, id });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastMsg((prev) => (prev?.id === id ? null : prev));
+        toastTimerRef.current = null;
+      }, 4200);
+    },
+    []
+  );
 
   const apiFetch = useCallback(
     async <T = unknown,>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -371,42 +481,55 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    if (!token) return;
+    if (!token || isStaticWithoutApi()) return;
     try {
-      const data = await apiFetch<{ user: PublicUser }>('/api/auth/me');
-      setUser(data.user);
+      const res = await fetch(apiUrl('/api/auth/me'), {
+        credentials: 'include',
+        headers: {
+          'X-Requested-With': 'BAZARX',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.ok) {
+        const { isJson, data } = await safeParseJson<{ user?: PublicUser }>(res);
+        if (isJson && data?.user) {
+          setUser(data.user);
+        }
+        return;
+      }
+      if (res.status === 401) {
+        const refreshed = await performSilentRefresh(2);
+        if (refreshed.status === 'ok' && refreshed.token && refreshed.user) {
+          setToken(refreshed.token);
+          setUser(refreshed.user);
+        } else if (refreshed.status === 'unauth') {
+          setToken(null);
+          setUser(null);
+        }
+      }
     } catch {
-      setToken(null);
-      setUser(null);
+      // Transient offline / wake-up failure — keep current session intact
     }
-  }, [apiFetch, token]);
+  }, [token]);
 
-  // Persistent auto-login on boot via HttpOnly rotating refresh cookie
+  // Persistent auto-login on boot via HttpOnly refresh cookie (deduplicated + retries for slow cold starts)
   useEffect(() => {
     if (isStaticWithoutApi()) {
       setAuthReady(true);
       return;
     }
     let alive = true;
-    fetch(apiUrl('/api/auth/refresh'), {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-Requested-With': 'BAZARX' },
-    })
-      .then(async (res) => {
-        if (!alive || !res.ok) return;
-        const { isJson, data } = await safeParseJson<{ token?: string; user?: PublicUser }>(res);
-        if (isJson && data?.token && data?.user) {
-          setToken(data.token);
-          setUser(data.user);
+    void performSilentRefresh(3)
+      .then((result) => {
+        if (!alive) return;
+        if (result.status === 'ok' && result.token && result.user) {
+          setToken(result.token);
+          setUser(result.user);
           if (!window.localStorage.getItem('bazarx_locale')) {
-            setLocaleState(data.user.preferredLocale);
+            setLocaleState(result.user.preferredLocale);
           }
-          setCurrencyPreview(data.user.preferredCurrency);
+          setCurrencyPreview(result.user.preferredCurrency);
         }
-      })
-      .catch(() => {
-        // Not signed in or offline
       })
       .finally(() => {
         if (alive) setAuthReady(true);
@@ -415,6 +538,38 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       alive = false;
     };
   }, []);
+
+  // Keep session alive silently every 12 minutes and whenever user returns to app/tab
+  useEffect(() => {
+    if (isStaticWithoutApi()) return;
+    let alive = true;
+    const syncKeepAlive = async () => {
+      if (!alive || document.hidden) return;
+      const result = await performSilentRefresh(2);
+      if (!alive) return;
+      if (result.status === 'ok' && result.token && result.user) {
+        setToken(result.token);
+        setUser(result.user);
+      } else if (result.status === 'unauth' && token) {
+        setToken(null);
+        setUser(null);
+      }
+    };
+    const interval = window.setInterval(() => {
+      if (token) void syncKeepAlive();
+    }, 12 * 60 * 1000);
+    const onVisibility = () => {
+      if (!document.hidden && (token || authReady)) {
+        void syncKeepAlive();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [token, authReady]);
 
   // Merge guest favorites & cart IDs into the server account after login
   const syncDoneForUserRef = useRef<string | null>(null);
@@ -451,6 +606,32 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const data = await apiFetch<{ items: NotificationItem[] }>('/api/notifications');
       if (Array.isArray(data.items)) {
         setNotifications(data.items);
+        // Surface unseen unread notifications that arrived while app/tab was closed
+        const seenList = readStringArray(SEEN_NOTIFS_KEY);
+        const seenSet = new Set(seenList);
+        const isFirstHydration = seenList.length === 0;
+        const unseenUnread = data.items.filter((n) => !n.read && !seenSet.has(n.id));
+        const nextSeen = Array.from(new Set([...data.items.map((n) => n.id), ...seenList]));
+        writeSeenNotifIds(nextSeen);
+        if (!isFirstHydration && unseenUnread.length > 0) {
+          unseenUnread.slice(0, 2).forEach((item) => {
+            if (isNativePlatform()) {
+              void showNativeNotification({
+                id: item.id,
+                title: item.title,
+                body: item.body,
+                url: item.url,
+                type: item.type,
+              });
+            } else if (
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted' &&
+              (document.hidden || !window.location.pathname.startsWith('/chat'))
+            ) {
+              void showBrowserNotification(item);
+            }
+          });
+        }
       }
     } catch {
       // Non-fatal
@@ -505,7 +686,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // If browser already granted permission and user logs in, silently ensure server has subscription
   useEffect(() => {
     if (!token || isStaticWithoutApi()) return;
-    refreshNotifications();
+    void refreshNotifications();
     if (!isNativePlatform() && pushSupported && Notification.permission === 'granted') {
       subscribeToWebPush(token)
         .then((res) => {
@@ -514,6 +695,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         })
         .catch(() => {});
     }
+    const onForeground = () => {
+      if (!document.hidden) {
+        void refreshNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', onForeground);
+    return () => {
+      document.removeEventListener('visibilitychange', onForeground);
+    };
   }, [token, pushSupported, refreshNotifications]);
 
   // Real-time WebSocket notification channel (auto-reconnects with backoff)
@@ -547,6 +737,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               if (prev.some((n) => n.id === incoming.id)) return prev;
               return [incoming, ...prev].slice(0, 40);
             });
+            writeSeenNotifIds([incoming.id, ...readStringArray(SEEN_NOTIFS_KEY)]);
             const isPositive =
               incoming.type === 'BUSINESS_VERIFIED' ||
               incoming.type === 'PAYMENT_APPROVED' ||
@@ -559,11 +750,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               incoming.type === 'PRODUCT_SUSPENDED';
             toast(
               `${incoming.title}${incoming.body ? ` — ${incoming.body}` : ''}`,
-              isPositive ? 'success' : isNegative ? 'error' : 'info'
+              isPositive ? 'success' : isNegative ? 'error' : 'info',
+              incoming.url
             );
             // Fire real native Android system-tray notification for incoming WS alerts
             if (isNativePlatform()) {
               void showNativeNotification({
+                id: incoming.id,
+                title: incoming.title,
+                body: incoming.body,
+                url: incoming.url,
+                type: incoming.type,
+              });
+            } else if (
+              (incoming.type === 'CHAT_MESSAGE' ||
+                incoming.type === 'NEW_PRODUCT' ||
+                incoming.type === 'PROMO_AD') &&
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted' &&
+              (document.hidden || !window.location.pathname.startsWith('/chat'))
+            ) {
+              void showBrowserNotification({
                 id: incoming.id,
                 title: incoming.title,
                 body: incoming.body,
@@ -767,15 +974,57 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       {toastMsg && (
         <div
           role="status"
-          className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 rounded-xl border px-4 py-3 text-sm font-medium transition-opacity max-w-md shadow-lg ${
+          className={`bz-toast-in fixed bottom-24 md:bottom-6 right-3 left-3 md:left-auto z-50 flex items-center gap-3 rounded-[16px] border px-3.5 py-3 text-[13px] font-semibold max-w-md shadow-[0_14px_34px_-12px_rgba(15,23,42,0.38)] backdrop-blur-xl ${
             toastMsg.kind === 'error'
-              ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-500/40 dark:bg-red-950/90 dark:text-red-100'
+              ? 'border-red-200/90 bg-red-50/95 text-red-950 dark:border-red-500/40 dark:bg-[#2A1215]/95 dark:text-red-100'
               : toastMsg.kind === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-100'
-                : 'border-neutral-200 bg-[#111111] text-white dark:border-white/20 dark:bg-white dark:text-[#111111]'
+                ? 'border-emerald-200/90 bg-emerald-50/95 text-emerald-950 dark:border-emerald-500/40 dark:bg-[#0E241C]/95 dark:text-emerald-100'
+                : 'border-black/[0.08] bg-[#111114]/95 text-white dark:border-white/15 dark:bg-[#2C2C2E]/95 dark:text-white'
           }`}
         >
-          {toastMsg.text}
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+              toastMsg.kind === 'error'
+                ? 'bg-red-500/15 text-red-600 dark:text-red-300'
+                : toastMsg.kind === 'success'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                  : 'bg-[#007AFF]/20 text-[#4DA3FF]'
+            }`}
+          >
+            {toastMsg.kind === 'error' ? (
+              <AlertCircle className="h-4 w-4" strokeWidth={2} />
+            ) : toastMsg.kind === 'success' ? (
+              <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+            ) : toastMsg.url?.startsWith('/chat') ? (
+              <MessageSquare className="h-4 w-4" strokeWidth={2} />
+            ) : (
+              <Bell className="h-4 w-4" strokeWidth={2} />
+            )}
+          </span>
+          {toastMsg.url ? (
+            <button
+              type="button"
+              onClick={() => {
+                const target = toastMsg.url!;
+                setToastMsg(null);
+                window.history.pushState({}, '', target);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+              className="flex-1 text-left leading-snug line-clamp-2 cursor-pointer hover:underline"
+            >
+              {toastMsg.text}
+            </button>
+          ) : (
+            <span className="flex-1 leading-snug line-clamp-2">{toastMsg.text}</span>
+          )}
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setToastMsg(null)}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2.2} />
+          </button>
         </div>
       )}
     </AppStateContext.Provider>

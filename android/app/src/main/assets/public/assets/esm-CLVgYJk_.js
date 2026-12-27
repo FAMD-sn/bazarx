@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-CwBASiin.js","assets/index-BxF27wHi.js","assets/index-UyFQ1w4A.css"])))=>i.map(i=>d[i]);
+import{F as e,N as t}from"./index-BxF27wHi.js";var n;{let e=n||={};e[e.Sunday=1]=`Sunday`,e[e.Monday=2]=`Monday`,e[e.Tuesday=3]=`Tuesday`,e[e.Wednesday=4]=`Wednesday`,e[e.Thursday=5]=`Thursday`,e[e.Friday=6]=`Friday`,e[e.Saturday=7]=`Saturday`}var r=e(`LocalNotifications`,{web:()=>t(()=>import(`./web-CwBASiin.js`).then(e=>new e.LocalNotificationsWeb),__vite__mapDeps([0,1,2]))});export{r as LocalNotifications};

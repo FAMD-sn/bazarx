@@ -3,7 +3,7 @@ import type { Locale, NotificationItem } from './types';
 
 export type NativeNotifPermission = 'granted' | 'denied' | 'default' | 'unsupported';
 
-const REMINDER_IDS = [91001, 91002];
+const REMINDER_IDS = [91001, 91002, 91003];
 let channelsInitialized = false;
 
 const REMINDER_COPY: Record<
@@ -21,6 +21,11 @@ const REMINDER_COPY: Record<
       body: 'Сравнивайте цены в UZS и TJS и пишите магазинам напрямую без комиссии.',
       url: '/',
     },
+    {
+      title: 'Подборка товаров недели',
+      body: 'Заходите посмотреть популярные предложения проверенных магазинов рядом с вами.',
+      url: '/catalog',
+    },
   ],
   tg: [
     {
@@ -32,6 +37,11 @@ const REMINDER_COPY: Record<
       title: 'Дар BAZARX чӣ нав аст?',
       body: 'Нархҳоро бо UZS ва TJS муқоиса кунед ва бе комиссия нависед.',
       url: '/',
+    },
+    {
+      title: 'Молҳои беҳтарини ҳафта',
+      body: 'Барои дидани пешниҳодҳои мағозаҳои санҷидашуда ба BAZARX дароед.',
+      url: '/catalog',
     },
   ],
   'uz-Latn': [
@@ -45,6 +55,11 @@ const REMINDER_COPY: Record<
       body: 'UZS va TJS narxlarini solishtiring va komissiyasiz bog‘laning.',
       url: '/',
     },
+    {
+      title: 'Haftaning sara takliflari',
+      body: 'Ishonchli do‘konlardagi yangi va ommabop mahsulotlarni ko‘rib chiqing.',
+      url: '/catalog',
+    },
   ],
   'uz-Cyrl': [
     {
@@ -57,6 +72,11 @@ const REMINDER_COPY: Record<
       body: 'UZS ва TJS нархларини солиштиринг ва комиссиясиз боғланинг.',
       url: '/',
     },
+    {
+      title: 'Ҳафтанинг сара таклифлари',
+      body: 'Ишончли дўконлардаги янги ва оммабоп маҳсулотларни кўриб чиқинг.',
+      url: '/catalog',
+    },
   ],
   en: [
     {
@@ -68,6 +88,11 @@ const REMINDER_COPY: Record<
       title: 'Discover more on BAZARX',
       body: 'Compare UZS and TJS prices and message stores directly with 0% fees.',
       url: '/',
+    },
+    {
+      title: 'This week’s popular picks',
+      body: 'Check out trending products from verified shops across UZ and TJ.',
+      url: '/catalog',
     },
   ],
 };
@@ -215,6 +240,14 @@ export async function scheduleComeBackReminders(locale: Locale): Promise<void> {
           channelId: 'reminders',
           extra: { url: copy[1].url },
           schedule: { at: new Date(now + 72 * 60 * 60 * 1000) },
+        },
+        {
+          id: REMINDER_IDS[2],
+          title: copy[2].title,
+          body: copy[2].body,
+          channelId: 'reminders',
+          extra: { url: copy[2].url },
+          schedule: { at: new Date(now + 7 * 24 * 60 * 60 * 1000) },
         },
       ],
     });

@@ -1,5 +1,5 @@
-import { memo, useState, type MouseEvent } from 'react';
-import { BadgeCheck, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { BadgeCheck, Heart, MapPin, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getCityLabel } from './CityPicker';
 import { useApp } from '../lib/appContext';
@@ -24,6 +24,14 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
     toast,
   } = useApp();
   const [imgFailed, setImgFailed] = useState(false);
+  const [favPop, setFavPop] = useState(false);
+  const popTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+    };
+  }, []);
 
   const text = product.translations[locale] || product.translations.ru || product.translations.en;
   const isFav = isFavorite(product.id);
@@ -40,9 +48,12 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
     e.preventDefault();
     e.stopPropagation();
     void triggerHaptic('light');
+    setFavPop(true);
+    if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+    popTimerRef.current = window.setTimeout(() => setFavPop(false), 360);
     const saved = await toggleFavorite(product.id);
     if (saved) void triggerHaptic('success');
-    toast(saved ? t(locale, 'inFavorites') : t(locale, 'tabFavorites'), 'success');
+    toast(saved ? t(locale, 'inFavorites') : t(locale, 'tabFavorites'), 'success', '/favorites');
   };
 
   const handleAdd = (e: MouseEvent) => {
@@ -69,7 +80,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
           : t(locale, 'outOfStock');
 
   return (
-    <article className="group mk-card overflow-hidden flex flex-col bg-white dark:bg-[#1C1C1E] ring-1 ring-black/[0.04] dark:ring-white/[0.07] hover:ring-black/[0.12] dark:hover:ring-white/[0.16] transition-all h-full">
+    <article className="bz-cv-auto group mk-card overflow-hidden flex flex-col bg-white dark:bg-[#1C1C1E] ring-1 ring-black/[0.045] dark:ring-white/[0.07] hover:ring-black/[0.12] dark:hover:ring-white/[0.18] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 h-full">
       <Link to={productHref} className="relative block aspect-square bg-[#F2F2F7] dark:bg-[#2C2C2E] overflow-hidden">
         {primaryImage && !imgFailed ? (
           <img
@@ -79,7 +90,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-contain p-2 sm:p-2.5 transition-transform duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-contain p-2 sm:p-2.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.035]"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">
@@ -99,11 +110,11 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
           type="button"
           onClick={handleToggleFav}
           aria-label={isFav ? t(locale, 'inFavorites') : t(locale, 'addToFavorites')}
-          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/88 dark:bg-[#1C1C1E]/85 backdrop-blur-md text-[#111114] dark:text-white hover:bg-white transition-transform active:scale-[0.9] cursor-pointer shadow-sm ring-1 ring-black/[0.04] dark:ring-white/[0.1]"
+          className="bz-press absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 dark:bg-[#1C1C1E]/85 backdrop-blur-md text-[#111114] dark:text-white hover:bg-white cursor-pointer shadow-sm ring-1 ring-black/[0.04] dark:ring-white/[0.1]"
         >
           <Heart
-            className={`h-[17px] w-[17px] ${isFav ? 'fill-[#FF3B30] text-[#FF3B30]' : ''}`}
-            strokeWidth={1.75}
+            className={`h-[17px] w-[17px] transition-colors ${isFav ? 'fill-[#FF3B30] text-[#FF3B30]' : ''} ${favPop ? 'bz-icon-pop' : ''}`}
+            strokeWidth={1.8}
           />
         </button>
 
@@ -122,7 +133,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
 
       <div className="flex flex-1 flex-col p-3 gap-1.5">
         <div>
-          <div className="font-display text-[17px] sm:text-[18px] font-extrabold leading-tight tracking-tight text-[#111114] dark:text-white tabular-nums">
+          <div className="font-display text-[17px] sm:text-[18px] font-extrabold leading-tight tracking-[-0.02em] text-[#111114] dark:text-white tabular-nums">
             {formatMoney(product.price, product.currency, locale)}
           </div>
           <div className="text-[11px] text-[#8C919B] tabular-nums leading-tight mt-0.5">
@@ -132,23 +143,26 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
 
         <Link
           to={productHref}
-          className="text-[13px] font-medium leading-[1.32] text-[#111111] dark:text-[#F4F4F5] line-clamp-2 break-words hover:underline min-h-[34px]"
+          className="text-[13px] font-medium leading-[1.34] text-[#111114] dark:text-[#F5F5F7] line-clamp-2 break-words hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors min-h-[35px]"
         >
           {text.title}
         </Link>
 
         {/* Real rating + city + verified store */}
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#6E737D] dark:text-[#A1A1AA] min-w-0">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#6E737D] dark:text-[#AEAEB2] min-w-0">
           {reviewCount > 0 && (
-            <span className="inline-flex items-center gap-0.5 font-semibold text-[#111111] dark:text-white tabular-nums">
-              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+            <span className="inline-flex items-center gap-0.5 font-semibold text-[#111114] dark:text-white tabular-nums">
+              <Star className="h-3 w-3 fill-[#FFB800] text-[#FFB800]" />
               {avgRating.toFixed(1)}
               <span className="font-normal text-[#8C919B]">({reviewCount})</span>
             </span>
           )}
-          <span className="truncate max-w-[120px]">{cityLabel || product.store?.name || product.country}</span>
+          <span className="inline-flex items-center gap-0.5 truncate max-w-[126px]">
+            <MapPin className="h-3 w-3 shrink-0 opacity-65" strokeWidth={1.85} />
+            <span className="truncate">{cityLabel || product.store?.name || product.country}</span>
+          </span>
           {product.store?.verificationStatus === 'VERIFIED' && (
-            <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#0F8A43]" strokeWidth={1.75} />
+            <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#0F8A43]" strokeWidth={1.9} />
           )}
         </div>
 
@@ -157,7 +171,7 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
             <button
               type="button"
               onClick={handleAdd}
-              className="w-full h-11 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] text-[12px] font-semibold text-white transition-colors cursor-pointer whitespace-nowrap px-2 active:scale-[0.98]"
+              className="bz-press w-full h-11 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] hover:bg-[#0066D6] dark:hover:bg-[#409CFF] text-[12px] font-semibold text-white cursor-pointer whitespace-nowrap px-2"
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
               <span>{t(locale, 'saveForContact')}</span>
@@ -168,9 +182,9 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
                 type="button"
                 onClick={handleDec}
                 aria-label="Decrease"
-                className="flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                className="bz-press flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] cursor-pointer"
               >
-                <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Minus className="h-3.5 w-3.5" strokeWidth={1.9} />
               </button>
               <span className="text-[13px] font-bold text-[#111111] dark:text-white tabular-nums px-1">
                 {qty}
@@ -179,9 +193,9 @@ export const ProductCard = memo(function ProductCard({ product }: ProductCardPro
                 type="button"
                 onClick={handleAdd}
                 aria-label="Increase"
-                className="flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                className="bz-press flex h-9 w-10 sm:h-7 sm:w-8 items-center justify-center rounded-[7px] bg-white dark:bg-[#23232A] text-[#111111] dark:text-white hover:bg-[#E5E7EB] cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.9} />
               </button>
             </div>
           )}

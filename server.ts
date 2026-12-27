@@ -343,7 +343,7 @@ app.use((_req, res, next) => {
 });
 
 const REFRESH_COOKIE_NAME = 'bx_rt';
-const REFRESH_TTL_SEC = 30 * 86_400;
+const REFRESH_TTL_SEC = 365 * 86_400;
 
 function parseCookies(reqOrHeader: express.Request | string | undefined): Record<string, string> {
   const header = typeof reqOrHeader === 'string' ? reqOrHeader : reqOrHeader?.headers?.cookie;
@@ -998,7 +998,7 @@ app.post('/api/auth/refresh', rateLimit(30, 60_000, 'refresh'), (req, res) => {
   }
   const accessPair = createSessionToken();
   db.createSession(rotated.user.id, accessPair.tokenHash);
-  setRefreshCookie(req, res, nextRefresh.rawToken);
+  setRefreshCookie(req, res, rotated.rotated ? nextRefresh.rawToken : oldRefresh);
   res.json({ token: accessPair.rawToken, user: sanitizeUser(rotated.user) });
 });
 
