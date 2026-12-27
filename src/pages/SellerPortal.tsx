@@ -26,9 +26,11 @@ import { Link } from 'react-router-dom';
 import { DeliveryCitiesPicker, getCityLabel, SearchableCitySelect } from '../components/CityPicker';
 import { ContactChannels } from '../components/ContactChannels';
 import { EditProductModal } from '../components/EditProductModal';
+import { BrandModelPickerFields, GuidedSpecsEditor } from '../components/GuidedSpecsEditor';
 import { TelegramPlaneIcon } from '../components/MarketplaceIcons';
 import { Pagination } from '../components/Pagination';
 import { useApp } from '../lib/appContext';
+import { buildSpecsFromGuidedAttrs, getDynamicFiltersForCategory } from '../lib/categoryFilters';
 import { formatDate, formatMoney, LOCALE_OPTIONS, pickLocalized, t } from '../lib/i18n';
 import { compressImageToDataUrl } from '../lib/media';
 import { ordStatusLabel, ordT } from '../lib/orderI18n';
@@ -257,6 +259,11 @@ export function SellerPortal() {
   const [pSubcategoryId, setPSubcategoryId] = useState(
     typeof prodDraft?.subcategoryId === 'string' ? prodDraft.subcategoryId : ''
   );
+  const [pSubsubcategoryId, setPSubsubcategoryId] = useState(
+    typeof prodDraft?.subsubcategoryId === 'string' ? prodDraft.subsubcategoryId : ''
+  );
+  const [pGuidedAttrs, setPGuidedAttrs] = useState<Record<string, string[]>>({});
+  const [pExtraSpecs, setPExtraSpecs] = useState<Array<{ key: string; value: string }>>([]);
   const [pAvailability, setPAvailability] = useState<'IN_STOCK' | 'LIMITED' | 'PREORDER'>(
     prodDraft?.availability === 'LIMITED' || prodDraft?.availability === 'PREORDER'
       ? prodDraft.availability
@@ -306,6 +313,7 @@ export function SellerPortal() {
       price: pPrice,
       categoryId: pCategoryId,
       subcategoryId: pSubcategoryId,
+      subsubcategoryId: pSubsubcategoryId,
       availability: pAvailability,
     },
     Boolean(user && overview?.business)
@@ -329,6 +337,29 @@ export function SellerPortal() {
         .filter((c) => c.parentId === pCategoryId)
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [meta?.categories, pCategoryId]
+  );
+  const subSubCats = useMemo(
+    () =>
+      (meta?.categories || [])
+        .filter((c) => c.parentId === pSubcategoryId)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [meta?.categories, pSubcategoryId]
+  );
+  const pCatSlug = useMemo(
+    () => (meta?.categories || []).find((c) => c.id === pCategoryId)?.slug || '',
+    [meta?.categories, pCategoryId]
+  );
+  const pSubSlug = useMemo(
+    () => (meta?.categories || []).find((c) => c.id === pSubcategoryId)?.slug || '',
+    [meta?.categories, pSubcategoryId]
+  );
+  const pSubSubSlug = useMemo(
+    () => (meta?.categories || []).find((c) => c.id === pSubsubcategoryId)?.slug || '',
+    [meta?.categories, pSubsubcategoryId]
+  );
+  const pSpecGroups = useMemo(
+    () => getDynamicFiltersForCategory(pCatSlug, pSubSlug, pSubSubSlug),
+    [pCatSlug, pSubSlug, pSubSubSlug]
   );
 
   useEffect(() => {
@@ -698,7 +729,7 @@ export function SellerPortal() {
           description: pDesc,
           brand: pBrand,
           model: pModel,
-          specs: [],
+          specs: buildSpecsFromGuidedAttrs(pSpecGroups, pGuidedAttrs, pSourceLocale, pExtraSpecs),
         }),
       });
       setPTranslations((prev) => {
@@ -725,6 +756,12 @@ export function SellerPortal() {
       toast('Upload at least one photo.', 'error');
       return;
     }
+    const compiledSpecs = buildSpecsFromGuidedAttrs(
+      pSpecGroups,
+      pGuidedAttrs,
+      pSourceLocale,
+      pExtraSpecs
+    );
     setSubmitting(true);
     try {
       const res = await apiFetch<{ product: ProductItem }>('/api/seller/products', {
@@ -732,6 +769,7 @@ export function SellerPortal() {
         body: JSON.stringify({
           categoryId: pCategoryId,
           subcategoryId: pSubcategoryId || undefined,
+          subsubcategoryId: pSubsubcategoryId || undefined,
           brand: pBrand,
           model: pModel,
           price: Number(pPrice),
@@ -740,7 +778,7 @@ export function SellerPortal() {
           originalLocale: pSourceLocale,
           title: pTitle,
           description: pDesc,
-          specs: [],
+          specs: compiledSpecs,
           images: pImages,
           submitForReview: true,
           manualTranslations: Object.keys(pTranslations).length > 0 ? pTranslations : undefined,
@@ -761,6 +799,9 @@ export function SellerPortal() {
       setPBrand('');
       setPModel('');
       setPPrice('');
+      setPSubsubcategoryId('');
+      setPGuidedAttrs({});
+      setPExtraSpecs([]);
       setPImages([]);
       setPTranslations({});
       setPDescWarning(false);
@@ -1822,9 +1863,9 @@ export function SellerPortal() {
       {/* TAB: CREATE PRODUCT */}
       {tab === 'create' && (
         <form onSubmit={handleCreateProduct} className="mk-card max-w-3xl p-5 sm:p-7 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-[#E4E4E7] mb-1.5">
                 {t(locale, 'categoryLabel')}
               </label>
               <select
@@ -1832,8 +1873,10 @@ export function SellerPortal() {
                 onChange={(e) => {
                   setPCategoryId(e.target.value);
                   setPSubcategoryId('');
+                  setPSubsubcategoryId('');
+                  setPGuidedAttrs({});
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/[0.14] bg-slate-50 dark:bg-[#2C2C2E] px-3.5 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF]"
               >
                 {rootCats.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1843,13 +1886,16 @@ export function SellerPortal() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-[#E4E4E7] mb-1.5">
                 {t(locale, 'subcategoryLabel')}
               </label>
               <select
                 value={pSubcategoryId}
-                onChange={(e) => setPSubcategoryId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
+                onChange={(e) => {
+                  setPSubcategoryId(e.target.value);
+                  setPSubsubcategoryId('');
+                }}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/[0.14] bg-slate-50 dark:bg-[#2C2C2E] px-3.5 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF]"
               >
                 <option value="">{t(locale, 'chooseSubcategory')}</option>
                 {subCats.map((c) => (
@@ -1859,32 +1905,55 @@ export function SellerPortal() {
                 ))}
               </select>
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-[#E4E4E7] mb-1.5">
+                {locale === 'en'
+                  ? 'Product type'
+                  : locale === 'tg'
+                    ? 'Навъи мол'
+                    : locale === 'uz-Latn'
+                      ? 'Mahsulot turi'
+                      : locale === 'uz-Cyrl'
+                        ? 'Маҳсулот тури'
+                        : 'Тип товара'}
+              </label>
+              <select
+                value={pSubsubcategoryId}
+                onChange={(e) => setPSubsubcategoryId(e.target.value)}
+                disabled={subSubCats.length === 0}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/[0.14] bg-slate-50 dark:bg-[#2C2C2E] px-3.5 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF] disabled:opacity-50"
+              >
+                <option value="">—</option>
+                {subSubCats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {pickLocalized(c.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerProductBrand')}
-              </label>
-              <input
-                required
-                value={pBrand}
-                onChange={(e) => setPBrand(clampText(e.target.value, 80).value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                {t(locale, 'sellerProductModel')}
-              </label>
-              <input
-                required
-                value={pModel}
-                onChange={(e) => setPModel(clampText(e.target.value, 120).value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#111111] focus:bg-white"
-              />
-            </div>
-          </div>
+          <BrandModelPickerFields
+            categorySlug={pCatSlug}
+            subcategorySlug={pSubSlug}
+            subsubcategorySlug={pSubSubSlug}
+            brand={pBrand}
+            model={pModel}
+            onBrandChange={setPBrand}
+            onModelChange={setPModel}
+            locale={locale}
+          />
+
+          {pSpecGroups.length > 0 && (
+            <GuidedSpecsEditor
+              groups={pSpecGroups}
+              values={pGuidedAttrs}
+              onChange={setPGuidedAttrs}
+              extraSpecs={pExtraSpecs}
+              onExtraSpecsChange={setPExtraSpecs}
+              locale={locale}
+            />
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>

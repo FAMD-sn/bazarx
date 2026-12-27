@@ -1,0 +1,1 @@
+import{sn as e,un as t}from"./index-DRypNXtW.js";import{CatalogPage as n}from"./CatalogPage-DZmQCExK.js";var r=e(),i=`/app/applet/src/pages/CategoryPage.tsx`;function a(){let{slug:e}=t();return r.jsxDEV(n,{fixedCategorySlug:e,showCategoryBanner:!0},void 0,!1,{fileName:i,lineNumber:6,columnNumber:10},this)}export{a as CategoryPage};

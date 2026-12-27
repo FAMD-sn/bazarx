@@ -195,7 +195,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
     }
     const grandParent = parent.parentId ? catById.get(parent.parentId) : undefined;
     if (grandParent) {
-      return `/category/${grandParent.slug}?subcategory=${cat.slug}`;
+      return `/category/${grandParent.slug}?subcategory=${parent.slug}&subsubcategory=${cat.slug}`;
     }
     return `/category/${parent.slug}?subcategory=${cat.slug}`;
   };
@@ -552,7 +552,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                               {level3.map((leaf) => (
                                 <Link
                                   key={leaf.id}
-                                  to={`/category/${mobileActive.slug}?subcategory=${leaf.slug}`}
+                                  to={`/category/${mobileActive.slug}?subcategory=${sub.slug}&subsubcategory=${leaf.slug}`}
                                   onClick={onClose}
                                   className="rounded-[9px] bg-[#F2F2F7] dark:bg-white/[0.08] px-2.5 py-1.5 text-[12px] font-medium text-[#3F434A] dark:text-[#D4D4D8] active:bg-[#E5E7EB] dark:active:bg-white/[0.14]"
                                 >
@@ -683,7 +683,7 @@ export function CatalogDrawer({ open, onClose }: CatalogDrawerProps) {
                               {level3.map((leaf) => (
                                 <Link
                                   key={leaf.id}
-                                  to={`/category/${desktopActive.slug}?subcategory=${leaf.slug}`}
+                                  to={`/category/${desktopActive.slug}?subcategory=${sub.slug}&subsubcategory=${leaf.slug}`}
                                   onClick={onClose}
                                   className="rounded-[8px] bg-white dark:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.08] px-2 py-1 text-[12px] font-medium text-[#525866] dark:text-[#D4D4D8] hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors"
                                 >

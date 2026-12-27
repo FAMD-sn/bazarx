@@ -1174,6 +1174,7 @@ app.get('/api/products', rateLimit(120, 60_000, 'products-read'), optionalAuth, 
     availability = '',
     condition = '',
     brand = '',
+    model = '',
     attrs = '',
     sort = 'featured',
     storeSlug = '',
@@ -1238,29 +1239,75 @@ app.get('/api/products', rateLimit(120, 60_000, 'products-read'), optionalAuth, 
   if (condition === 'NEW' || condition === 'OPEN_BOX' || condition === 'REFURBISHED') {
     items = items.filter((p) => p.condition === condition);
   }
-  if (brand.trim()) {
+  if (typeof brand === 'string' && brand.trim()) {
     const brandTokens = brand
       .split(',')
-      .map((b) => b.trim().toLowerCase())
-      .filter(Boolean);
+      .map((b) => sanitizePlainText(b, 60).toLowerCase())
+      .filter(Boolean)
+      .slice(0, 15);
     if (brandTokens.length > 0) {
-      items = items.filter((p) => brandTokens.some((bt) => p.brand.toLowerCase().includes(bt)));
+      items = items.filter((p) => {
+        const pb = p.brand.toLowerCase();
+        return brandTokens.some((bt) => pb.includes(bt));
+      });
     }
   }
-  if (attrs.trim()) {
-    // Format: key:value1,value2|key2:value
+  if (typeof model === 'string' && model.trim()) {
+    const modelNorm = sanitizePlainText(model, 80).toLowerCase();
+    if (modelNorm) {
+      items = items.filter(
+        (p) =>
+          p.model.toLowerCase().includes(modelNorm) ||
+          (p.translations.ru?.title || '').toLowerCase().includes(modelNorm)
+      );
+    }
+  }
+  if (typeof attrs === 'string' && attrs.trim()) {
+    const ATTR_KEY_ALIASES: Record<string, string[]> = {
+      color: ['color', 'цвет', 'ранг', 'rang'],
+      countryorigin: ['countryorigin', 'страна производства', 'страна', 'кишвари истеҳсол', 'ishlab chiqarilgan davlat', 'ишлаб чиқарилган давлат', 'country of origin'],
+      storage: ['storage', 'память', 'хотира', 'xotira', 'rom'],
+      ram: ['ram', 'озу', 'озу (ram)', 'operativ xotira', 'оператив хотира'],
+      connectivity: ['connectivity', 'связь', 'связь и sim', 'алоқа ва sim', 'aloqa va sim', 'sim'],
+      screen: ['screen', 'экран', 'display', 'диагональ'],
+      battery: ['battery', 'аккумулятор', 'батарея', 'batareya'],
+      features: ['features', 'особенности', 'посадка и особенности', 'хусусиятҳо', 'xususiyatlar', 'хусусиятлар'],
+      compatibility: ['compatibility', 'совместимость', 'мувофиқат', 'moslik', 'мослик'],
+      connector: ['connector', 'разъём', 'разъем', 'разъём / подключение', 'пайвасткунак', 'ulagich', 'улагич'],
+      power: ['power', 'мощность', 'қувва', 'quvvat', 'қувват'],
+      material: ['material', 'материал', 'мавод'],
+      energy: ['energy', 'класс энергоэффективности', 'синфи энергия', 'energiya sinfi', 'энергия синфи', 'energy class'],
+      size: ['size', 'размер', 'размер одежды', 'андозаи либос', 'kiyim o‘lchami', 'кийим ўлчами', 'clothing size'],
+      shoesize: ['shoesize', 'размер обуви', 'андозаи пойафзол', 'poyabzal o‘lchami', 'пояфзал ўлчами', 'shoe size'],
+      season: ['season', 'сезон', 'мавсим', 'mavsum'],
+      gender: ['gender', 'пол', 'ҷинс', 'jins', 'жинс'],
+      type: ['type', 'тип', 'тип / назначение', 'навъ', 'turi', 'тури', 'type / purpose'],
+      volume: ['volume', 'объём', 'объем', 'объём / вес', 'ҳаҷм', 'hajmi', 'ҳажми', 'volume / weight'],
+      age: ['age', 'возраст', 'синну сол', 'yosh', 'ёш', 'age group'],
+      fuel: ['fuel', 'топливо', 'сӯзишворӣ', 'yoqilg‘i', 'ёқилғи'],
+      transmission: ['transmission', 'коробка передач', 'қуттии интиқол', 'uzatmalar qutisi', 'узатмалар қутиси'],
+      rooms: ['rooms', 'комнат', 'ҳуҷраҳо', 'xonalar', 'хоналар'],
+    };
+    const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+    // Format: key:value1,value2|key2:value (strictly bounded, zero regex)
     const pairs = attrs
+      .slice(0, 800)
       .split('|')
+      .slice(0, 8)
       .map((chunk) => {
         const idx = chunk.indexOf(':');
         if (idx <= 0) return null;
-        const k = chunk.slice(0, idx).trim().toLowerCase();
+        const k = sanitizePlainText(chunk.slice(0, idx), 40).toLowerCase();
+        if (!k || FORBIDDEN_KEYS.has(k) || !Object.prototype.hasOwnProperty.call(ATTR_KEY_ALIASES, k)) {
+          return null;
+        }
         const vals = chunk
           .slice(idx + 1)
           .split(',')
-          .map((v) => v.trim().toLowerCase())
-          .filter(Boolean);
-        return k && vals.length > 0 ? { k, vals } : null;
+          .map((v) => sanitizePlainText(v, 60).toLowerCase())
+          .filter(Boolean)
+          .slice(0, 12);
+        return vals.length > 0 ? { k, vals } : null;
       })
       .filter((x): x is { k: string; vals: string[] } => Boolean(x));
 
@@ -1270,14 +1317,25 @@ app.get('/api/products', rateLimit(120, 60_000, 'products-read'), optionalAuth, 
           ...(p.translations.ru?.specs || []),
           ...(p.translations.en?.specs || []),
           ...(p.translations['uz-Latn']?.specs || []),
+          ...(p.translations['uz-Cyrl']?.specs || []),
           ...(p.translations.tg?.specs || []),
         ];
-        const blob = `${p.brand} ${p.model} ${p.translations.ru?.title || ''} ${p.translations.ru?.description || ''} ${allSpecs.map((s) => `${s.key} ${s.value}`).join(' ')}`.toLowerCase();
-        return pairs.every(({ vals }) =>
-          vals.some((v) =>
-            allSpecs.some((s) => s.value.toLowerCase().includes(v)) || blob.includes(v)
-          )
-        );
+        return pairs.every(({ k, vals }) => {
+          const aliases = ATTR_KEY_ALIASES[k] || [k];
+          const matchedSpecs = allSpecs.filter((s) => {
+            const sk = s.key.trim().toLowerCase();
+            return aliases.some((a) => sk === a || sk.includes(a));
+          });
+          if (matchedSpecs.length > 0) {
+            return vals.some((v) => matchedSpecs.some((s) => s.value.toLowerCase().includes(v)));
+          }
+          // Fallback only for storage/color/features when legacy listings lack structured specs
+          if (k === 'storage' || k === 'color' || k === 'features') {
+            const titleDesc = `${p.translations.ru?.title || ''} ${p.translations.ru?.description || ''}`.toLowerCase();
+            return vals.some((v) => titleDesc.includes(v));
+          }
+          return false;
+        });
       });
     }
   }
@@ -2704,12 +2762,62 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
     return;
   }
 
+  // Validate 3-level category hierarchy ownership on create
+  const validCat = db.data.categories.find((c) => c.id === parsed.data.categoryId && !c.parentId);
+  if (!validCat) {
+    res.status(400).json({ error: 'Invalid category' });
+    return;
+  }
+  let validSubId: string | undefined;
+  if (parsed.data.subcategoryId) {
+    const sub = db.data.categories.find(
+      (c) => c.id === parsed.data.subcategoryId && c.parentId === validCat.id
+    );
+    if (!sub) {
+      res.status(400).json({ error: 'Invalid subcategory for selected category' });
+      return;
+    }
+    validSubId = sub.id;
+  }
+  let validSubSubId: string | undefined;
+  if (parsed.data.subsubcategoryId) {
+    if (!validSubId) {
+      res.status(400).json({ error: 'Select a subcategory before choosing a product type' });
+      return;
+    }
+    const ssub = db.data.categories.find(
+      (c) => c.id === parsed.data.subsubcategoryId && c.parentId === validSubId
+    );
+    if (!ssub) {
+      res.status(400).json({ error: 'Invalid product type for selected subcategory' });
+      return;
+    }
+    validSubSubId = ssub.id;
+  }
+
+  const sanitizeSpecsList = (raw: Array<{ key: string; value: string }>) =>
+    raw
+      .map((s) => ({
+        key: sanitizePlainText(s.key, 60),
+        value: sanitizePlainText(s.value, 120),
+      }))
+      .filter(
+        (s) =>
+          s.key.length > 0 &&
+          s.value.length > 0 &&
+          s.key !== '__proto__' &&
+          s.key !== 'constructor' &&
+          s.key !== 'prototype'
+      )
+      .slice(0, 20);
+
   const now = new Date().toISOString();
   const sku = db.allocateNextSku(store.id);
+  const cleanSpecs = sanitizeSpecsList(parsed.data.specs || []);
   const baseFields = {
     title: parsed.data.title.trim(),
     description: parsed.data.description.trim(),
-    specs: parsed.data.specs,
+    specs: cleanSpecs,
     updatedAt: now,
   };
 
@@ -2812,9 +2920,9 @@ app.post('/api/seller/products', authRequired, async (req: AuthedRequest, res) =
     ownerUserId: user.id,
     slug: `${slugify(parsed.data.title)}-${sku}`,
     sku,
-    categoryId: parsed.data.categoryId,
-    subcategoryId: parsed.data.subcategoryId || undefined,
-    subsubcategoryId: parsed.data.subsubcategoryId || undefined,
+    categoryId: validCat.id,
+    subcategoryId: validSubId,
+    subsubcategoryId: validSubSubId,
     brand: parsed.data.brand.trim(),
     model: parsed.data.model.trim(),
     condition: parsed.data.condition,
@@ -2880,7 +2988,7 @@ app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, r
   }
   const next = parsed.data;
 
-  // Validate category/subcategory if provided
+  // Validate 3-level category hierarchy if provided
   if (next.categoryId !== undefined) {
     const cat = db.data.categories.find((c) => c.id === next.categoryId && !c.parentId);
     if (!cat) {
@@ -2888,11 +2996,24 @@ app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, r
       return;
     }
   }
+  const effectiveParentCatId = next.categoryId || product.categoryId;
   if (next.subcategoryId) {
-    const parentId = next.categoryId || product.categoryId;
-    const sub = db.data.categories.find((c) => c.id === next.subcategoryId && c.parentId === parentId);
+    const sub = db.data.categories.find(
+      (c) => c.id === next.subcategoryId && c.parentId === effectiveParentCatId
+    );
     if (!sub) {
       res.status(400).json({ error: 'Invalid subcategory' });
+      return;
+    }
+  }
+  const effectiveParentSubId =
+    next.subcategoryId !== undefined ? next.subcategoryId || '' : product.subcategoryId || '';
+  if (next.subsubcategoryId) {
+    const ssub = db.data.categories.find(
+      (c) => c.id === next.subsubcategoryId && c.parentId === effectiveParentSubId
+    );
+    if (!ssub) {
+      res.status(400).json({ error: 'Invalid product type for selected subcategory' });
       return;
     }
   }
@@ -3045,6 +3166,23 @@ app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, r
   if (nextImageInputs !== null) product.images = finalImages;
 
   if (next.title !== undefined || next.description !== undefined || next.specs !== undefined) {
+    const cleanPatchSpecs =
+      next.specs !== undefined
+        ? next.specs
+            .map((s) => ({
+              key: sanitizePlainText(s.key, 60),
+              value: sanitizePlainText(s.value, 120),
+            }))
+            .filter(
+              (s) =>
+                s.key.length > 0 &&
+                s.value.length > 0 &&
+                s.key !== '__proto__' &&
+                s.key !== 'constructor' &&
+                s.key !== 'prototype'
+            )
+            .slice(0, 20)
+        : undefined;
     const locs: Locale[] = ['ru', 'tg', 'uz-Latn', 'uz-Cyrl', 'en'];
     for (const loc of locs) {
       const existingLoc = product.translations[loc] || currentTx;
@@ -3054,7 +3192,7 @@ app.patch('/api/seller/products/:id', authRequired, async (req: AuthedRequest, r
           ...existingLoc,
           title: next.title !== undefined ? next.title : existingLoc.title,
           description: next.description !== undefined ? next.description : existingLoc.description,
-          specs: next.specs !== undefined ? next.specs : existingLoc.specs,
+          specs: cleanPatchSpecs !== undefined ? cleanPatchSpecs : existingLoc.specs,
           updatedAt: now,
         };
       }

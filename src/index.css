@@ -507,20 +507,37 @@ html.bz-keyboard-open .bz-keyboard-hide {
   }
 }
 
+@keyframes bz-drawer-in {
+  from {
+    opacity: 0.85;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .bz-backdrop {
-  animation: bz-fade-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bz-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .bz-enter {
-  animation: bz-fade-up 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bz-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .bz-page-enter {
-  animation: bz-fade-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bz-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.bz-drawer-right {
+  animation: bz-drawer-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
 }
 
 .bz-pop-in {
-  animation: bz-pop-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bz-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: top center;
 }
 

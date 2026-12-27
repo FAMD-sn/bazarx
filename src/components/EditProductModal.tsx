@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ImagePlus, Loader2, Save, X } from './BazarIcons';
 import { pickLocalized } from '../lib/i18n';
+import {
+  buildSpecsFromGuidedAttrs,
+  extractGuidedAttrsFromSpecs,
+  getDynamicFiltersForCategory,
+} from '../lib/categoryFilters';
 import { compressImageToDataUrl } from '../lib/media';
 import type { Category, Locale, ProductItem } from '../lib/types';
 import { clampText } from '../lib/usePersistentDraft';
+import { BrandModelPickerFields, GuidedSpecsEditor } from './GuidedSpecsEditor';
 
 interface EditProductModalProps {
   product: ProductItem;
@@ -18,8 +24,6 @@ interface EditProductModalProps {
 const MAX_IMAGES = 6;
 const TITLE_MAX = 160;
 const DESC_MAX = 3000;
-const BRAND_MAX = 80;
-const MODEL_MAX = 120;
 
 export function EditProductModal({
   product,
@@ -43,6 +47,7 @@ export function EditProductModal({
   const [price, setPrice] = useState(String(product.price || ''));
   const [categoryId, setCategoryId] = useState(product.categoryId || '');
   const [subcategoryId, setSubcategoryId] = useState(product.subcategoryId || '');
+  const [subsubcategoryId, setSubsubcategoryId] = useState(product.subsubcategoryId || '');
   const [availability, setAvailability] = useState<ProductItem['availability']>(
     product.availability || 'IN_STOCK'
   );
@@ -69,6 +74,40 @@ export function EditProductModal({
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [categories, categoryId]
   );
+  const subSubCategories = useMemo(
+    () =>
+      categories
+        .filter((c) => c.parentId === subcategoryId)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories, subcategoryId]
+  );
+
+  const activeCatSlug = useMemo(
+    () => categories.find((c) => c.id === categoryId)?.slug || '',
+    [categories, categoryId]
+  );
+  const activeSubSlug = useMemo(
+    () => categories.find((c) => c.id === subcategoryId)?.slug || '',
+    [categories, subcategoryId]
+  );
+  const activeSubSubSlug = useMemo(
+    () => categories.find((c) => c.id === subsubcategoryId)?.slug || '',
+    [categories, subsubcategoryId]
+  );
+  const specGroups = useMemo(
+    () => getDynamicFiltersForCategory(activeCatSlug, activeSubSlug, activeSubSubSlug),
+    [activeCatSlug, activeSubSlug, activeSubSubSlug]
+  );
+
+  const initialExtracted = useMemo(
+    () => extractGuidedAttrsFromSpecs(specGroups, origTx?.specs || []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [guidedAttrs, setGuidedAttrs] = useState<Record<string, string[]>>(initialExtracted.attrs);
+  const [extraSpecs, setExtraSpecs] = useState<Array<{ key: string; value: string }>>(
+    initialExtracted.extra
+  );
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -86,7 +125,16 @@ export function EditProductModal({
   const handleCategoryChange = (nextCatId: string) => {
     setCategoryId(nextCatId);
     const belongs = categories.some((c) => c.id === subcategoryId && c.parentId === nextCatId);
-    if (!belongs) setSubcategoryId('');
+    if (!belongs) {
+      setSubcategoryId('');
+      setSubsubcategoryId('');
+      setGuidedAttrs({});
+    }
+  };
+  const handleSubcategoryChange = (nextSubId: string) => {
+    setSubcategoryId(nextSubId);
+    const belongs = categories.some((c) => c.id === subsubcategoryId && c.parentId === nextSubId);
+    if (!belongs) setSubsubcategoryId('');
   };
 
   const handleAddImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,6 +200,7 @@ export function EditProductModal({
       return;
     }
 
+    const compiledSpecs = buildSpecsFromGuidedAttrs(specGroups, guidedAttrs, locale, extraSpecs);
     setSaving(true);
     try {
       const res = await apiFetch<{ product: ProductItem }>(
@@ -166,6 +215,8 @@ export function EditProductModal({
             price: numPrice,
             categoryId: categoryId || undefined,
             subcategoryId: subcategoryId || null,
+            subsubcategoryId: subsubcategoryId || null,
+            specs: compiledSpecs,
             availability,
             condition,
             isActive,
@@ -203,15 +254,15 @@ export function EditProductModal({
         aria-modal="true"
         aria-label="Редактировать товар"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-2xl max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-black/[0.08] bg-white shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-2xl max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#1C1C1E] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-black/[0.08] px-5 py-4 shrink-0">
+        <div className="flex items-center justify-between gap-3 border-b border-black/[0.08] dark:border-white/[0.08] px-5 py-4 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-extrabold text-[#111111] truncate">
+            <h2 className="font-display text-lg font-extrabold text-[#111111] dark:text-white truncate">
               Редактировать товар
             </h2>
-            <p className="text-xs font-mono text-[#6E737D] mt-0.5">
+            <p className="text-xs font-mono text-[#6E737D] dark:text-[#98989D] mt-0.5">
               Артикул: {product.sku} · {product.currency}
             </p>
           </div>
@@ -329,31 +380,17 @@ export function EditProductModal({
             )}
           </div>
 
-          {/* Brand & Model */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-[#111111]">Бренд *</label>
-              <input
-                type="text"
-                required
-                value={brand}
-                onChange={(e) => setBrand(clampText(e.target.value, BRAND_MAX).value)}
-                className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
-                placeholder="Apple"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-[#111111]">Модель *</label>
-              <input
-                type="text"
-                required
-                value={model}
-                onChange={(e) => setModel(clampText(e.target.value, MODEL_MAX).value)}
-                className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
-                placeholder="A3102"
-              />
-            </div>
-          </div>
+          {/* Brand & Model presets + Other */}
+          <BrandModelPickerFields
+            categorySlug={activeCatSlug}
+            subcategorySlug={activeSubSlug}
+            subsubcategorySlug={activeSubSubSlug}
+            brand={brand}
+            model={model}
+            onBrandChange={setBrand}
+            onModelChange={setModel}
+            locale={locale}
+          />
 
           {/* Price / Availability / Condition */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -398,14 +435,14 @@ export function EditProductModal({
             </div>
           </div>
 
-          {/* Category / Subcategory */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* 3-level Category / Subcategory / Type */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#111111]">Категория</label>
+              <label className="text-xs font-bold text-[#111111] dark:text-[#E4E4E7]">Категория</label>
               <select
                 value={categoryId}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
+                className="w-full rounded-xl border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF]"
               >
                 {topCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
@@ -415,12 +452,12 @@ export function EditProductModal({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#111111]">Подкатегория</label>
+              <label className="text-xs font-bold text-[#111111] dark:text-[#E4E4E7]">Подкатегория</label>
               <select
                 value={subcategoryId}
-                onChange={(e) => setSubcategoryId(e.target.value)}
+                onChange={(e) => handleSubcategoryChange(e.target.value)}
                 disabled={subCategories.length === 0}
-                className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111] disabled:opacity-50"
+                className="w-full rounded-xl border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF] disabled:opacity-50"
               >
                 <option value="">Без подкатегории</option>
                 {subCategories.map((sub) => (
@@ -430,7 +467,35 @@ export function EditProductModal({
                 ))}
               </select>
             </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-[#111111] dark:text-[#E4E4E7]">Тип товара</label>
+              <select
+                value={subsubcategoryId}
+                onChange={(e) => setSubsubcategoryId(e.target.value)}
+                disabled={subSubCategories.length === 0}
+                className="w-full rounded-xl border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-3 py-2.5 text-sm text-[#111111] dark:text-white outline-none focus:border-[#007AFF] disabled:opacity-50"
+              >
+                <option value="">Не указано</option>
+                {subSubCategories.map((ssub) => (
+                  <option key={ssub.id} value={ssub.id}>
+                    {pickLocalized(ssub.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          {/* Guided Category-Specific Characteristics */}
+          {specGroups.length > 0 && (
+            <GuidedSpecsEditor
+              groups={specGroups}
+              values={guidedAttrs}
+              onChange={setGuidedAttrs}
+              extraSpecs={extraSpecs}
+              onExtraSpecsChange={setExtraSpecs}
+              locale={locale}
+            />
+          )}
 
           {/* Description */}
           <div className="space-y-1">
@@ -483,12 +548,12 @@ export function EditProductModal({
           </label>
 
           {/* Footer actions inside form so Enter submits */}
-          <div className="sticky -bottom-4 -mx-5 flex items-center justify-end gap-2 border-t border-black/[0.08] bg-white px-5 py-3.5">
+          <div className="sticky -bottom-4 -mx-5 flex items-center justify-end gap-2 border-t border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] px-5 py-3.5">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-4 py-2.5 text-xs font-bold text-[#111111] hover:bg-[#E8E9EC] disabled:opacity-50 cursor-pointer"
+              className="rounded-xl border border-black/[0.1] dark:border-white/[0.14] bg-[#F5F5F7] dark:bg-[#2C2C2E] px-4 py-2.5 text-xs font-bold text-[#111111] dark:text-white hover:bg-[#E8E9EC] disabled:opacity-50 cursor-pointer"
             >
               Отмена
             </button>

@@ -27,32 +27,49 @@ export function buildLevel3Categories(): Category[] {
     // Smartphones & Gadgets
     c3('ssub_ios', 'smartphones-apple', 'sub_smartphones', 1, 'Смартфоны Apple', 'Смартфонҳои Apple', 'Apple smartfonlari', 'Apple смартфонлари', 'Apple Smartphones'),
     c3('ssub_android', 'smartphones-android', 'sub_smartphones', 2, 'Смартфоны Android', 'Смартфонҳои Android', 'Android smartfonlari', 'Android смартфонлари', 'Android Smartphones'),
-    c3('ssub_tablets', 'tablets', 'sub_smartphones', 3, 'Планшеты', 'Планшетҳо', 'Planshetlar', 'Планшетлар', 'Tablets'),
-    c3('ssub_smartwatch', 'smartwatches', 'sub_smartphones', 4, 'Смарт-часы и браслеты', 'Соатҳои ҳушманд', 'Smart-soatlar', 'Смарт-соатлар', 'Smartwatches'),
+    c3('ssub_button_phones', 'button-phones', 'sub_smartphones', 3, 'Кнопочные телефоны', 'Телефонҳои тугмадор', 'Tugmali telefonlar', 'Тугмали телефонлар', 'Feature Phones'),
+    c3('ssub_tablets', 'tablets', 'sub_smartphones', 4, 'Планшеты', 'Планшетҳо', 'Planshetlar', 'Планшетлар', 'Tablets'),
+    c3('ssub_smartwatch', 'smartwatches', 'sub_smartphones', 5, 'Смарт-часы и браслеты', 'Соатҳои ҳушманд', 'Smart-soatlar', 'Смарт-соатлар', 'Smartwatches'),
+    c3('ssub_ereaders', 'e-readers', 'sub_smartphones', 6, 'Электронные книги', 'Китобҳои электронӣ', 'Elektron kitoblar', 'Электрон китоблар', 'E-Readers'),
 
     // Laptops & PCs
     c3('ssub_notebooks', 'notebooks', 'sub_laptops', 1, 'Ноутбуки', 'Ноутбукҳо', 'Noutbuklar', 'Ноутбуклар', 'Laptops'),
-    c3('ssub_gaming_pc', 'gaming-pcs', 'sub_laptops', 2, 'Игровые ПК', 'Компютерҳои бозӣ', 'Oʻyin kompyuterlari', 'Ўйин компьютерлари', 'Gaming PCs'),
+    c3('ssub_gaming_pc', 'gaming-pcs', 'sub_laptops', 2, 'Игровые ПК и системники', 'Компютерҳои бозӣ', 'Oʻyin kompyuterlari', 'Ўйин компьютерлари', 'Gaming PCs'),
     c3('ssub_monitors', 'monitors', 'sub_laptops', 3, 'Мониторы', 'Мониторҳо', 'Monitorlar', 'Мониторлар', 'Monitors'),
     c3('ssub_pc_parts', 'pc-components', 'sub_laptops', 4, 'Комплектующие', 'Қисмҳои компютер', 'Kompyuter qismlari', 'Компьютер қисмлари', 'PC Components'),
+    c3('ssub_mice_kb', 'mice-keyboards', 'sub_laptops', 5, 'Мыши и клавиатуры', 'Мушак ва клавиатура', 'Sichqoncha va klaviatura', 'Сичқонча ва клавиатура', 'Mice & Keyboards'),
+    c3('ssub_printers', 'printers-scanners', 'sub_laptops', 6, 'Принтеры и сканеры', 'Принтер ва сканерҳо', 'Printer va skanerlar', 'Принтер ва сканерлар', 'Printers & Scanners'),
+    c3('ssub_laptop_bags', 'laptop-bags', 'sub_laptops', 7, 'Сумки и подставки для ноутбуков', 'Сумкаҳои ноутбук', 'Noutbuk sumkalari', 'Ноутбук сумкалари', 'Laptop Bags & Stands'),
 
-    // Tech Accessories
-    c3('ssub_earbuds', 'headphones-earbuds', 'sub_tech_accessories', 1, 'Наушники', 'Гӯшмонакҳо', 'Quloqchinlar', 'Қулоқчинлар', 'Headphones'),
-    c3('ssub_chargers', 'chargers-powerbanks', 'sub_tech_accessories', 2, 'Зарядки и повербанки', 'Пуркунандаҳо', 'Zaryadlovchilar va poverbank', 'Зарядловчилар ва повербанк', 'Chargers & Power Banks'),
-    c3('ssub_cases', 'phone-cases-glass', 'sub_tech_accessories', 3, 'Чехлы и стёкла', 'Ғилоф ва шиша', 'Gʻiloflar va oynalar', 'Ғилофлар ва ойналар', 'Cases & Screen Protectors'),
-    c3('ssub_speakers', 'portable-speakers', 'sub_tech_accessories', 4, 'Колонки и аудио', 'Баландгӯякҳо', 'Kolonkalar va audio', 'Колонкалар ва аудио', 'Speakers & Audio'),
+    // Tech & Phone Accessories
+    c3('ssub_chargers', 'chargers-powerbanks', 'sub_tech_accessories', 1, 'Зарядные устройства и повербанки', 'Пуркунанда ва повербанкҳо', 'Zaryadlovchilar va poverbank', 'Зарядловчилар ва повербанк', 'Chargers & Power Banks'),
+    c3('ssub_cases', 'phone-cases-glass', 'sub_tech_accessories', 2, 'Чехлы и защитные стёкла', 'Ғилоф ва шишаҳои муҳофизавӣ', 'Gʻiloflar va oynalar', 'Ғилофлар ва ойналар', 'Cases & Screen Protectors'),
+    c3('ssub_earbuds', 'headphones-earbuds', 'sub_tech_accessories', 3, 'Наушники и гарнитуры', 'Гӯшмонакҳо', 'Quloqchinlar', 'Қулоқчинлар', 'Headphones & Earbuds'),
+    c3('ssub_phone_holders', 'phone-holders', 'sub_tech_accessories', 4, 'Держатели и подставки', 'Дорандагони телефон', 'Telefon tutqichlari', 'Телефон тутқичлари', 'Phone Holders & Stands'),
+    c3('ssub_phone_mics', 'smartphone-microphones', 'sub_tech_accessories', 5, 'Микрофоны для смартфонов', 'Микрофонҳо барои телефон', 'Smartfon mikrofonlari', 'Смартфон микрофонлари', 'Smartphone Microphones'),
+    c3('ssub_cables', 'cables-adapters', 'sub_tech_accessories', 6, 'Кабели и переходники', 'Кабел ва переходникҳо', 'Kabel va oʻtkazgichlar', 'Кабель ва ўтказгичлар', 'Cables & Adapters'),
+    c3('ssub_tripods', 'tripods-selfie-sticks', 'sub_tech_accessories', 7, 'Штативы и селфи-палки', 'Штатив ва селфи-чӯбҳо', 'Shtativ va selfi tayoqlar', 'Штатив ва селфи таёқлар', 'Tripods & Selfie Sticks'),
+    c3('ssub_routers', 'routers-wifi', 'sub_tech_accessories', 8, 'Роутеры и Wi-Fi', 'Роутер ва Wi-Fi', 'Router va Wi-Fi', 'Роутер ва Wi-Fi', 'Routers & Wi-Fi'),
+    c3('ssub_memory', 'memory-cards-flash', 'sub_tech_accessories', 9, 'Карты памяти и флешки', 'Корти хотира ва флешка', 'Xotira kartalari va fleshka', 'Хотира карталари ва флешка', 'Memory Cards & Flash Drives'),
+    c3('ssub_speakers', 'portable-speakers', 'sub_tech_accessories', 10, 'Портативные колонки и аудио', 'Баландгӯякҳо', 'Kolonkalar va audio', 'Колонкалар ва аудио', 'Portable Speakers & Audio'),
+    c3('ssub_car_tech', 'car-accessories-tech', 'sub_tech_accessories', 11, 'Автоэлектроника и зарядки', 'Электроникаи мошин', 'Avto elektronika', 'Авто электроника', 'Car Tech & Chargers'),
 
     // Appliances
-    c3('ssub_kitchen_app', 'kitchen-appliances', 'sub_appliances', 1, 'Для кухни', 'Барои ошхона', 'Oshxona uchun', 'Ошхона учун', 'Kitchen Appliances'),
-    c3('ssub_cleaning_app', 'vacuums-cleaning', 'sub_appliances', 2, 'Пылесосы и уборка', 'Чангкашакҳо', 'Changyutgichlar', 'Чангютгичлар', 'Vacuums & Cleaning'),
-    c3('ssub_climate_app', 'climate-control', 'sub_appliances', 3, 'Кондиционеры и обогрев', 'Кондитсионерҳо', 'Konditsionerlar', 'Кондиционерлар', 'Climate Control'),
-    c3('ssub_laundry_app', 'washing-machines', 'sub_appliances', 4, 'Стиральные машины', 'Мошинҳои ҷомашӯӣ', 'Kir yuvish mashinalari', 'Кир ювиш машиналари', 'Washing Machines'),
+    c3('ssub_tvs', 'tvs-video', 'sub_appliances', 1, 'Телевизоры и приставки', 'Телевизорҳо', 'Televizorlar va pristavkalar', 'Телевизорлар ва приставкалар', 'TVs & Streaming'),
+    c3('ssub_kitchen_app', 'kitchen-appliances', 'sub_appliances', 2, 'Техника для кухни', 'Барои ошхона', 'Oshxona texnikasi', 'Ошхона техникаси', 'Kitchen Appliances'),
+    c3('ssub_coffee_kettles', 'coffee-kettles', 'sub_appliances', 3, 'Чайники и кофеварки', 'Чойник ва қаҳвасозҳо', 'Choynak va qahva qaynatgich', 'Чойник ва қаҳва қайнатгич', 'Kettles & Coffee Makers'),
+    c3('ssub_cleaning_app', 'vacuums-cleaning', 'sub_appliances', 4, 'Пылесосы и уборка', 'Чангкашакҳо', 'Changyutgichlar', 'Чангютгичлар', 'Vacuums & Cleaning'),
+    c3('ssub_climate_app', 'climate-control', 'sub_appliances', 5, 'Кондиционеры и обогрев', 'Кондитсионерҳо', 'Konditsionerlar', 'Кондиционерлар', 'Climate Control'),
+    c3('ssub_laundry_app', 'washing-machines', 'sub_appliances', 6, 'Стиральные машины', 'Мошинҳои ҷомашӯӣ', 'Kir yuvish mashinalari', 'Кир ювиш машиналари', 'Washing Machines'),
+    c3('ssub_irons', 'irons-garment-care', 'sub_appliances', 7, 'Утюги и отпариватели', 'Дарзмолҳо', 'Dazmol va bugʻlagichlar', 'Дазмол ва буғлагичлар', 'Irons & Steamers'),
 
     // Clothing
     c3('ssub_men_clothes', 'mens-clothing', 'sub_clothing', 1, 'Мужская одежда', 'Либоси мардона', 'Erkaklar kiyimi', 'Эркаклар кийими', "Men's Clothing"),
     c3('ssub_women_clothes', 'womens-clothing', 'sub_clothing', 2, 'Женская одежда', 'Либоси занона', 'Ayollar kiyimi', 'Аёллар кийими', "Women's Clothing"),
     c3('ssub_kids_clothes', 'kids-clothing', 'sub_clothing', 3, 'Детская одежда', 'Либоси кӯдакона', 'Bolalar kiyimi', 'Болалар кийими', "Kids' Clothing"),
     c3('ssub_outerwear', 'outerwear', 'sub_clothing', 4, 'Верхняя одежда', 'Либоси берунӣ', 'Ustki kiyimlar', 'Устки кийимлар', 'Outerwear'),
+    c3('ssub_sport_clothes', 'sportswear-clothing', 'sub_clothing', 5, 'Спортивная одежда', 'Либоси варзишӣ', 'Sport kiyimlari', 'Спорт кийимлари', 'Sportswear'),
+    c3('ssub_headwear', 'headwear-accessories', 'sub_clothing', 6, 'Головные уборы и шарфы', 'Кулоҳ ва гарданбандҳо', 'Bosh kiyim va sharflar', 'Бош кийим ва шарфлар', 'Headwear & Scarves'),
 
     // Footwear
     c3('ssub_sneakers', 'sneakers', 'sub_footwear', 1, 'Кроссовки и кеды', 'Кроссовкаҳо', 'Krossovkalar', 'Кроссовкалар', 'Sneakers'),
@@ -71,6 +88,7 @@ export function buildLevel3Categories(): Category[] {
     c3('ssub_dishes', 'tableware', 'sub_home_goods', 2, 'Посуда и сервировка', 'Зарфҳо', 'Idish-tovoqlar', 'Идиш-товоқлар', 'Tableware'),
     c3('ssub_lighting', 'lighting', 'sub_home_goods', 3, 'Освещение', 'Равшандиҳӣ', 'Yoritish', 'Ёритиш', 'Lighting'),
     c3('ssub_decor', 'decor', 'sub_home_goods', 4, 'Декор и интерьер', 'Ороиши хона', 'Dekor va interyer', 'Декор ва интерьер', 'Decor'),
+    c3('ssub_organizers', 'organizers-storage', 'sub_home_goods', 5, 'Органайзеры и хранение', 'Қуттиҳои нигоҳдорӣ', 'Saqlash qutilari', 'Сақлаш қутилари', 'Organizers & Storage'),
 
     // Furniture
     c3('ssub_sofas', 'sofas-armchairs', 'sub_furniture', 1, 'Диваны и кресла', 'Диван ва курсиҳо', 'Divan va kreslolar', 'Диван ва креслолар', 'Sofas & Armchairs'),
@@ -91,6 +109,7 @@ export function buildLevel3Categories(): Category[] {
     c3('ssub_makeup', 'makeup', 'sub_beauty', 2, 'Макияж', 'Ороиши рӯй', 'Pardoz vositalari', 'Пардоз воситалари', 'Makeup'),
     c3('ssub_perfume', 'perfumes', 'sub_beauty', 3, 'Парфюмерия', 'Атриёт', 'Atirlar', 'Атирлар', 'Perfumes'),
     c3('ssub_haircare', 'haircare', 'sub_beauty', 4, 'Уход за волосами', 'Нигоҳубини мӯй', 'Soch parvarishi', 'Соч парвариши', 'Haircare'),
+    c3('ssub_beauty_dev', 'beauty-devices', 'sub_beauty', 5, 'Фены и бьюти-гаджеты', 'Фен ва дастгоҳҳои зебоӣ', 'Fen va goʻzallik texnikasi', 'Фен ва гўзаллик техникаси', 'Hair Dryers & Beauty Tech'),
 
     // Health
     c3('ssub_vitamins', 'vitamins-supplements', 'sub_health', 1, 'Витамины и БАДы', 'Витаминҳо', 'Vitaminlar', 'Витаминлар', 'Vitamins & Supplements'),
