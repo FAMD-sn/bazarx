@@ -46,7 +46,7 @@ export function getProductPath(product: {
 }
 
 /**
- * Builds a clean, short shareable absolute URL (respecting Vite BASE_URL such as /bazarx/).
+ * Builds a clean, short shareable absolute URL (respecting Vite BASE_URL).
  */
 export function getShortProductUrl(product: {
   slug?: string;

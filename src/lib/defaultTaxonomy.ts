@@ -424,7 +424,7 @@ export const STATIC_CATEGORIES: Category[] = [
   ...STATIC_LEVEL3_CATEGORIES,
 ];
 
-// Used only as fallback taxonomy when running as a static preview (e.g. GitHub Pages)
+// Used only as fallback taxonomy when running as a static preview
 // without a live Express backend. Contains zero fake products or stores.
 export const STATIC_META_FALLBACK: AppMeta = {
   platformName: 'BAZARX',

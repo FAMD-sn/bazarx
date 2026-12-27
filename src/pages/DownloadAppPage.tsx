@@ -43,12 +43,12 @@ export function DownloadAppPage() {
   const shareUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${import.meta.env.BASE_URL || '/'}app`
-      : 'https://famd-sn.github.io/bazarx/app';
+      : 'https://bazarx.dorosfamd.com/app';
 
   const homeUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${import.meta.env.BASE_URL || '/'}`
-      : 'https://famd-sn.github.io/bazarx/';
+      : 'https://bazarx.dorosfamd.com/';
 
   const copyText = async (value: string, key: string, message: string) => {
     try {

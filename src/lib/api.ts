@@ -2,9 +2,9 @@ const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 
 
 export const API_BASE_URL = rawApiBase.trim().replace(/\/+$/, '');
 
-export const isGitHubPagesHost = (): boolean => {
+export const isStaticHost = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return window.location.hostname.endsWith('.github.io');
+  return window.location.hostname === 'bazarx.dorosfamd.com';
 };
 
 export const isNativeHost = (): boolean => {
@@ -17,11 +17,11 @@ export const isNativeHost = (): boolean => {
 };
 
 /**
- * True when deployed on static GitHub Pages or bundled Capacitor app without a configured external backend URL.
+ * True when deployed as a static frontend or bundled mobile app without a configured external backend URL.
  * Prevents noisy 404/405 requests to non-existent local /api/* routes.
  */
 export const isStaticWithoutApi = (): boolean => {
-  return !API_BASE_URL && (isGitHubPagesHost() || isNativeHost());
+  return !API_BASE_URL && (isStaticHost() || isNativeHost());
 };
 
 export function apiUrl(path: string): string {
@@ -55,11 +55,11 @@ export async function safeParseJson<T = Record<string, unknown>>(
 }
 
 export const STATIC_BACKEND_MESSAGE: Record<string, string> = {
-  ru: 'Сейчас сайт открыт в статическом режиме GitHub Pages без подключённого сервера. Вход, регистрация и база товаров работают только с запущенным backend (укажите VITE_API_BASE_URL).',
-  tg: 'Ҳоло сайт дар реҷаи статикии GitHub Pages бе сервер кушода шудааст. Воридшавӣ ва сабти ном танҳо бо backend-и фаъол кор мекунанд.',
+  ru: 'Сейчас сайт открыт в статическом режиме без подключённого сервера. Вход, регистрация и база товаров работают только с запущенным сервером.',
+  tg: 'Ҳоло сайт дар реҷаи статикӣ бе сервер кушода шудааст. Воридшавӣ ва сабти ном танҳо бо сервери фаъол кор мекунанд.',
   'uz-Latn':
-    'Sayt hozir backend serversiz GitHub Pages statik rejimida ochilgan. Kirish va ro‘yxatdan o‘tish uchun server (VITE_API_BASE_URL) ulanishi kerak.',
+    'Sayt hozir serversiz statik rejimda ochilgan. Kirish va ro‘yxatdan o‘tish uchun faol server talab qilinadi.',
   'uz-Cyrl':
-    'Сайт ҳозир backend серверсиз GitHub Pages статик режимида очилган. Кириш ва рўйхатдан ўтиш учун сервер (VITE_API_BASE_URL) уланиши керак.',
-  en: 'This site is running in static GitHub Pages mode without a connected backend server. Sign-in, registration, and live listings require a deployed API server (set VITE_API_BASE_URL).',
+    'Сайт ҳозир серверсиз статик режимда очилган. Кириш ва рўйхатдан ўтиш учун фаол сервер талаб қилинади.',
+  en: 'This site is running in static mode without a connected backend server. Sign-in, registration, and live listings require an active API server.',
 };

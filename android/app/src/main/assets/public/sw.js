@@ -1,6 +1,6 @@
 /* BAZARX Service Worker — Offline App Shell Caching + Background Web Push */
 
-const CACHE_NAME = 'bazarx-shell-v5';
+const CACHE_NAME = 'bazarx-shell-v6';
 
 const getScopeBase = () => {
   try {

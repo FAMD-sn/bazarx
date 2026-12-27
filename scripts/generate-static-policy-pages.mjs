@@ -105,7 +105,7 @@ const deleteAccountHtml = buildStaticPage({
   </ol>
   <p><strong>Deleted data:</strong> user profile, email, password hash, sessions, Telegram verification, push subscriptions, store, listings and cloud-stored product photos, chats, messages, reviews, notifications, cart, favorites, and device cache. Deleted user records are not retained for long-term storage.</p>
   <p><strong>Partial data deletion without deleting your account:</strong> clear local cache/cart/history on your device, delete individual listings/photos in your seller dashboard, or email <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a>.</p>
-  <p style="${mutedStyle}">Contact: <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> · <a href="/bazarx/privacy">Privacy Policy / Политика конфиденциальности</a></p>
+  <p style="${mutedStyle}">Contact: <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> · <a href="/privacy">Privacy Policy / Политика конфиденциальности</a></p>
 </main>`,
 });
 
@@ -132,7 +132,7 @@ const privacyHtml = buildStaticPage({
   <p>Все данные передаются по зашифрованному соединению HTTPS/WSS. Пароли хэшируются с солью, сессии защищены HttpOnly cookie и проверкой источника запросов.</p>
 
   <h2 style="${h2Style}">5. Удаление аккаунта и данных</h2>
-  <p>Вы можете навсегда удалить аккаунт и данные в разделе «Мой аккаунт» или по ссылке <a href="/bazarx/delete-account">/bazarx/delete-account</a>, либо написать на <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> (до 48 часов).</p>
+  <p>Вы можете навсегда удалить аккаунт и данные в разделе «Мой аккаунт» или по ссылке <a href="/delete-account">/delete-account</a>, либо написать на <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> (до 48 часов).</p>
 
   <h2 style="${h2Style}">6. Дети</h2>
   <p>BAZARX не предназначен для лиц младше 13 лет. Мы не собираем осознанно персональные данные детей.</p>
@@ -140,7 +140,7 @@ const privacyHtml = buildStaticPage({
   <hr style="border:none;border-top:1px solid #E5E7EB;margin:32px 0;" />
 
   <h2 style="${h2Style}">Privacy Policy Summary (English)</h2>
-  <p><strong>BAZARX</strong> (<code>com.dorosfamd.marketplace</code>) collects account info (name, email, hashed password, country/city), optional Telegram verification status for chat, push tokens, and seller store/listing data solely to operate the marketplace, prevent abuse, and deliver notifications. All data is transmitted over HTTPS/TLS. We do not sell personal data. To delete your account and data permanently, visit <a href="/bazarx/delete-account">Delete Account</a> or email <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a>.</p>
+  <p><strong>BAZARX</strong> (<code>com.dorosfamd.marketplace</code>) collects account info (name, email, hashed password, country/city), optional Telegram verification status for chat, push tokens, and seller store/listing data solely to operate the marketplace, prevent abuse, and deliver notifications. All data is transmitted over HTTPS/TLS. We do not sell personal data. To delete your account and data permanently, visit <a href="/delete-account">Delete Account</a> or email <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a>.</p>
 </main>`,
 });
 
@@ -172,7 +172,7 @@ const legalHtml = buildStaticPage({
   <hr style="border:none;border-top:1px solid #E5E7EB;margin:32px 0;" />
 
   <h2 style="${h2Style}">Terms of Use Summary (English)</h2>
-  <p><strong>BAZARX</strong> (<code>com.dorosfamd.marketplace</code>) is an informational marketplace connecting buyers and sellers directly in Uzbekistan and Tajikistan with 0% sales commission. Product details, pricing, delivery, and transactions happen directly between buyers and independent sellers. Paid promotions and subscriptions are digital platform services and are labeled as sponsored. Contact: <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> · <a href="/bazarx/privacy">Privacy Policy</a> · <a href="/bazarx/delete-account">Delete Account</a></p>
+  <p><strong>BAZARX</strong> (<code>com.dorosfamd.marketplace</code>) is an informational marketplace connecting buyers and sellers directly in Uzbekistan and Tajikistan with 0% sales commission. Product details, pricing, delivery, and transactions happen directly between buyers and independent sellers. Paid promotions and subscriptions are digital platform services and are labeled as sponsored. Contact: <a href="mailto:dorosfamd@gmail.com">dorosfamd@gmail.com</a> · <a href="/privacy">Privacy Policy</a> · <a href="/delete-account">Delete Account</a></p>
 </main>`,
 });
 
@@ -183,11 +183,11 @@ const pages = [
 ];
 
 for (const page of pages) {
-  // Flat file for direct HTTP 200 on GitHub Pages without trailing slash (/bazarx/delete-account)
+  // Flat file for direct HTTP 200 without trailing slash (/delete-account)
   const flatPath = path.join(distDir, `${page.route}.html`);
   fs.writeFileSync(flatPath, page.html, 'utf8');
 
-  // Directory index for HTTP 200 with trailing slash (/bazarx/delete-account/)
+  // Directory index for HTTP 200 with trailing slash (/delete-account/)
   const dirPath = path.join(distDir, page.route);
   fs.mkdirSync(dirPath, { recursive: true });
   fs.writeFileSync(path.join(dirPath, 'index.html'), page.html, 'utf8');

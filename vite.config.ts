@@ -7,9 +7,7 @@ import {defineConfig} from 'vite';
 const rootDir = import.meta.dirname;
 
 export default defineConfig(() => {
-  const basePath =
-    process.env.VITE_BASE_PATH ||
-    (process.env.GITHUB_PAGES === 'true' ? '/bazarx/' : '/');
+  const basePath = process.env.VITE_BASE_PATH || '/';
 
   return {
     base: basePath,

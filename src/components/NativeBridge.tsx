@@ -190,11 +190,8 @@ export function NativeBridge() {
               return;
             }
             const parsed = new URL(url);
-            let nextPath = parsed.pathname;
-            if (nextPath.startsWith('/bazarx/')) {
-              nextPath = nextPath.slice('/bazarx'.length);
-            }
-            navigate(`${nextPath || '/'}${parsed.search}${parsed.hash}`);
+            const nextPath = parsed.pathname || '/';
+            navigate(`${nextPath}${parsed.search}${parsed.hash}`);
           } catch {
             // Ignore invalid deep link
           }

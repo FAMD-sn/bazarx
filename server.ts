@@ -276,7 +276,7 @@ const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 const allowedOrigins = new Set<string>([
-  'https://famd-sn.github.io',
+  'https://bazarx.dorosfamd.com',
   // Android Capacitor WebView origin when androidScheme is 'https'
   'https://localhost',
   ...(!isProductionEnv
