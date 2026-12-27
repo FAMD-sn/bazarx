@@ -343,7 +343,7 @@ async function fetchLiveMarketplaceData() {
   }
 
   try {
-    const maxPages = 20; // up to 1200 active products per build
+    const maxPages = 250; // up to 15,000 active products per build
     for (let page = 1; page <= maxPages; page += 1) {
       const data = await fetchJsonWithRetry(
         `${API_BASE}/api/products?limit=60&page=${page}&sort=newest`,
@@ -401,6 +401,7 @@ function buildSitemapXml(entries) {
   ];
 
   for (const entry of entries) {
+    if (seen.size >= 45000) break; // stay safely under Google's 50,000 URL per-sitemap limit
     const loc = `${SITE_ORIGIN}${entry.path === '/' ? '/' : entry.path}`;
     if (seen.has(loc)) continue;
     seen.add(loc);
@@ -480,7 +481,7 @@ async function main() {
   <p>Выбирайте товары из проверенных магазинов Узбекистана (UZS) и Таджикистана (TJS). Прямая связь с продавцами без комиссии с продаж.</p>
   <h2 style="${h2Style}">Категории каталога</h2>
   ${renderCategoryNavList()}
-  ${products.length > 0 ? `<h2 style="${h2Style}">Актуальные товары</h2>${renderProductLinksList(products, 40)}` : ''}
+  ${products.length > 0 ? `<h2 style="${h2Style}">Актуальные товары</h2>${renderProductLinksList(products, 120)}` : ''}
   <p style="${mutedStyle}"><a href="/for-sellers" style="${navLinkStyle}">Открыть магазин бесплатно</a> · <a href="/guide" style="${navLinkStyle}">Инструкция</a> · <a href="/app" style="${navLinkStyle}">Приложение</a></p>
 </main>`,
     },
@@ -779,7 +780,7 @@ async function main() {
   }
   ${
     catProducts.length > 0
-      ? `<h2 style="${h2Style}">Товары в категории</h2>${renderProductLinksList(catProducts, 30)}`
+      ? `<h2 style="${h2Style}">Товары в категории</h2>${renderProductLinksList(catProducts, 80)}`
       : `<p style="${mutedStyle}">Откройте интерактивный каталог BAZARX для просмотра актуальных предложений.</p>`
   }
   <p style="${mutedStyle}"><a href="/catalog" style="${navLinkStyle}">Все категории</a> · <a href="/for-sellers" style="${navLinkStyle}">Продать свой товар</a></p>
@@ -871,7 +872,7 @@ async function main() {
   }
   ${
     storeProducts.length > 0
-      ? `<h2 style="${h2Style}">Товары магазина (${storeProducts.length})</h2>${renderProductLinksList(storeProducts, 40)}`
+      ? `<h2 style="${h2Style}">Товары магазина (${storeProducts.length})</h2>${renderProductLinksList(storeProducts, 100)}`
       : ''
   }
   <p style="${mutedStyle}"><a href="/catalog" style="${navLinkStyle}">Все товары BAZARX</a></p>
@@ -901,17 +902,45 @@ async function main() {
     const { title: titleBase, description: fullDesc } = getProductRu(product);
     const priceLabel = formatPrice(product.price, product.currency);
     const cityLabel = formatCityName(product.city || product.store?.city || '');
+    const countryCode = product.country || product.store?.country || '';
+    const countryLabel =
+      countryCode === 'UZ' ? 'Узбекистан' : countryCode === 'TJ' ? 'Таджикистан' : 'Узбекистан и Таджикистан';
     const storeName = product.store?.name || 'BAZARX';
     const validImages = (Array.isArray(product.images) ? product.images : [])
       .map((u) => (typeof u === 'string' ? u.trim() : ''))
       .filter((u) => isSafeAbsoluteImageUrl(u));
     const ogImage = validImages[0] || `${SITE_ORIGIN}/pwa-512x512.png`;
 
-    const pageTitle = `${titleBase}${cityLabel ? ` — ${cityLabel}` : ''} | BAZARX`;
+    const altTitles = Array.from(
+      new Set(
+        ['tg', 'uz-Latn', 'uz-Cyrl', 'en']
+          .map((loc) => String(product.translations?.[loc]?.title || '').trim())
+          .filter((t) => t && t.toLowerCase() !== titleBase.toLowerCase()),
+      ),
+    );
+
+    const locationSuffix = [cityLabel, countryCode === 'UZ' ? 'Узбекистан' : countryCode === 'TJ' ? 'Таджикистан' : '']
+      .filter(Boolean)
+      .join(', ');
+    const pageTitle = `${titleBase}${locationSuffix ? ` — купить в ${locationSuffix}` : ''} | BAZARX`;
     const metaDesc = truncate(
-      `Купить ${titleBase}${priceLabel ? ` за ${priceLabel}` : ''}${cityLabel ? ` в г. ${cityLabel}` : ''}. Магазин: ${storeName}. ${fullDesc}`,
+      `Купить ${titleBase}${priceLabel ? ` за ${priceLabel}` : ''}${locationSuffix ? ` (${locationSuffix})` : ''}. Магазин: ${storeName}. ${fullDesc}`,
       158,
     );
+    const productKeywords = [
+      titleBase,
+      ...altTitles,
+      product.brand || '',
+      cityLabel,
+      countryLabel,
+      'купить',
+      'цена',
+      'bazarx',
+      'bozorx',
+      'базарх',
+    ]
+      .filter(Boolean)
+      .join(', ');
 
     const catSlug = product.subcategorySlug || product.categorySlug || '';
     const catInfo = catSlug ? CATEGORY_MAP.get(catSlug) : null;
@@ -928,6 +957,7 @@ async function main() {
     const productSchema = {
       '@type': 'Product',
       name: titleBase,
+      ...(altTitles.length > 0 ? { alternateName: altTitles } : {}),
       description: fullDesc || metaDesc,
       ...(validImages.length > 0 ? { image: validImages.slice(0, 5) } : {}),
       ...(product.sku ? { sku: String(product.sku) } : {}),
@@ -940,6 +970,10 @@ async function main() {
         price: Number(product.price || 0),
         availability: mapAvailabilitySchema(product.availability),
         itemCondition: 'https://schema.org/NewCondition',
+        areaServed: [
+          ...(cityLabel ? [{ '@type': 'City', name: cityLabel }] : []),
+          { '@type': 'Country', name: countryCode === 'UZ' ? 'Uzbekistan' : countryCode === 'TJ' ? 'Tajikistan' : 'Tajikistan' },
+        ],
         seller: {
           '@type': 'Organization',
           name: storeName,
@@ -964,6 +998,7 @@ async function main() {
       title: pageTitle,
       description: metaDesc,
       canonicalPath: route,
+      keywords: productKeywords,
       ogType: 'product',
       ogImage,
       ogImageAlt: titleBase,
@@ -981,7 +1016,7 @@ async function main() {
       <p style="font-size:24px;font-weight:800;margin:0 0 6px;">${escapeHtml(priceLabel)}</p>
       <p style="${mutedStyle};margin:0;">
         ${escapeHtml(availabilityLabelRu(product.availability))}
-        ${cityLabel ? ` · ${escapeHtml(cityLabel)}` : ''}
+        ${locationSuffix ? ` · ${escapeHtml(locationSuffix)}` : ''}
         ${product.sku ? ` · Арт. ${escapeHtml(product.sku)}` : ''}
       </p>
       <p style="margin:10px 0 0;">Продавец: ${
@@ -991,6 +1026,7 @@ async function main() {
       }</p>
     </section>
     ${fullDesc ? `<h2 style="${h2Style}">Описание</h2><p style="white-space:pre-line;">${escapeHtml(fullDesc)}</p>` : ''}
+    ${altTitles.length > 0 ? `<p style="${mutedStyle}">${altTitles.map(escapeHtml).join(' · ')}</p>` : ''}
     ${
       specsEntries.length > 0
         ? `<h2 style="${h2Style}">Характеристики</h2><table style="width:100%;border-collapse:collapse;">${specsEntries
