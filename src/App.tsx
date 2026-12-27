@@ -100,6 +100,61 @@ function AppShell() {
   const { pathname } = useLocation();
   const isStandaloneSellerLanding = pathname === '/for-sellers';
 
+  // Keep title, description, canonical & OpenGraph URL synchronized on SPA route transitions
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hostname || window.location.hostname === 'localhost') return;
+    const url = `${window.location.origin}${window.location.pathname}`;
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute('href', url);
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute('content', url);
+
+    const routeSeo: Record<string, { title: string; desc: string }> = {
+      '/': {
+        title: 'BAZARX — Маркетплейс Узбекистана и Таджикистана | BozorX',
+        desc: 'BAZARX (БазарХ / BozorX) — маркетплейс и онлайн-базар проверенных магазинов Узбекистана (UZS) и Таджикистана (TJS). 0% комиссии, прямой чат с продавцами.',
+      },
+      '/catalog': {
+        title: 'Каталог товаров — BAZARX (БазарХ / BozorX) UZ и TJ',
+        desc: 'Поиск товаров по проверенным магазинам Ташкента, Самарканда, Душанбе и Худжанда. Цены в UZS и TJS, прямое общение с продавцами.',
+      },
+      '/for-sellers': {
+        title: 'Открыть магазин на BAZARX — 0% комиссии | Для продавцов',
+        desc: 'Размещайте товары в маркетплейсе BAZARX (BozorX) для покупателей Узбекистана и Таджикистана с 0% комиссии с продаж.',
+      },
+      '/guide': {
+        title: 'Инструкция по использованию — BAZARX (BozorX)',
+        desc: 'Как покупать и продавать безопасно на маркетплейсе BAZARX: поиск товаров, связь с продавцом, отзывы и открытие магазина.',
+      },
+      '/app': {
+        title: 'Скачать приложение BAZARX (БазарХ / BozorX) — Android и iOS',
+        desc: 'Установите официальное приложение BAZARX для быстрых покупок и уведомлений в Узбекистане и Таджикистане.',
+      },
+      '/privacy': {
+        title: 'Политика конфиденциальности — BAZARX',
+        desc: 'Какие данные использует маркетплейс BAZARX, как они защищены и как полностью удалить аккаунт.',
+      },
+      '/legal': {
+        title: 'Условия использования — BAZARX',
+        desc: 'Правила маркетплейса BAZARX, роль площадки (0% комиссии) и порядок модерации объявлений.',
+      },
+      '/delete-account': {
+        title: 'Удаление аккаунта — BAZARX',
+        desc: 'Пошаговая инструкция по полному удалению аккаунта и данных пользователя BAZARX.',
+      },
+    };
+    const metaInfo = routeSeo[pathname];
+    if (metaInfo) {
+      document.title = metaInfo.title;
+      const descEl = document.querySelector('meta[name="description"]');
+      if (descEl) descEl.setAttribute('content', metaInfo.desc);
+      const ogTitle = document.querySelector('meta[property="og:title"]');
+      if (ogTitle) ogTitle.setAttribute('content', metaInfo.title);
+      const ogDesc = document.querySelector('meta[property="og:description"]');
+      if (ogDesc) ogDesc.setAttribute('content', metaInfo.desc);
+    }
+  }, [pathname]);
+
   // When launching directly on a secondary route (e.g. /p/:sku from a deep link),
   // wait for initial frame + visible images instead of dismissing immediately on mount.
   // On '/', HomePage dismisses the loader once API products & hero/card images are ready.

@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+Sitemap: https://bazarx.dorosfamd.com/sitemap.xml
