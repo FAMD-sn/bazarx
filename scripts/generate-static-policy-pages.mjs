@@ -279,6 +279,131 @@ function availabilityLabelRu(avail) {
   return 'В наличии';
 }
 
+const GOOGLE_PRODUCT_TAXONOMY = {
+  electronics: 'Electronics',
+  smartphones: 'Electronics > Communications > Telephony > Mobile Phones',
+  'smartphones-apple': 'Electronics > Communications > Telephony > Mobile Phones',
+  'smartphones-android': 'Electronics > Communications > Telephony > Mobile Phones',
+  'button-phones': 'Electronics > Communications > Telephony > Mobile Phones',
+  tablets: 'Electronics > Computers > Tablet Computers',
+  smartwatches: 'Electronics > Electronics Accessories > Wearable Technology > Smart Watches',
+  laptops: 'Electronics > Computers > Laptops',
+  notebooks: 'Electronics > Computers > Laptops',
+  'gaming-pcs': 'Electronics > Computers > Desktop Computers',
+  monitors: 'Electronics > Video > Computer Monitors',
+  'pc-components': 'Electronics > Computers > Computer Components',
+  'mice-keyboards': 'Electronics > Electronics Accessories > Computer Components > Input Devices',
+  'tech-accessories': 'Electronics > Electronics Accessories',
+  'phone-cases-glass': 'Electronics > Communications > Telephony > Mobile Phone Accessories > Mobile Phone Cases',
+  'chargers-powerbanks': 'Electronics > Electronics Accessories > Power > Power Adapters & Chargers',
+  'headphones-earbuds': 'Electronics > Audio > Audio Components > Headphones & Headsets',
+  'phone-holders': 'Electronics > Communications > Telephony > Mobile Phone Accessories > Mobile Phone Stands',
+  'smartphone-microphones': 'Electronics > Audio > Audio Components > Microphones',
+  'cables-adapters': 'Electronics > Electronics Accessories > Cables',
+  'tripods-selfie-sticks': 'Cameras & Optics > Camera & Optic Accessories > Tripods & Monopods',
+  'routers-wifi': 'Electronics > Networking > Routers',
+  'memory-cards-flash': 'Electronics > Computers > Data Storage > Memory Cards',
+  'portable-speakers': 'Electronics > Audio > Audio Components > Speakers',
+  'car-accessories-tech': 'Vehicles & Parts > Vehicle Parts & Accessories > Vehicle Electronics',
+  appliances: 'Home & Garden > Household Appliances',
+  'kitchen-appliances': 'Home & Garden > Kitchen & Dining > Kitchen Appliances',
+  'washing-machines': 'Home & Garden > Household Appliances > Laundry Appliances > Washing Machines',
+  'vacuums-cleaning': 'Home & Garden > Household Appliances > Vacuums',
+  'climate-control': 'Home & Garden > Household Appliances > Climate Control Appliances',
+  wardrobe: 'Apparel & Accessories',
+  clothing: 'Apparel & Accessories > Clothing',
+  'mens-clothing': 'Apparel & Accessories > Clothing',
+  'womens-clothing': 'Apparel & Accessories > Clothing',
+  'kids-clothing': 'Apparel & Accessories > Clothing',
+  outerwear: 'Apparel & Accessories > Clothing > Outerwear',
+  sportswear: 'Apparel & Accessories > Clothing > Activewear',
+  footwear: 'Apparel & Accessories > Shoes',
+  sneakers: 'Apparel & Accessories > Shoes',
+  boots: 'Apparel & Accessories > Shoes',
+  'classic-shoes': 'Apparel & Accessories > Shoes',
+  'sandals-slippers': 'Apparel & Accessories > Shoes',
+  'accessories-jewelry': 'Apparel & Accessories > Clothing Accessories',
+  watches: 'Apparel & Accessories > Jewelry > Watches',
+  eyewear: 'Apparel & Accessories > Clothing Accessories > Sunglasses',
+  'bags-backpacks': 'Luggage & Bags > Backpacks',
+  'jewelry-bijouterie': 'Apparel & Accessories > Jewelry',
+  home: 'Home & Garden',
+  'home-goods': 'Home & Garden > Household Supplies',
+  tableware: 'Home & Garden > Kitchen & Dining > Tableware',
+  'home-textile': 'Home & Garden > Linens & Bedding',
+  decor: 'Home & Garden > Decor',
+  lighting: 'Home & Garden > Lighting',
+  furniture: 'Furniture',
+  'sofas-armchairs': 'Furniture > Sofas',
+  'beds-mattresses': 'Furniture > Beds & Accessories',
+  'tables-chairs': 'Furniture > Tables',
+  'cabinets-storage': 'Furniture > Cabinets & Storage',
+  'household-chemicals': 'Home & Garden > Household Supplies > Household Cleaning Supplies',
+  'cleaning-supplies': 'Home & Garden > Household Supplies > Household Cleaning Supplies',
+  'laundry-detergents': 'Home & Garden > Household Supplies > Laundry Supplies > Laundry Detergent',
+  garden: 'Home & Garden > Lawn & Garden',
+  'garden-tools': 'Home & Garden > Lawn & Garden > Gardening',
+  'seeds-plants': 'Home & Garden > Plants',
+  'beauty-health-sport': 'Health & Beauty',
+  beauty: 'Health & Beauty > Personal Care > Cosmetics',
+  skincare: 'Health & Beauty > Personal Care > Cosmetics > Skin Care',
+  makeup: 'Health & Beauty > Personal Care > Cosmetics > Makeup',
+  perfumes: 'Health & Beauty > Personal Care > Cosmetics > Perfume & Cologne',
+  haircare: 'Health & Beauty > Personal Care > Hair Care',
+  health: 'Health & Beauty > Health Care',
+  'vitamins-supplements': 'Health & Beauty > Health Care > Fitness & Nutrition > Vitamins & Supplements',
+  'health-devices': 'Health & Beauty > Health Care > Biometric Monitors',
+  sports: 'Sporting Goods',
+  'fitness-equipment': 'Sporting Goods > Exercise & Fitness',
+  'bicycles-scooters': 'Sporting Goods > Outdoor Recreation > Cycling > Bicycles',
+  toys: 'Toys & Games > Toys',
+  'kids-toys': 'Toys & Games > Toys',
+  'board-games': 'Toys & Games > Games > Board Games',
+  books: 'Media > Books',
+  'fiction-books': 'Media > Books',
+  'business-books': 'Media > Books',
+  stationery: 'Office Supplies',
+  'school-supplies': 'Office Supplies > General Office Supplies',
+  'office-supplies': 'Office Supplies > General Office Supplies',
+  pets: 'Animals & Pet Supplies',
+  'pet-food': 'Animals & Pet Supplies > Pet Supplies > Pet Food',
+  'pet-accessories': 'Animals & Pet Supplies > Pet Supplies',
+  food: 'Food, Beverages & Tobacco > Food Items',
+  'sweets-snacks': 'Food, Beverages & Tobacco > Food Items > Snack Foods',
+  'tea-coffee': 'Food, Beverages & Tobacco > Beverages > Tea & Infusions',
+  transport: 'Vehicles & Parts > Vehicles',
+  cars: 'Vehicles & Parts > Vehicles > Motor Vehicles > Cars, Trucks & Vans',
+  'auto-parts': 'Vehicles & Parts > Vehicle Parts & Accessories',
+};
+
+function resolveGoogleProductCategory(...slugs) {
+  for (const raw of slugs) {
+    const slug = String(raw || '').trim().toLowerCase();
+    if (slug && GOOGLE_PRODUCT_TAXONOMY[slug]) {
+      return GOOGLE_PRODUCT_TAXONOMY[slug];
+    }
+  }
+  return undefined;
+}
+
+function mapItemConditionSchema(condition) {
+  if (condition === 'OPEN_BOX') return 'https://schema.org/UsedCondition';
+  if (condition === 'REFURBISHED') return 'https://schema.org/RefurbishedCondition';
+  return 'https://schema.org/NewCondition';
+}
+
+function getPriceValidUntilIso() {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + 365);
+  return date.toISOString().slice(0, 10);
+}
+
+function resolveMerchantCountry(country, currency) {
+  if (country === 'UZ') return 'UZ';
+  if (country === 'TJ') return 'TJ';
+  return currency === 'UZS' ? 'UZ' : 'TJ';
+}
+
 function breadcrumbHtml(items) {
   return `<nav aria-label="Breadcrumb" style="${mutedStyle};margin-bottom:16px;">${items
     .map((item, idx) =>
@@ -454,11 +579,11 @@ async function main() {
       route: '/catalog',
       priority: '0.9',
       changefreq: 'daily',
-      title: 'Каталог товаров — BAZARX (БазарХ / BozorX) UZ и TJ',
+      title: 'Каталог товаров — BAZARX (Bazar X / BozorX) UZ и TJ',
       description:
-        'Каталог товаров проверенных магазинов Узбекистана (Ташкент, Самарканд, Бухара, UZS) и Таджикистана (Душанбе, Худжанд, TJS). Поиск, цены, отзывы и прямой чат с продавцами.',
+        'Каталог товаров проверенных магазинов BAZARX (Bazar X) в Узбекистане (UZS) и Таджикистане (TJS). Поиск, цены, отзывы и прямой чат с продавцами.',
       keywords:
-        'каталог bazarx, bazarx catalog, bozorx, базарх каталог, купить товары узбекистан, купить товары таджикистан, маркетплейс каталог',
+        'каталог bazarx, bazar x, bazarx catalog, bozorx, базарх каталог, купить товары узбекистан, купить товары таджикистан, маркетплейс каталог',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -468,7 +593,7 @@ async function main() {
           ]),
           {
             '@type': 'CollectionPage',
-            name: 'Каталог товаров BAZARX',
+            name: 'Каталог товаров BAZARX (Bazar X)',
             url: `${SITE_ORIGIN}/catalog`,
             description: 'Все категории и товары проверенных магазинов Узбекистана и Таджикистана.',
           },
@@ -477,7 +602,7 @@ async function main() {
       bodyHtml: `
 <main style="${wrapperStyle}">
   ${breadcrumbHtml([{ name: 'BAZARX', path: '/' }, { name: 'Каталог', path: '/catalog' }])}
-  <h1 style="${h1Style}">Каталог товаров BAZARX (БазарХ / BozorX)</h1>
+  <h1 style="${h1Style}">Каталог товаров BAZARX (Bazar X / BozorX)</h1>
   <p>Выбирайте товары из проверенных магазинов Узбекистана (UZS) и Таджикистана (TJS). Прямая связь с продавцами без комиссии с продаж.</p>
   <h2 style="${h2Style}">Категории каталога</h2>
   ${renderCategoryNavList()}
@@ -489,11 +614,11 @@ async function main() {
       route: '/for-sellers',
       priority: '0.85',
       changefreq: 'weekly',
-      title: 'Открыть магазин на BAZARX — 0% комиссии с продаж | Для продавцов',
+      title: 'Открыть магазин на BAZARX (Bazar X) — 0% комиссии',
       description:
-        'Начните продавать на маркетплейсе BAZARX (BozorX / БазарХ) в Узбекистане и Таджикистане. 0% комиссии, прямой контакт с покупателями через чат, Telegram и WhatsApp.',
+        'Начните продавать на маркетплейсе BAZARX (Bazar X / BozorX) в Узбекистане и Таджикистане. 0% комиссии, прямой контакт с покупателями в чате.',
       keywords:
-        'продавцам bazarx, открыть магазин узбекистан, открыть магазин таджикистан, продавать онлайн душанбе, продавать онлайн ташкент, маркетплейс без комиссии',
+        'продавцам bazarx, bazar x, открыть магазин узбекистан, открыть магазин таджикистан, продавать онлайн душанбе, продавать онлайн ташкент, маркетплейс без комиссии',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -551,9 +676,9 @@ async function main() {
       route: '/guide',
       priority: '0.75',
       changefreq: 'monthly',
-      title: 'Инструкция по использованию — BAZARX (БазарХ / BozorX)',
+      title: 'Инструкция — BAZARX (Bazar X / BozorX)',
       description:
-        'Подробная инструкция для покупателей и продавцов маркетплейса BAZARX: как искать товары, связываться с продавцами, оставлять отзывы и открыть магазин.',
+        'Инструкция для покупателей и продавцов маркетплейса BAZARX (Bazar X): как искать товары, связываться с продавцами, оставлять отзывы и открыть магазин.',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -587,9 +712,9 @@ async function main() {
       route: '/app',
       priority: '0.85',
       changefreq: 'weekly',
-      title: 'Скачать приложение BAZARX (БазарХ / BozorX) — Android и iOS',
+      title: 'Скачать приложение BAZARX (Bazar X) — Android и iOS',
       description:
-        'Официальное приложение BAZARX для покупок и продаж в Узбекистане и Таджикистане. Уведомления о сообщениях, быстрый поиск и удобный каталог.',
+        'Официальное приложение BAZARX (Bazar X) для покупок и продаж в Узбекистане и Таджикистане. Уведомления о сообщениях, быстрый поиск и каталог.',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -599,7 +724,8 @@ async function main() {
           ]),
           {
             '@type': 'MobileApplication',
-            name: 'BAZARX — Маркетплейс UZ и TJ',
+            name: 'BAZARX (Bazar X) — Маркетплейс UZ и TJ',
+            alternateName: ['BazarX', 'Bazar X', 'BozorX', 'БазарХ'],
             operatingSystem: 'ANDROID',
             applicationCategory: 'ShoppingApplication',
             url: `${SITE_ORIGIN}/app`,
@@ -954,6 +1080,14 @@ async function main() {
     }
     crumbs.push({ name: titleBase, path: route });
 
+    const googleCategory = resolveGoogleProductCategory(
+      product.subsubcategorySlug,
+      product.subcategorySlug,
+      product.categorySlug,
+    );
+    const applicableCountry = resolveMerchantCountry(countryCode, product.currency);
+    const offerCurrency = product.currency || (applicableCountry === 'UZ' ? 'UZS' : 'TJS');
+
     const productSchema = {
       '@type': 'Product',
       name: titleBase,
@@ -962,17 +1096,51 @@ async function main() {
       ...(validImages.length > 0 ? { image: validImages.slice(0, 5) } : {}),
       ...(product.sku ? { sku: String(product.sku) } : {}),
       ...(product.brand ? { brand: { '@type': 'Brand', name: String(product.brand) } } : {}),
-      ...(catInfo ? { category: catInfo.name } : {}),
+      ...(googleCategory ? { category: googleCategory } : {}),
       offers: {
         '@type': 'Offer',
         url: `${SITE_ORIGIN}${route}`,
-        priceCurrency: product.currency || 'TJS',
+        priceCurrency: offerCurrency,
         price: Number(product.price || 0),
+        priceValidUntil: getPriceValidUntilIso(),
         availability: mapAvailabilitySchema(product.availability),
-        itemCondition: 'https://schema.org/NewCondition',
+        itemCondition: mapItemConditionSchema(product.condition),
+        hasMerchantReturnPolicy: {
+          '@type': 'MerchantReturnPolicy',
+          applicableCountry,
+          returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
+          merchantReturnLink: `${SITE_ORIGIN}/legal`,
+        },
+        shippingDetails: {
+          '@type': 'OfferShippingDetails',
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: 0,
+            currency: offerCurrency,
+          },
+          shippingDestination: {
+            '@type': 'DefinedRegion',
+            addressCountry: applicableCountry,
+          },
+          deliveryTime: {
+            '@type': 'ShippingDeliveryTime',
+            handlingTime: {
+              '@type': 'QuantitativeValue',
+              minValue: 0,
+              maxValue: 2,
+              unitCode: 'DAY',
+            },
+            transitTime: {
+              '@type': 'QuantitativeValue',
+              minValue: 1,
+              maxValue: 5,
+              unitCode: 'DAY',
+            },
+          },
+        },
         areaServed: [
           ...(cityLabel ? [{ '@type': 'City', name: cityLabel }] : []),
-          { '@type': 'Country', name: countryCode === 'UZ' ? 'Uzbekistan' : countryCode === 'TJ' ? 'Tajikistan' : 'Tajikistan' },
+          { '@type': 'Country', name: applicableCountry === 'UZ' ? 'Uzbekistan' : 'Tajikistan' },
         ],
         seller: {
           '@type': 'Organization',

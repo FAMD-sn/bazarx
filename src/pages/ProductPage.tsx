@@ -33,6 +33,7 @@ import {
   pickLocalized,
   t,
 } from '../lib/i18n';
+import { buildMerchantOfferExtras, resolveGoogleProductCategory } from '../lib/seoSchema';
 import { ordT } from '../lib/orderI18n';
 import { buildClientOrderDraft } from '../lib/orderMessage';
 import { getUxCopy } from '../lib/sellerLandingI18n';
@@ -185,6 +186,17 @@ export function ProductPage() {
     const ratingVal = liveReviewStats?.avgRating ?? product.avgRating ?? 0;
     const reviewCnt = liveReviewStats?.reviewCount ?? product.reviewCount ?? 0;
 
+    const googleCategory = resolveGoogleProductCategory(
+      product.subsubcategorySlug,
+      product.subcategorySlug,
+      product.categorySlug,
+    );
+    const merchantOfferExtras = buildMerchantOfferExtras({
+      country: product.country || product.store?.country,
+      currency: product.currency,
+      condition: product.condition,
+    });
+
     const jsonLd = {
       '@context': 'https://schema.org',
       '@graph': [
@@ -203,13 +215,14 @@ export function ProductPage() {
           ...(validImages.length > 0 ? { image: validImages.slice(0, 5) } : {}),
           ...(product.sku ? { sku: product.sku } : {}),
           ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
+          ...(googleCategory ? { category: googleCategory } : {}),
           offers: {
             '@type': 'Offer',
             url: canonicalUrl,
             priceCurrency: product.currency,
             price: product.price,
             availability: availMap[product.availability] || 'https://schema.org/InStock',
-            itemCondition: 'https://schema.org/NewCondition',
+            ...merchantOfferExtras,
             seller: {
               '@type': 'Organization',
               name: storeName,
