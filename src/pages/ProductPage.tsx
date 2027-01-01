@@ -214,8 +214,21 @@ export function ProductPage() {
           description: rawDesc || metaDesc,
           ...(validImages.length > 0 ? { image: validImages.slice(0, 5) } : {}),
           ...(product.sku ? { sku: product.sku } : {}),
+          ...(product.model ? { mpn: product.model } : {}),
           ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
           ...(googleCategory ? { category: googleCategory } : {}),
+          ...(text?.specs && Object.keys(text.specs).length > 0
+            ? {
+                additionalProperty: Object.entries(text.specs)
+                  .slice(0, 20)
+                  .filter(([k, v]) => k && v !== null && v !== undefined && String(v).trim() !== '')
+                  .map(([k, v]) => ({
+                    '@type': 'PropertyValue',
+                    name: String(k),
+                    value: String(v),
+                  })),
+              }
+            : {}),
           offers: {
             '@type': 'Offer',
             url: canonicalUrl,
