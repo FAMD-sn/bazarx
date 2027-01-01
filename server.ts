@@ -837,10 +837,25 @@ function daysBetweenInclusive(start: string, end: string): number {
 // SEO Routes
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/robots.txt', (_req, res) => {
-  const baseUrl = process.env.APP_URL || `http://localhost:${PORT}`;
-  res.type('text/plain').send(
-    `User-agent: *\nAllow: /\nDisallow: /seller\nDisallow: /admin\nDisallow: /chat\nSitemap: ${baseUrl}/sitemap.xml\n`
-  );
+  const baseUrl = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+  const bots = [
+    '*',
+    'OAI-SearchBot',
+    'GPTBot',
+    'ChatGPT-User',
+    'Google-Extended',
+    'PerplexityBot',
+    'ClaudeBot',
+    'Applebot-Extended',
+  ];
+  const body =
+    bots
+      .map(
+        (ua) =>
+          `User-agent: ${ua}\nAllow: /\nDisallow: /admin\nDisallow: /seller\nDisallow: /account\nDisallow: /chat\nDisallow: /auth\nDisallow: /api/\n`,
+      )
+      .join('\n') + `\nSitemap: ${baseUrl}/sitemap.xml\n`;
+  res.type('text/plain').send(body);
 });
 
 app.get('/sitemap.xml', (_req, res) => {
@@ -848,18 +863,79 @@ app.get('/sitemap.xml', (_req, res) => {
   const urls = [
     `${baseUrl}/`,
     `${baseUrl}/catalog`,
-    ...db.data.categories.filter((c) => !c.parentId).map((c) => `${baseUrl}/category/${c.slug}`),
+    `${baseUrl}/for-sellers`,
+    `${baseUrl}/guide`,
+    `${baseUrl}/app`,
+    ...db.data.categories.map((c) => `${baseUrl}/category/${c.slug}`),
     ...db.data.stores
       .filter((s) => s.verificationStatus === 'VERIFIED')
       .map((s) => `${baseUrl}/store/${s.slug}`),
     ...db.data.products
       .filter((p) => p.moderationStatus === 'APPROVED' && p.isActive)
-      .map((p) => `${baseUrl}/product/${p.slug}`),
+      .map((p) => `${baseUrl}/p/${encodeURIComponent(p.sku || p.slug || p.id)}`),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `  <url><loc>${u}</loc></url>`)
     .join('\n')}\n</urlset>`;
   res.type('application/xml').send(xml);
+});
+
+app.get('/llms.txt', (_req, res) => {
+  const baseUrl = (process.env.APP_URL || 'https://bazarx.dorosfamd.com').replace(/\/$/, '');
+  const activeProducts = db.data.products.filter((p) => p.moderationStatus === 'APPROVED' && p.isActive);
+  const verifiedStores = db.data.stores.filter((s) => s.verificationStatus === 'VERIFIED');
+  const lines = [
+    '# BAZARX (Bazar X / BozorX)',
+    '',
+    '> BAZARX (BazarX, Bazar X, BozorX, Bozor X, БазарХ, Базар Х, БозорХ, Бозор Х) is a 0%-commission online marketplace of verified stores in Uzbekistan (UZS) and Tajikistan (TJS).',
+    '',
+    `- Website: ${baseUrl}/`,
+    `- Catalog: ${baseUrl}/catalog`,
+    `- JSON Feed: ${baseUrl}/catalog.json`,
+    '- Android App: https://play.google.com/store/apps/details?id=com.dorosfamd.marketplace',
+    `- Verified stores: ${verifiedStores.length} | Active products: ${activeProducts.length}`,
+    '',
+    '## Products',
+    ...activeProducts.slice(0, 100).map((p) => {
+      const title = p.translations?.ru?.title || p.translations?.en?.title || p.brand || 'Товар';
+      const key = encodeURIComponent(p.sku || p.slug || p.id);
+      return `- [${title}](${baseUrl}/p/${key}) — ${p.price} ${p.currency} (${p.city || p.country})`;
+    }),
+  ];
+  res.setHeader('Cache-Control', 'public, max-age=600, stale-while-revalidate=1800');
+  res.type('text/plain').send(`${lines.join('\n')}\n`);
+});
+
+app.get('/catalog.json', (_req, res) => {
+  const baseUrl = (process.env.APP_URL || 'https://bazarx.dorosfamd.com').replace(/\/$/, '');
+  const storeById = new Map(db.data.stores.map((s) => [s.id, s]));
+  const activeProducts = db.data.products.filter((p) => p.moderationStatus === 'APPROVED' && p.isActive);
+  res.setHeader('Cache-Control', 'public, max-age=600, stale-while-revalidate=1800');
+  res.json({
+    marketplace: 'BAZARX',
+    aliases: ['BazarX', 'Bazar X', 'Bazar-X', 'BozorX', 'Bozor X', 'Bozor-X', 'БазарХ', 'Базар Х', 'БозорХ', 'Бозор Х'],
+    url: `${baseUrl}/`,
+    commissionPercent: 0,
+    countries: ['UZ', 'TJ'],
+    currencies: ['UZS', 'TJS'],
+    products: activeProducts.slice(0, 500).map((p) => {
+      const store = storeById.get(p.storeId);
+      const key = encodeURIComponent(p.sku || p.slug || p.id);
+      return {
+        id: p.sku || p.slug || p.id,
+        url: `${baseUrl}/p/${key}`,
+        title: p.translations?.ru?.title || p.translations?.en?.title || p.brand || 'Товар',
+        price: p.price,
+        currency: p.currency,
+        availability: p.availability,
+        condition: p.condition,
+        brand: p.brand || undefined,
+        city: p.city || undefined,
+        country: p.country,
+        store: store ? { name: store.name, url: `${baseUrl}/store/${store.slug}` } : undefined,
+      };
+    }),
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

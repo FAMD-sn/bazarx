@@ -7,4 +7,67 @@ Disallow: /chat
 Disallow: /auth
 Disallow: /api/
 
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /seller
+Disallow: /account
+Disallow: /chat
+Disallow: /auth
+Disallow: /api/
+
 Sitemap: https://bazarx.dorosfamd.com/sitemap.xml

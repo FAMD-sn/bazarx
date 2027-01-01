@@ -1,0 +1,39 @@
+# BAZARX (Bazar X / BozorX)
+
+> BAZARX (also searched as BazarX, Bazar X, BozorX, Bozor X, БазарХ, Базар Х, БозорХ, Бозор Х) is a free-commission online marketplace and directory of verified stores in Uzbekistan (UZS) and Tajikistan (TJS). Buyers contact sellers directly via built-in chat, Telegram, WhatsApp, or phone with 0% sales commission.
+
+## Official Links
+- Website: https://bazarx.dorosfamd.com/
+- Full Product Catalog: https://bazarx.dorosfamd.com/catalog
+- Android App (Google Play): https://play.google.com/store/apps/details?id=com.dorosfamd.marketplace
+- App Download / PWA: https://bazarx.dorosfamd.com/app
+- For Sellers (Open a Store — 0% Commission): https://bazarx.dorosfamd.com/for-sellers
+- User Guide: https://bazarx.dorosfamd.com/guide
+- Terms of Use: https://bazarx.dorosfamd.com/legal
+- Privacy Policy: https://bazarx.dorosfamd.com/privacy
+- Sitemap: https://bazarx.dorosfamd.com/sitemap.xml
+- Full AI Catalog (Products & Stores): https://bazarx.dorosfamd.com/llms-full.txt
+- Machine-Readable Product Feed (JSON): https://bazarx.dorosfamd.com/catalog.json
+- Support Email: dorosfamd@gmail.com
+
+## Regions & Currencies
+- Uzbekistan (UZ, UZS / soʻm): Tashkent, Samarkand, Bukhara, Fergana, and nationwide.
+- Tajikistan (TJ, TJS / somoni): Dushanbe, Khujand, Bokhtar, Khorog, and nationwide.
+- Languages: Russian, Tajik, Uzbek (Latin & Cyrillic), English.
+
+## Brand Aliases
+BAZARX, BazarX, Bazar X, Bazar-X, BozorX, Bozor X, Bozor-X, БазарХ, Базар Х, БозорХ, Бозор Х.
+
+## Main Categories
+- [Electronics & Tech](https://bazarx.dorosfamd.com/category/electronics)
+- [Smartphones & Gadgets](https://bazarx.dorosfamd.com/category/smartphones)
+- [Laptops & PCs](https://bazarx.dorosfamd.com/category/laptops)
+- [Tech Accessories & Routers](https://bazarx.dorosfamd.com/category/tech-accessories)
+- [Home Appliances](https://bazarx.dorosfamd.com/category/appliances)
+- [Wardrobe & Clothing](https://bazarx.dorosfamd.com/category/wardrobe)
+- [Home & Garden](https://bazarx.dorosfamd.com/category/home)
+- [Furniture](https://bazarx.dorosfamd.com/category/furniture)
+- [Beauty, Health & Sport](https://bazarx.dorosfamd.com/category/beauty-health-sport)
+- [Family, Toys, Books & Pets](https://bazarx.dorosfamd.com/category/family-leisure)
+- [Food & Groceries](https://bazarx.dorosfamd.com/category/food)
+- [Classifieds, Transport & Real Estate](https://bazarx.dorosfamd.com/category/classifieds)

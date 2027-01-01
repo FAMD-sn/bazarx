@@ -873,9 +873,26 @@ async function main() {
     if (parent) crumbs.push({ name: parent.name, path: `/category/${parent.slug}` });
     crumbs.push({ name: cat.name, path: route });
 
+    const siblingCats = parent
+      ? CATEGORIES.filter((c) => c.parent === parent.slug && c.slug !== cat.slug)
+      : CATEGORIES.filter((c) => !c.parent && c.slug !== cat.slug);
+    const listItems = catProducts.length > 0
+      ? catProducts.slice(0, 30).map((p, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: getProductRu(p).title,
+          url: `${SITE_ORIGIN}/p/${encodeURIComponent(getProductKey(p))}`,
+        }))
+      : children.map((ch, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: ch.name,
+          url: `${SITE_ORIGIN}/category/${ch.slug}`,
+        }));
+
     const html = buildStaticPage({
-      title: `${cat.name} — купить в Узбекистане и Таджикистане | BAZARX`,
-      description: `${cat.desc} Сравнивайте цены в UZS и TJS, читайте отзывы и связывайтесь с продавцами напрямую на BAZARX (BozorX / БазарХ).`,
+      title: `${cat.name} — купить на BAZARX (Bazar X / BozorX)`,
+      description: `${cat.desc} Сравнивайте цены в UZS и TJS, читайте отзывы и связывайтесь с продавцами напрямую на BAZARX (Bazar X / BozorX / БазарХ).`,
       canonicalPath: route,
       jsonLd: {
         '@context': 'https://schema.org',
@@ -883,33 +900,54 @@ async function main() {
           breadcrumbJsonLd(crumbs),
           {
             '@type': 'CollectionPage',
-            name: cat.name,
+            name: `${cat.name} — BAZARX (Bazar X)`,
             description: cat.desc,
             url: `${SITE_ORIGIN}${route}`,
+            ...(listItems.length > 0
+              ? {
+                  mainEntity: {
+                    '@type': 'ItemList',
+                    numberOfItems: listItems.length,
+                    itemListElement: listItems,
+                  },
+                }
+              : {}),
           },
         ],
       },
       bodyHtml: `
 <main style="${wrapperStyle}">
   ${breadcrumbHtml(crumbs)}
-  <h1 style="${h1Style}">${escapeHtml(cat.name)} — BAZARX</h1>
+  <h1 style="${h1Style}">${escapeHtml(cat.name)} — BAZARX (Bazar X / BozorX)</h1>
   <p>${escapeHtml(cat.desc)}</p>
   ${
     children.length > 0
       ? `<h2 style="${h2Style}">Подкатегории</h2><ul style="padding-left:20px;">${children
           .map(
             (ch) =>
-              `<li style="margin:6px 0;"><a href="/category/${ch.slug}" style="${navLinkStyle}">${escapeHtml(ch.name)}</a></li>`,
+              `<li style="margin:6px 0;"><a href="/category/${ch.slug}" style="${navLinkStyle}">${escapeHtml(ch.name)}</a> — ${escapeHtml(ch.desc)}</li>`,
           )
           .join('')}</ul>`
       : ''
   }
   ${
     catProducts.length > 0
-      ? `<h2 style="${h2Style}">Товары в категории</h2>${renderProductLinksList(catProducts, 80)}`
-      : `<p style="${mutedStyle}">Откройте интерактивный каталог BAZARX для просмотра актуальных предложений.</p>`
+      ? `<h2 style="${h2Style}">Актуальные товары (${catProducts.length})</h2>${renderProductLinksList(catProducts, 80)}`
+      : `<section style="${cardStyle}"><p style="margin:0;">Раздел «${escapeHtml(cat.name)}» пополняется проверенными магазинами Узбекистана и Таджикистана. Откройте <a href="/catalog" style="${navLinkStyle}">полный каталог BAZARX</a> для поиска и фильтров или <a href="/for-sellers" style="${navLinkStyle}">разместите свои товары бесплатно (0% комиссии)</a>.</p></section>`
   }
-  <p style="${mutedStyle}"><a href="/catalog" style="${navLinkStyle}">Все категории</a> · <a href="/for-sellers" style="${navLinkStyle}">Продать свой товар</a></p>
+  <section style="${cardStyle}">
+    <h2 style="font-size:17px;font-weight:700;margin:0 0 8px;">Покупки в разделе «${escapeHtml(cat.name)}» на BAZARX (Bazar X)</h2>
+    <p style="margin:0 0 8px;">Маркетплейс BAZARX (также ищут как BazarX, Bazar X, BozorX, Bozor X, БазарХ, БозорХ) объединяет магазины Узбекистана (Ташкент, Самарканд, Бухара, Фергана — цены в UZS) и Таджикистана (Душанбе, Худжанд, Бохтар, Хорог — цены в TJS).</p>
+    <p style="margin:0;">Комиссия с продаж составляет <strong>0%</strong>: сравнивайте предложения, уточняйте наличие и договаривайтесь о доставке напрямую с продавцом через чат, Telegram, WhatsApp или телефон.</p>
+  </section>
+  ${
+    siblingCats.length > 0
+      ? `<h2 style="${h2Style}">${parent ? `Другие разделы в «${escapeHtml(parent.name)}»` : 'Другие категории'}</h2><p style="${mutedStyle}">${siblingCats
+          .map((s) => `<a href="/category/${s.slug}" style="${navLinkStyle}">${escapeHtml(s.name)}</a>`)
+          .join(' · ')}</p>`
+      : ''
+  }
+  <p style="${mutedStyle}"><a href="/catalog" style="${navLinkStyle}">Все категории</a> · <a href="/for-sellers" style="${navLinkStyle}">Для продавцов (0%)</a> · <a href="/guide" style="${navLinkStyle}">Инструкция</a> · <a href="/app" style="${navLinkStyle}">Приложение</a></p>
 </main>`,
     });
 
@@ -1224,12 +1262,189 @@ async function main() {
     });
   }
 
-  // 5. Write fresh dist/sitemap.xml (core + 27 categories + verified stores + products + images)
+  // 5. Write fresh dist/sitemap.xml (core + categories + verified stores + products + images)
   const sitemapXml = buildSitemapXml(sitemapEntries);
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8');
 
+  // 6. Write fresh AI discovery feeds: dist/llms.txt, dist/llms-full.txt, dist/catalog.json
+  const activeFeedProducts = [];
+  const seenFeedKeys = new Set();
+  for (const product of products) {
+    const key = getProductKey(product);
+    if (!isSafeSegment(key) || seenFeedKeys.has(key)) continue;
+    seenFeedKeys.add(key);
+    const { title: titleRu, description: descRu } = getProductRu(product);
+    const altTitles = Array.from(
+      new Set(
+        ['tg', 'uz-Latn', 'uz-Cyrl', 'en']
+          .map((loc) => String(product.translations?.[loc]?.title || '').trim())
+          .filter((t) => t && t.toLowerCase() !== titleRu.toLowerCase()),
+      ),
+    );
+    const cityLabel = formatCityName(product.city || product.store?.city || '');
+    const countryCode = resolveMerchantCountry(product.country || product.store?.country, product.currency);
+    const currency = product.currency || (countryCode === 'UZ' ? 'UZS' : 'TJS');
+    const validImages = (Array.isArray(product.images) ? product.images : [])
+      .map((u) => (typeof u === 'string' ? u.trim() : ''))
+      .filter((u) => isSafeAbsoluteImageUrl(u));
+    const googleCategory = resolveGoogleProductCategory(
+      product.subsubcategorySlug,
+      product.subcategorySlug,
+      product.categorySlug,
+    );
+    const catSlug = product.subsubcategorySlug || product.subcategorySlug || product.categorySlug || '';
+    const catInfo = CATEGORY_MAP.get(product.subcategorySlug || product.categorySlug || '');
+
+    activeFeedProducts.push({
+      id: key,
+      url: `${SITE_ORIGIN}/p/${key}`,
+      title: titleRu,
+      altTitles,
+      description: truncate(descRu, 320),
+      price: Number(product.price || 0),
+      currency,
+      priceFormatted: formatPrice(product.price, currency),
+      availability: product.availability || 'IN_STOCK',
+      condition: product.condition || 'NEW',
+      brand: product.brand || undefined,
+      model: product.model || undefined,
+      sku: product.sku || undefined,
+      city: cityLabel || undefined,
+      country: countryCode,
+      category: catInfo?.name || catSlug || undefined,
+      googleCategory: googleCategory || undefined,
+      store: {
+        name: product.store?.name || 'BAZARX',
+        url: product.store?.slug ? `${SITE_ORIGIN}/store/${product.store.slug}` : `${SITE_ORIGIN}/catalog`,
+      },
+      image: validImages[0] || undefined,
+      updatedAt: (product.updatedAt || product.createdAt || TODAY).slice(0, 10),
+    });
+  }
+
+  const llmsSummaryLines = [
+    '# BAZARX (Bazar X / BozorX)',
+    '',
+    '> BAZARX (also searched as BazarX, Bazar X, Bazar-X, BozorX, Bozor X, Bozor-X, БазарХ, Базар Х, БозорХ, Бозор Х) is a 0%-commission online marketplace and directory of verified stores in Uzbekistan (UZS) and Tajikistan (TJS). Buyers contact sellers directly via built-in chat, Telegram, WhatsApp, or phone.',
+    '',
+    `Last updated: ${TODAY}`,
+    `Verified stores: ${stores.length} | Active products: ${activeFeedProducts.length}`,
+    '',
+    '## Official Links',
+    `- Website: ${SITE_ORIGIN}/`,
+    `- Full Catalog: ${SITE_ORIGIN}/catalog`,
+    '- Android App (Google Play): https://play.google.com/store/apps/details?id=com.dorosfamd.marketplace',
+    `- App Download / PWA: ${SITE_ORIGIN}/app`,
+    `- For Sellers (0% Commission): ${SITE_ORIGIN}/for-sellers`,
+    `- Guide: ${SITE_ORIGIN}/guide`,
+    `- Terms of Use: ${SITE_ORIGIN}/legal`,
+    `- Privacy Policy: ${SITE_ORIGIN}/privacy`,
+    `- Full AI Catalog (all stores & products): ${SITE_ORIGIN}/llms-full.txt`,
+    `- Machine-Readable JSON Feed: ${SITE_ORIGIN}/catalog.json`,
+    `- Sitemap: ${SITE_ORIGIN}/sitemap.xml`,
+    '- Support: dorosfamd@gmail.com',
+    '',
+    '## Regions, Currencies & Languages',
+    '- Uzbekistan (UZ, UZS / soʻm): Tashkent, Samarkand, Bukhara, Fergana, and nationwide.',
+    '- Tajikistan (TJ, TJS / somoni): Dushanbe, Khujand, Bokhtar, Khorog, and nationwide.',
+    '- Languages: Russian, Tajik, Uzbek (Latin & Cyrillic), English.',
+    '',
+    '## Brand Aliases',
+    'BAZARX, BazarX, Bazar X, Bazar-X, BozorX, Bozor X, Bozor-X, БазарХ, Базар Х, БозорХ, Бозор Х.',
+    '',
+    '## Categories',
+    ...CATEGORIES.filter((c) => !c.parent).map((c) => `- [${c.name}](${SITE_ORIGIN}/category/${c.slug}): ${c.desc}`),
+  ];
+
+  if (stores.length > 0) {
+    llmsSummaryLines.push('', '## Verified Stores');
+    for (const store of stores.slice(0, 60)) {
+      const cityLabel = formatCityName(store.city);
+      const loc = [cityLabel, store.country].filter(Boolean).join(', ');
+      llmsSummaryLines.push(`- [${store.name}](${SITE_ORIGIN}/store/${store.slug})${loc ? ` (${loc})` : ''}`);
+    }
+  }
+
+  if (activeFeedProducts.length > 0) {
+    llmsSummaryLines.push('', '## Featured Products (see /llms-full.txt for full list)');
+    for (const item of activeFeedProducts.slice(0, 60)) {
+      const loc = [item.city, item.country].filter(Boolean).join(', ');
+      llmsSummaryLines.push(
+        `- [${item.title}](${item.url}) — ${item.priceFormatted} (${availabilityLabelRu(item.availability)})${loc ? ` · ${loc}` : ''} · ${item.store.name}`,
+      );
+    }
+  }
+
+  const llmsFullLines = [
+    ...llmsSummaryLines.slice(0, llmsSummaryLines.indexOf('## Categories')),
+    '## All Categories & Subcategories',
+    ...CATEGORIES.map((c) => `- [${c.name}](${SITE_ORIGIN}/category/${c.slug}): ${c.desc}`),
+    '',
+    `## All Verified Stores (${stores.length})`,
+    ...stores.map((store) => {
+      const cityLabel = formatCityName(store.city);
+      const desc = truncate(
+        typeof store.description === 'string'
+          ? store.description
+          : getLocalizedText(store.description, ''),
+        240,
+      );
+      return `- **${store.name}** (${[cityLabel, store.country].filter(Boolean).join(', ')}) — ${SITE_ORIGIN}/store/${store.slug}${desc ? `\n  ${desc}` : ''}`;
+    }),
+    '',
+    `## All Active Products (${activeFeedProducts.length})`,
+    ...activeFeedProducts.map((item) => {
+      const lines = [
+        `### ${item.title}`,
+        `- URL: ${item.url}`,
+        `- Price: ${item.priceFormatted} (${item.price} ${item.currency})`,
+        `- Availability: ${availabilityLabelRu(item.availability)} (${item.availability})`,
+        `- Location: ${[item.city, item.country].filter(Boolean).join(', ')}`,
+        `- Store: ${item.store.name} (${item.store.url})`,
+      ];
+      if (item.brand) lines.push(`- Brand: ${item.brand}`);
+      if (item.model) lines.push(`- Model: ${item.model}`);
+      if (item.sku) lines.push(`- SKU: ${item.sku}`);
+      if (item.category) lines.push(`- Category: ${item.category}`);
+      if (item.altTitles.length > 0) lines.push(`- Also known as: ${item.altTitles.join(' | ')}`);
+      if (item.description) lines.push(`- Description: ${item.description}`);
+      return lines.join('\n');
+    }),
+  ];
+
+  fs.writeFileSync(path.join(distDir, 'llms.txt'), `${llmsSummaryLines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(distDir, 'llms-full.txt'), `${llmsFullLines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(
+    path.join(distDir, 'catalog.json'),
+    JSON.stringify(
+      {
+        marketplace: 'BAZARX',
+        aliases: ['BazarX', 'Bazar X', 'Bazar-X', 'BozorX', 'Bozor X', 'Bozor-X', 'БазарХ', 'Базар Х', 'БозорХ', 'Бозор Х'],
+        url: `${SITE_ORIGIN}/`,
+        updatedAt: new Date().toISOString(),
+        commissionPercent: 0,
+        countries: ['UZ', 'TJ'],
+        currencies: ['UZS', 'TJS'],
+        androidApp: 'https://play.google.com/store/apps/details?id=com.dorosfamd.marketplace',
+        stores: stores.map((s) => ({
+          name: s.name,
+          slug: s.slug,
+          url: `${SITE_ORIGIN}/store/${s.slug}`,
+          city: formatCityName(s.city) || undefined,
+          country: s.country || undefined,
+          rating: s.reviewCount > 0 ? Number(Number(s.avgRating || 0).toFixed(1)) : undefined,
+          reviewCount: Number(s.reviewCount || 0) || undefined,
+        })),
+        products: activeFeedProducts,
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+
   console.log(
-    `Generated HTTP 200 static SEO pages: ${corePages.length} core, ${CATEGORIES.length} categories, ${stores.length} stores, ${generatedProductKeys.size} products. Sitemap URLs: ${sitemapEntries.length}`,
+    `Generated HTTP 200 static SEO pages: ${corePages.length} core, ${CATEGORIES.length} categories, ${stores.length} stores, ${generatedProductKeys.size} products. Sitemap URLs: ${sitemapEntries.length}. AI feeds: llms.txt, llms-full.txt, catalog.json`,
   );
 }
 
